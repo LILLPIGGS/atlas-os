@@ -6,13 +6,26 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$setup = Get-ChildItem ".\src-tauri\target\release\bundle\nsis\*-setup.exe" |
-  Where-Object { $_.Name -notlike "*.sig" } |
+$pkg = Get-Content ".\package.json" -Raw | ConvertFrom-Json
+$version = $pkg.version
+
+$setup = Get-ChildItem ".\src-tauri\target\release\bundle\nsis\*-setup.exe" -ErrorAction SilentlyContinue |
+  Where-Object { $_.Name -notlike "*.sig" -and $_.Name -like "*$version*" } |
+  Sort-Object LastWriteTime -Descending |
   Select-Object -First 1
+
+if (-not $setup) {
+  $setup = Get-ChildItem ".\src-tauri\target\release\bundle\nsis\*-setup.exe" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notlike "*.sig" } |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
+}
 
 if (-not $setup) {
   throw "Nao achei o setup.exe em src-tauri\target\release\bundle\nsis\"
 }
+
+Write-Host "Usando: $($setup.FullName)"
 
 $sigPath = "$($setup.FullName).sig"
 if (-not (Test-Path $sigPath)) {
@@ -20,8 +33,6 @@ if (-not (Test-Path $sigPath)) {
 }
 
 $sig = (Get-Content $sigPath -Raw).Trim()
-$pkg = Get-Content ".\package.json" -Raw | ConvertFrom-Json
-$version = $pkg.version
 $tag = "v$version"
 $url = "https://github.com/LILLPIGGS/atlas-os/releases/download/$tag/$($setup.Name)"
 
