@@ -42,7 +42,20 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run tauri build
+        # NSIS às vezes falha com "hash mismatch" no download (transitório).
+        shell: pwsh
+        run: |
+          $ok = $false
+          for ($i = 1; $i -le 3; $i++) {
+            Write-Host "=== Tentativa de build $i/3 ==="
+            npm run tauri build
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            Write-Host "Falha na tentativa $i (exit $LASTEXITCODE)"
+            Get-ChildItem -Path "$env:LOCALAPPDATA","$env:USERPROFILE" -Recurse -Filter "nsis-3*" -ErrorAction SilentlyContinue |
+              Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+            if ($i -lt 3) { Start-Sleep -Seconds 20 }
+          }
+          if (-not $ok) { throw "Build falhou após 3 tentativas" }
 
       - name: Read version
         id: ver

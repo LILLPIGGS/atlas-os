@@ -1,10 +1,11 @@
 name: Build Windows
 
+# Artefato de verificação (sem publicar Release).
+# Em tags v*, o workflow Release já faz o build assinado + publica —
+# este fica só para disparo manual, para não competir/confundir.
+
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
 
 jobs:
   build:
@@ -17,7 +18,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run tauri build
+      - name: Build Tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build
       - uses: actions/upload-artifact@v4
         with:
           name: atlas-windows
