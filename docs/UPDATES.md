@@ -1,67 +1,56 @@
-# Atualizações do Atlas (Tauri Updater)
+# Atualizações do Atlas
 
-O Atlas v0.2 inclui o **plugin oficial `tauri-plugin-updater`**. Depois que uma versão assinada for publicada em GitHub Releases, o usuário atualiza em **Configurações → Atualizações**, sem terminal.
+## Fluxo que você quer (e que dá para fazer)
 
-## O que já está no app
+1. Você pede uma atualização no chat.
+2. Eu implemento, subo o código e publico a versão (tag + GitHub Actions).
+3. Você abre o Atlas → **Configurações → Atualizações → Verificar → Baixar e instalar**.
 
-- Verificação de versão (`check`)
-- Download com barra de progresso
-- Instalação e reinício (`plugin-process`)
-- Histórico local de verificações (`update_history`)
-- Preferência de verificação automática
-- Chave pública embutida em `src-tauri/tauri.conf.json`
-- Endpoint: `https://github.com/LILLPIGGS/atlas-os/releases/latest/download/latest.json`
-- Artefatos de updater (`createUpdaterArtifacts: true`)
+Você **não** precisa rodar `npm` / PowerShell no dia a dia.
 
-Os dados acadêmicos ficam em `%APPDATA%\com.atlas.pls` (Windows) e **não** são sobrescritos pelo instalador.
+O botão do app **precisa** de um Release no GitHub (instalador assinado + `latest.json`). Isso pode ser automático via Actions.
 
-## Configuração única (você faz uma vez)
+## Configuração única (só uma vez)
 
-### 1. Chave de assinatura
+### A) Repo no GitHub com o código
 
-Gere (se ainda não tiver):
+O app busca:
 
-```bash
-npx tauri signer generate -w ~/.tauri/atlas.key
-```
+`https://github.com/LILLPIGGS/atlas-os/releases/latest/download/latest.json`
 
-- A **chave privada** (`atlas.key`) **nunca** entra no Git.
-- A **chave pública** já está em `tauri.conf.json` → `plugins.updater.pubkey`.
-- Se gerar uma chave nova, substitua o `pubkey` e reconstrua o app.
+O repositório `LILLPIGGS/atlas-os` precisa ter o código + Actions.
 
-### 2. Variáveis ao publicar
+### B) Secret da chave privada
 
-No ambiente que gera o release (CI ou sua máquina):
+1. GitHub → `atlas-os` → **Settings** → **Secrets and variables** → **Actions**
+2. **New repository secret**
+3. Name: `TAURI_SIGNING_PRIVATE_KEY`
+4. Value: conteúdo de `C:\Users\eders\.tauri\atlas.key` (abra no Bloco de Notas e cole tudo)
+5. Se a chave tiver senha, crie também `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 
-```bash
-export TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/atlas.key)"
-# se a chave tiver senha:
-export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="..."
-```
+A **pubkey** correspondente já deve estar em `src-tauri/tauri.conf.json` (a do app instalado).
 
-### 3. Build e release
+### C) Primeiro Release
 
-```bash
-npm run tauri build
-```
+Com o secret configurado, uma tag `v0.2.1` (ou superior) dispara o workflow **Release**, que:
 
-Publique no repositório `LILLPIGGS/atlas-os` um Release contendo:
+- compila no Windows
+- assina
+- gera `latest.json`
+- publica o GitHub Release
 
-- instalador NSIS/MSI gerado
-- arquivos `.sig` correspondentes
-- `latest.json` (gerado pelo Tauri com `createUpdaterArtifacts`)
+Aí o botão do Atlas passa a funcionar.
 
-O app busca `.../releases/latest/download/latest.json`.
+## O que acontece em cada pedido seu
 
-### 4. Workflow sugerido (GitHub Actions)
-
-Há um esqueleto em `.github/workflows/release.yml`. Configure o secret `TAURI_SIGNING_PRIVATE_KEY` (e senha se houver) no repositório.
-
-## Limitação atual
-
-Enquanto **não** existir um Release com `latest.json` assinado, o botão **Verificar atualizações** informa que a infraestrutura de publicação ainda precisa do passo único acima. Isso não é um botão fictício — o código do updater é real.
+| Quem | O quê |
+|------|--------|
+| Você | Pede a feature/correção |
+| Eu | Código + bump de versão + tag no GitHub |
+| GitHub Actions | Build + Release automático |
+| Você | Clica **Atualizar** no app |
 
 ## Segurança
 
-- Nunca commite `.secrets/`, `*.key` ou a chave privada.
-- O updater valida a assinatura com a pubkey embutida antes de instalar.
+- Nunca coloque `atlas.key` no chat nem no Git.
+- Só no secret do GitHub Actions.
