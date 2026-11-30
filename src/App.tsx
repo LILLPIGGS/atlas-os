@@ -17,6 +17,8 @@ import { FlashcardsPage } from "@/features/flashcards/FlashcardsPage";
 import { StatsPage } from "@/features/stats/StatsPage";
 import { HelpPage } from "@/features/help/HelpPage";
 import { WhatsNewPage } from "@/features/whats-new/WhatsNewPage";
+import { ErrorNotebookPage } from "@/features/errors/ErrorNotebookPage";
+import { SimuladosPage } from "@/features/simulados/SimuladosPage";
 
 export default function App() {
   return (
@@ -32,6 +34,8 @@ export default function App() {
               <Route path="study/:id" element={<ContentPage />} />
               <Route path="exercises" element={<ExercisesPage />} />
               <Route path="exercises/:id" element={<ExerciseDetailPage />} />
+              <Route path="errors" element={<ErrorNotebookPage />} />
+              <Route path="simulados" element={<SimuladosPage />} />
               <Route path="flashcards" element={<FlashcardsPage />} />
               <Route path="planning" element={<PlanningPage />} />
               <Route path="stats" element={<StatsPage />} />

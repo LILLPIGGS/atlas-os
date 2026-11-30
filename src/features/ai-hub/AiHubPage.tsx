@@ -222,12 +222,12 @@ export function AiHubPage() {
               <option value="other">Outro</option>
             </Select>
           </Field>
-          <Field label="Cole o JSON (ou Markdown com bloco json)">
+          <Field label="Cole a resposta da IA">
             <Textarea
               className="min-h-[220px] font-mono text-xs"
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
-              placeholder='{"format":"atlas-ai-v1","version":1,...}'
+              placeholder="Cole aqui o pacote gerado pela IA…"
             />
           </Field>
           <div className="flex flex-wrap gap-2">

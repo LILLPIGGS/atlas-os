@@ -5,6 +5,8 @@ export const ptBR = {
     academic: "Acadêmico",
     study: "Central de estudos",
     exercises: "Exercícios",
+    errors: "Caderno de erros",
+    simulados: "Simulados",
     planning: "Planejamento",
     flashcards: "Flashcards",
     stats: "Estatísticas",

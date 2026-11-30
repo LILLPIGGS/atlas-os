@@ -190,6 +190,19 @@ export const api = {
     isTauri()
       ? call<ExerciseAttempt>("record_attempt", { input })
       : browserApi.recordAttempt(input),
+  listIncorrectAttempts: (limit?: number) =>
+    isTauri()
+      ? call<
+          {
+            id: string;
+            exerciseId: string;
+            exerciseTitle: string;
+            subjectId?: string | null;
+            answerGiven?: string | null;
+            createdAt: string;
+          }[]
+        >("list_incorrect_attempts", { limit })
+      : browserApi.listIncorrectAttempts(limit),
   createExerciseSession: (
     subjectId?: string,
     contentId?: string,
@@ -258,6 +271,8 @@ export const api = {
     isTauri()
       ? call<StudyPlan>("create_study_plan", { input })
       : browserApi.createStudyPlan(input),
+  deleteStudyPlan: (id: string) =>
+    isTauri() ? call<void>("delete_study_plan", { id }) : browserApi.deleteStudyPlan(id),
   listStudyPlanItems: (planId: string) =>
     isTauri()
       ? call<StudyPlanItem[]>("list_study_plan_items", { planId })

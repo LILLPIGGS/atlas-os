@@ -12,7 +12,6 @@ import {
   BookOpen,
   CalendarClock,
   CheckCircle2,
-  GripVertical,
   LayoutGrid,
   PlayCircle,
   Plus,
@@ -22,9 +21,10 @@ import {
 } from "lucide-react";
 import { api } from "@/services/api";
 import type { DashboardData, Task } from "@/types/models";
-import { KIND_LABELS, MASTERY_LABELS } from "@/types/models";
+import { KIND_LABELS } from "@/types/models";
 import type { CustomWidget, CustomWidgetInput, DashboardItem } from "@/types/v2";
 import { Badge } from "@/components/ui/Badge";
+import { MasteryBadge } from "@/components/MasteryBadge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
@@ -32,55 +32,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { formatDate, formatRelative } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
 import { getWidgetCatalog, widgetTitle } from "./widgetCatalog";
+import { WidgetGrid } from "./WidgetGrid";
 import { t } from "@/i18n/pt-BR";
-
-function sizeClass(size: string) {
-  if (size === "lg") return "lg:col-span-2 xl:col-span-2";
-  if (size === "sm") return "";
-  return "";
-}
-
-function WidgetShell({
-  title,
-  children,
-  action,
-  edit,
-  onDragStart,
-  onDragOver,
-  onDrop,
-}: {
-  title: string;
-  children: React.ReactNode;
-  action?: React.ReactNode;
-  edit?: React.ReactNode;
-  onDragStart?: () => void;
-  onDragOver?: (e: React.DragEvent) => void;
-  onDrop?: () => void;
-}) {
-  return (
-    <section
-      className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4 animate-fade-up"
-      draggable={!!onDragStart}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-    >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          {onDragStart && (
-            <GripVertical size={14} className="cursor-grab text-[var(--color-text-faint)]" />
-          )}
-          <h2 className="text-sm font-semibold text-[var(--color-text)]">{title}</h2>
-        </div>
-        <div className="flex items-center gap-1">
-          {action}
-          {edit}
-        </div>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 const CUSTOM_TYPES = [
   { id: "notes", label: "Bloco de anotações" },
@@ -106,7 +59,6 @@ export function DashboardPage() {
   const [customOpen, setCustomOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
   const [customForm, setCustomForm] = useState<CustomWidgetInput>({
     name: "",
     icon: "sparkles",
@@ -208,8 +160,8 @@ export function DashboardPage() {
           <div className="space-y-3">
             <div>
               <div className="font-medium">{data.continueStudy.title}</div>
-              <div className="mt-1 text-xs text-[var(--color-text-muted)]">
-                {MASTERY_LABELS[data.continueStudy.mastery] ?? data.continueStudy.mastery}
+              <div className="mt-1">
+                <MasteryBadge mastery={data.continueStudy.mastery} />
               </div>
             </div>
             <Link to={`/study/${data.continueStudy.id}`}>
@@ -278,7 +230,7 @@ export function DashboardPage() {
                   className="flex items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-[var(--color-bg-soft)]"
                 >
                   <span>{c.title}</span>
-                  <Badge>{MASTERY_LABELS[c.mastery] ?? c.mastery}</Badge>
+                  <MasteryBadge mastery={c.mastery} />
                 </Link>
               </li>
             ))}
@@ -589,95 +541,47 @@ export function DashboardPage() {
         <EmptyState title={copy.empty} description="Use Adicionar widget no modo de edição." />
       )}
 
-      <div data-tour="dashboard-grid" className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        {visible.map((item) => {
-          const title =
-            item.widgetType === "custom"
-              ? custom.find((c) => c.id === item.customWidgetId)?.name ?? "Personalizado"
-              : widgetTitle(item.widgetType, item.titleOverride);
-          return (
-            <div key={item.id} className={sizeClass(item.size)}>
-              <WidgetShell
-                title={title}
-                onDragStart={
-                  editing
-                    ? () => setDragId(item.id)
-                    : undefined
-                }
-                onDragOver={
-                  editing
-                    ? (e) => {
-                        e.preventDefault();
-                      }
-                    : undefined
-                }
-                onDrop={
-                  editing
-                    ? () => {
-                        if (!dragId || dragId === item.id) return;
-                        const next = [...items].sort((a, b) => a.position - b.position);
-                        const from = next.findIndex((i) => i.id === dragId);
-                        const to = next.findIndex((i) => i.id === item.id);
-                        if (from < 0 || to < 0) return;
-                        const [moved] = next.splice(from, 1);
-                        next.splice(to, 0, moved);
-                        void persist(next.map((i, position) => ({ ...i, position })));
-                        setDragId(null);
-                      }
-                    : undefined
-                }
-                edit={
-                  editing ? (
-                    <div className="flex gap-0.5">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title="Tamanho"
-                        onClick={async () => {
-                          const cycle = item.size === "sm" ? "md" : item.size === "md" ? "lg" : "sm";
-                          await persist(
-                            items.map((i) => (i.id === item.id ? { ...i, size: cycle } : i)),
-                          );
-                        }}
-                      >
-                        {item.size}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title={copy.hideWidget}
-                        onClick={async () => {
-                          await persist(
-                            items.map((i) =>
-                              i.id === item.id ? { ...i, hidden: true } : i,
-                            ),
-                          );
-                        }}
-                      >
-                        <EyeOff size={14} />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title={copy.removeWidget}
-                        onClick={async () => {
-                          await api.removeDashboardItem(item.id);
-                          await load();
-                          toast.push("Widget removido (dados preservados)");
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </Button>
-                    </div>
-                  ) : undefined
-                }
-              >
-                {renderBody(item.widgetType, item)}
-              </WidgetShell>
-            </div>
-          );
-        })}
-      </div>
+      <WidgetGrid
+        items={visible}
+        editing={editing}
+        renderTitle={(item) =>
+          item.widgetType === "custom"
+            ? custom.find((c) => c.id === item.customWidgetId)?.name ?? "Personalizado"
+            : widgetTitle(item.widgetType, item.titleOverride)
+        }
+        renderBody={(item) => renderBody(item.widgetType, item)}
+        renderEditActions={(item) => (
+          <div className="flex gap-0.5">
+            <Button
+              size="sm"
+              variant="ghost"
+              title={copy.hideWidget}
+              onClick={async () => {
+                await persist(
+                  items.map((i) => (i.id === item.id ? { ...i, hidden: true } : i)),
+                );
+              }}
+            >
+              <EyeOff size={14} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              title={copy.removeWidget}
+              onClick={async () => {
+                await api.removeDashboardItem(item.id);
+                await load();
+                toast.push("Widget removido (dados preservados)");
+              }}
+            >
+              <Trash2 size={14} />
+            </Button>
+          </div>
+        )}
+        onLayoutChange={(next) => {
+          void persist(next);
+        }}
+      />
 
       {editing && items.some((i) => i.hidden || !i.enabled) && (
         <section className="rounded-xl border border-dashed border-[var(--color-border)] p-4">

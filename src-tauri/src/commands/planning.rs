@@ -363,6 +363,31 @@ pub fn create_study_plan(state: State<DbState>, input: StudyPlanInput) -> Result
 }
 
 #[tauri::command]
+pub fn delete_study_plan(state: State<DbState>, id: String) -> Result<(), String> {
+    with_db(&state, |conn| {
+        // CASCADE remove apenas study_plan_items; conteúdos/tarefas acadêmicas permanecem.
+        let title: String = conn
+            .query_row(
+                "SELECT title FROM study_plans WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| "plano".into());
+        conn.execute("DELETE FROM study_plans WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        log_activity(
+            conn,
+            "delete",
+            &format!("Plano de estudos excluído: {title}"),
+            Some("study_plan"),
+            Some(&id),
+            None,
+        )?;
+        Ok(())
+    })
+}
+
+#[tauri::command]
 pub fn list_study_plan_items(
     state: State<DbState>,
     plan_id: String,

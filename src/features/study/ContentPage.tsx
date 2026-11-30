@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Markdown } from "@/components/Markdown";
 import { useToast } from "@/components/ui/Toast";
-import { Badge } from "@/components/ui/Badge";
+import { MasteryBadge } from "@/components/MasteryBadge";
 
 type Tab = "notes" | "summary" | "formulas" | "examples" | "preview";
 
@@ -101,7 +101,7 @@ export function ContentPage() {
                 {subject.name}
               </Link>
             )}
-            <Badge>{MASTERY_LABELS[content.mastery] ?? content.mastery}</Badge>
+            <MasteryBadge mastery={content.mastery} />
             <span className="text-xs">
               {saving ? "Salvando…" : savedAt ? `Salvo às ${savedAt}` : "Salvamento automático"}
             </span>
@@ -217,14 +217,13 @@ export function ContentPage() {
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-[var(--color-text-faint)]">
-            <span>Markdown + LaTeX (`$...$` / `$$...$$`)</span>
+          <div className="flex items-center justify-end text-xs text-[var(--color-text-faint)]">
             <span className="inline-flex items-center gap-1">
-              <Save size={12} /> autosave
+              <Save size={12} /> {saving ? "Salvando…" : savedAt ? `Salvo às ${savedAt}` : "Salvamento automático"}
             </span>
           </div>
           <Textarea
-            className="min-h-[360px] font-mono text-[13px] leading-relaxed"
+            className="min-h-[360px] text-[13px] leading-relaxed"
             value={(content[fieldMap[tab]] as string) ?? ""}
             onChange={(e) =>
               autosave({

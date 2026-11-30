@@ -448,6 +448,21 @@ export const browserApi = {
     s.exercises = s.exercises.filter((e) => e.id !== id);
     save(s);
   },
+  async listIncorrectAttempts(limit = 100) {
+    const s = load();
+    const exMap = Object.fromEntries(s.exercises.map((e) => [e.id, e]));
+    return s.attempts
+      .filter((a) => a.isCorrect === false)
+      .slice(0, limit)
+      .map((a) => ({
+        id: a.id,
+        exerciseId: a.exerciseId,
+        exerciseTitle: exMap[a.exerciseId]?.title ?? "Exercício",
+        subjectId: exMap[a.exerciseId]?.subjectId ?? null,
+        answerGiven: a.answerGiven ?? null,
+        createdAt: a.createdAt,
+      }));
+  },
   async recordAttempt(input: {
     exerciseId: string;
     answerGiven?: string;
@@ -622,6 +637,13 @@ export const browserApi = {
     log(s, "create", `Plano de estudos criado: ${plan.title}`, "study_plan", plan.id);
     save(s);
     return plan;
+  },
+  async deleteStudyPlan(id: string) {
+    const s = load();
+    s.studyPlans = s.studyPlans.filter((p) => p.id !== id);
+    s.studyPlanItems = s.studyPlanItems.filter((i) => i.planId !== id);
+    log(s, "delete", "Plano de estudos excluído", "study_plan", id);
+    save(s);
   },
   async listStudyPlanItems(planId: string) {
     return load().studyPlanItems.filter((i) => i.planId === planId);

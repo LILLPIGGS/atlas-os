@@ -6,6 +6,7 @@ import type { Assessment, Content, Subject, Unit } from "@/types/models";
 import { KIND_LABELS, MASTERY_LABELS } from "@/types/models";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { MasteryBadge } from "@/components/MasteryBadge";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -156,9 +157,7 @@ export function SubjectDetailPage() {
                     Dificuldade {c.difficulty} · Prioridade {c.priority}
                   </div>
                 </div>
-                <Badge tone={c.mastery === "mastered" ? "success" : "neutral"}>
-                  {MASTERY_LABELS[c.mastery] ?? c.mastery}
-                </Badge>
+                <MasteryBadge mastery={c.mastery} />
               </Link>
             ))}
           </div>

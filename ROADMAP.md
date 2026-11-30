@@ -22,13 +22,22 @@
 - [x] Central de dúvidas + tutoriais + visitas guiadas
 - [x] UX da Central de IA
 - [x] Página Novidades / roadmap in-app
-- [ ] Publicação contínua de releases assinadas (configuração externa do mantenedor)
-- [ ] Caderno de erros avançado
-- [ ] Simulados com timer e relatório
-- [ ] Biblioteca de arquivos (PDF in-app quando viável)
+- [x] Publicação contínua de releases assinadas (GitHub Actions + secret do mantenedor)
+
+## Fase 2.5 — Usabilidade & módulos do roadmap ✅ (v0.3.0)
+
+- [x] Grade de widgets fluida (prévia, compactação, resize, persistência)
+- [x] Identidade visual dos estados de aprendizado
+- [x] Limpeza de jargão técnico na interface
+- [x] Exclusão de planos de estudo
+- [x] Caderno de erros (tentativas incorretas + revisão)
+- [x] Simulados cronometrados (primeira versão)
 
 ## Fase 3 — Expansão acadêmica
 
+- [ ] Caderno de erros avançado (anotações por erro, tags, vínculo com conteúdos)
+- [ ] Simulados com relatório detalhado e histórico
+- [ ] Biblioteca de arquivos (PDF in-app quando viável)
 - [ ] Semestres arquiváveis com histórico completo
 - [ ] Histórico de notas e critérios de aprovação
 - [ ] Rede de conhecimentos / mapas mentais

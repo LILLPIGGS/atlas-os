@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, Plus, RefreshCw } from "lucide-react";
+import { CalendarDays, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Content, Goal, StudyPlan, StudyPlanItem, Task } from "@/types/models";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +21,7 @@ export function PlanningPage() {
   const [taskModal, setTaskModal] = useState(false);
   const [goalModal, setGoalModal] = useState(false);
   const [planModal, setPlanModal] = useState(false);
+  const [deletePlanId, setDeletePlanId] = useState<string | null>(null);
   const [taskForm, setTaskForm] = useState({ title: "", dueDate: "", priority: 3, description: "" });
   const [goalForm, setGoalForm] = useState({ title: "", targetDate: "", progress: 0, description: "" });
   const [planForm, setPlanForm] = useState({
@@ -185,7 +186,7 @@ export function PlanningPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Planos de estudo</h2>
           {!!plans.length && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Select
                 className="w-56"
                 value={selectedPlan}
@@ -207,9 +208,45 @@ export function PlanningPage() {
               >
                 <RefreshCw size={14} /> Redistribuir
               </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                title="Excluir plano"
+                onClick={() => selectedPlan && setDeletePlanId(selectedPlan)}
+              >
+                <Trash2 size={14} />
+              </Button>
             </div>
           )}
         </div>
+
+        {!!plans.length && (
+          <ul className="flex flex-wrap gap-2">
+            {plans.map((p) => (
+              <li
+                key={p.id}
+                className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-sm ${
+                  selectedPlan === p.id
+                    ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]"
+                    : "border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
+                }`}
+              >
+                <button type="button" className="px-1" onClick={() => setSelectedPlan(p.id)}>
+                  {p.title}
+                </button>
+                <button
+                  type="button"
+                  className="rounded p-1 text-[var(--color-text-faint)] hover:bg-[var(--color-bg-soft)] hover:text-[var(--color-danger)]"
+                  title={`Excluir ${p.title}`}
+                  aria-label={`Excluir plano ${p.title}`}
+                  onClick={() => setDeletePlanId(p.id)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {!plans.length ? (
           <p className="text-sm text-[var(--color-text-muted)]">
@@ -313,6 +350,42 @@ export function PlanningPage() {
               }}
             >
               Salvar
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={!!deletePlanId}
+        title="Excluir plano de estudo?"
+        onClose={() => setDeletePlanId(null)}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-[var(--color-text-muted)]">
+            O plano{" "}
+            <strong className="text-[var(--color-text)]">
+              {plans.find((p) => p.id === deletePlanId)?.title ?? ""}
+            </strong>{" "}
+            será removido. Disciplinas, conteúdos e anotações{" "}
+            <strong className="text-[var(--color-text)]">não</strong> serão apagados.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setDeletePlanId(null)}>Cancelar</Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (!deletePlanId) return;
+                const removed = deletePlanId;
+                await api.deleteStudyPlan(removed);
+                setDeletePlanId(null);
+                toast.push("Plano excluído");
+                const remaining = plans.filter((p) => p.id !== removed);
+                setSelectedPlan(remaining[0]?.id ?? "");
+                setPlanItems([]);
+                await load();
+              }}
+            >
+              <Trash2 size={14} /> Excluir plano
             </Button>
           </div>
         </div>

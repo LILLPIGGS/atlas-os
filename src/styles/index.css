@@ -20,6 +20,18 @@
   --color-warning: #e6b84d;
   --color-danger: #e36d6d;
   --color-sidebar: #0b0e13;
+
+  /* Estados de aprendizado — identidade visual global */
+  --color-mastery-not-started: #8b95a7;
+  --color-mastery-not-started-bg: rgba(139, 149, 167, 0.16);
+  --color-mastery-studying: #4f8ff7;
+  --color-mastery-studying-bg: rgba(79, 143, 247, 0.18);
+  --color-mastery-needs-review: #e2a23a;
+  --color-mastery-needs-review-bg: rgba(226, 162, 58, 0.18);
+  --color-mastery-understood: #3ecf8e;
+  --color-mastery-understood-bg: rgba(62, 207, 142, 0.16);
+  --color-mastery-mastered: #a78bfa;
+  --color-mastery-mastered-bg: rgba(167, 139, 250, 0.18);
 }
 
 :root[data-theme="light"] {
@@ -34,6 +46,38 @@
   --color-accent: #2f6fed;
   --color-accent-soft: #e8f0ff;
   --color-sidebar: #f8fafc;
+
+  --color-mastery-not-started: #6b778c;
+  --color-mastery-not-started-bg: rgba(107, 119, 140, 0.12);
+  --color-mastery-studying: #2f6fed;
+  --color-mastery-studying-bg: rgba(47, 111, 237, 0.12);
+  --color-mastery-needs-review: #c4841d;
+  --color-mastery-needs-review-bg: rgba(196, 132, 29, 0.14);
+  --color-mastery-understood: #1f9d64;
+  --color-mastery-understood-bg: rgba(31, 157, 100, 0.12);
+  --color-mastery-mastered: #7c5cbf;
+  --color-mastery-mastered-bg: rgba(124, 92, 191, 0.12);
+}
+
+.mastery-not-started {
+  color: var(--color-mastery-not-started);
+  background: var(--color-mastery-not-started-bg);
+}
+.mastery-studying {
+  color: var(--color-mastery-studying);
+  background: var(--color-mastery-studying-bg);
+}
+.mastery-needs-review {
+  color: var(--color-mastery-needs-review);
+  background: var(--color-mastery-needs-review-bg);
+}
+.mastery-understood {
+  color: var(--color-mastery-understood);
+  background: var(--color-mastery-understood-bg);
+}
+.mastery-mastered {
+  color: var(--color-mastery-mastered);
+  background: var(--color-mastery-mastered-bg);
 }
 
 * {

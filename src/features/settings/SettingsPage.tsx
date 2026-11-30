@@ -58,7 +58,7 @@ export function SettingsPage() {
           <code className="break-all">{dataPath}</code>
         </div>
         <div className="text-xs text-[var(--color-text-muted)]">
-          Ambiente: {isTauri() ? "Desktop Tauri (SQLite)" : "Navegador (localStorage)"}
+          Ambiente: {isTauri() ? "Aplicativo desktop" : "Navegador (dados locais)"}
         </div>
         <p className="text-xs text-[var(--color-text-muted)]">
           Veja também{" "}

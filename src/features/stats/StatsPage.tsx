@@ -17,6 +17,7 @@ import type { Subject } from "@/types/models";
 import { MASTERY_LABELS } from "@/types/models";
 import { Field, Select } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MasteryBadge } from "@/components/MasteryBadge";
 import { HelpTip } from "@/features/help/HelpTip";
 import { Link } from "react-router-dom";
 
@@ -278,9 +279,9 @@ export function StatsPage() {
                           {c.subjectName}
                         </span>
                       </span>
-                      <span className="text-xs text-[var(--color-text-muted)]">
-                        dificuldade {c.difficulty} · {c.wrongAttempts} erro(s) ·{" "}
-                        {MASTERY_LABELS[c.mastery] ?? c.mastery}
+                      <span className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                        dificuldade {c.difficulty} · {c.wrongAttempts} erro(s)
+                        <MasteryBadge mastery={c.mastery} />
                       </span>
                     </Link>
                   </li>

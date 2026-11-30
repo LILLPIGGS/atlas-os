@@ -256,6 +256,52 @@ pub fn list_attempts(
     })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IncorrectAttemptRow {
+    pub id: String,
+    pub exercise_id: String,
+    pub exercise_title: String,
+    pub subject_id: Option<String>,
+    pub answer_given: Option<String>,
+    pub created_at: String,
+}
+
+#[tauri::command]
+pub fn list_incorrect_attempts(
+    state: State<DbState>,
+    limit: Option<i64>,
+) -> Result<Vec<IncorrectAttemptRow>, String> {
+    let lim = limit.unwrap_or(100).clamp(1, 500);
+    with_db(&state, |conn| {
+        let mut stmt = conn
+            .prepare(
+                "SELECT ea.id, ea.exercise_id, e.title, e.subject_id, ea.answer_given, ea.created_at
+                 FROM exercise_attempts ea
+                 JOIN exercises e ON e.id = ea.exercise_id
+                 WHERE ea.is_correct = 0
+                 ORDER BY ea.created_at DESC
+                 LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![lim], |r| {
+                Ok(IncorrectAttemptRow {
+                    id: r.get(0)?,
+                    exercise_id: r.get(1)?,
+                    exercise_title: r.get(2)?,
+                    subject_id: r.get(3)?,
+                    answer_given: r.get(4)?,
+                    created_at: r.get(5)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
+    })
+}
+
 #[tauri::command]
 pub fn create_exercise_session(
     state: State<DbState>,

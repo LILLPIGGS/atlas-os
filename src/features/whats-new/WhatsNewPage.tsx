@@ -1,9 +1,20 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.2.1";
+const CURRENT = "0.3.0";
 
 const RELEASES = [
+  {
+    version: "0.3.0",
+    title: "Usabilidade & organização",
+    items: [
+      "Painel com arrastar/soltar fluido, prévia de posição e redimensionamento",
+      "Cores distintas para cada estado de aprendizado",
+      "Interface sem jargão técnico desnecessário",
+      "Exclusão de planos de estudo com confirmação",
+      "Caderno de erros e simulados cronometrados",
+    ],
+  },
   {
     version: "0.2.1",
     title: "Marca na barra lateral",
@@ -16,34 +27,28 @@ const RELEASES = [
     version: "0.2.0",
     title: "Learning & Personalization",
     items: [
-      "Atualizador integrado (Tauri Updater) em Configurações → Atualizações",
-      "Widgets 2.0: modo de edição, biblioteca, personalizados, arrastar e redimensionar",
-      "Módulo completo de flashcards com SM-2",
-      "Módulo de estatísticas com filtros reais",
-      "Central de dúvidas com tutoriais e visitas guiadas",
-      "Melhorias na Central de IA (fluxo guiado e importação de flashcards)",
-      "Página Novidades e i18n pt-BR centralizado",
+      "Atualizador integrado em Configurações → Atualizações",
+      "Widgets 2.0, flashcards, estatísticas e central de dúvidas",
+      "Melhorias na Central de IA e página Novidades",
     ],
   },
   {
     version: "0.1.0",
     title: "Núcleo funcional",
     items: [
-      "App desktop Tauri 2 + React + SQLite",
-      "Dashboard, Acadêmico, Estudos, Exercícios, Planejamento",
-      "Central de IA manual, Backup, temas claro/escuro",
+      "App desktop com painel, acadêmico, estudos, exercícios e planejamento",
+      "Central de IA manual, backup e temas",
     ],
   },
 ];
 
 const IN_PROGRESS = [
-  "Publicação contínua de releases assinadas para o atualizador",
-  "Caderno de erros avançado",
-  "Simulados personalizados",
+  "Caderno de erros avançado (anotações e vínculos)",
+  "Relatórios detalhados de simulados",
+  "Biblioteca acadêmica e visualizador de PDFs",
 ];
 
 const PLANNED = [
-  "Biblioteca acadêmica avançada e visualizador de PDFs",
   "Gerenciamento de semestres e histórico de notas",
   "Ferramentas de engenharia",
   "Mapas mentais e relações entre conhecimentos",

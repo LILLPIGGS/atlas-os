@@ -78,4 +78,4 @@ npm run tauri build
 
 ## Fases
 
-Respeite o `ROADMAP.md`. v0.2 entregou flashcards/SM-2, stats, widgets 2.0 e updater; próximos focos: caderno de erros, simulados, biblioteca.
+Respeite o `ROADMAP.md`. v0.3 entregou grade de widgets fluida, cores de domínio, caderno de erros e simulados básicos; próximos focos: caderno avançado, relatórios de simulado, biblioteca.

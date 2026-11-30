@@ -129,7 +129,7 @@ export function ExercisesPage() {
               </Select>
             </Field>
           </div>
-          <Field label="Enunciado (Markdown/LaTeX)">
+          <Field label="Enunciado">
             <Textarea
               value={form.stemMd}
               onChange={(e) => setForm({ ...form, stemMd: e.target.value })}

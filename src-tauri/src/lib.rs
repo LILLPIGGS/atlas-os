@@ -68,6 +68,7 @@ pub fn run() {
             commands::delete_exercise,
             commands::record_attempt,
             commands::list_attempts,
+            commands::list_incorrect_attempts,
             commands::create_exercise_session,
             // planning
             commands::list_tasks,
@@ -80,6 +81,7 @@ pub fn run() {
             commands::delete_goal,
             commands::list_study_plans,
             commands::create_study_plan,
+            commands::delete_study_plan,
             commands::list_study_plan_items,
             commands::update_study_plan_item_status,
             commands::redistribute_study_plan,

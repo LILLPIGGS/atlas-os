@@ -181,7 +181,7 @@ export function FlashcardsPage() {
           <div>
             <h1 className="font-serif text-2xl font-semibold">Sessão de revisão</h1>
             <p className="text-sm text-[var(--color-text-muted)]">
-              Cartão {idx + 1} de {due.length} · repetição espaçada SM-2
+              Cartão {idx + 1} de {due.length}
             </p>
           </div>
           <Button variant="ghost" onClick={() => setView(deckId ? "cards" : "decks")}>
@@ -290,7 +290,7 @@ export function FlashcardsPage() {
           <EmptyState
             icon={<Brain size={20} />}
             title="Nenhum cartão neste baralho"
-            description="Crie cartões manualmente, importe JSON ou use a Central de IA."
+            description="Crie cartões manualmente, importe um arquivo ou use a Central de IA."
             actionLabel="Criar cartão"
             onAction={() => {
               setCardForm({ deckId, frontMd: "", backMd: "", extraMd: "", tags: "" });
@@ -365,7 +365,7 @@ export function FlashcardsPage() {
 
         <Modal open={cardModal} onClose={() => setCardModal(false)} title={editing ? "Editar cartão" : "Novo cartão"}>
           <div className="space-y-3">
-            <Field label="Frente (Markdown / LaTeX)">
+            <Field label="Frente">
               <Textarea
                 className="min-h-[100px]"
                 value={cardForm.frontMd}
@@ -401,7 +401,7 @@ export function FlashcardsPage() {
         <Modal open={importModal} onClose={() => setImportModal(false)} title="Importar cartões">
           <div className="space-y-3">
             <p className="text-xs text-[var(--color-text-muted)]">
-              Cole um JSON array com objetos {"{ frontMd, backMd, tags? }"} ou um payload atlas-ai-v1
+              Cole a lista de cartões exportada ou o pacote gerado pela Central de IA
               com flashcards.
             </p>
             <Textarea
@@ -426,7 +426,7 @@ export function FlashcardsPage() {
             Flashcards <HelpTip tutorialId="flashcards" />
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Aprendizado ativo com repetição espaçada (SM-2), integrado às suas disciplinas.
+            Aprendizado ativo com repetição espaçada, integrado às suas disciplinas.
           </p>
         </div>
         <div className="flex gap-2">

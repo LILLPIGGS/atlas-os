@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 — 2026-11-30
+
+### Adicionado
+
+- **Grade de widgets reformulada**: arrastar fluido, prévia da posição, reorganização automática dos vizinhos, redimensionamento e persistência do layout (incluindo com rolagem)
+- **Cores de domínio** globais: Não iniciado (cinza), Em estudo (azul), Precisa de revisão (âmbar), Compreendido (verde), Dominado (violeta) — com texto + cor em todo o app
+- **Exclusão de planos de estudo** com confirmação (preserva disciplinas, conteúdos e anotações)
+- **Caderno de erros**: lista tentativas incorretas, filtros e marcação de revisado
+- **Simulados**: sessão cronometrada a partir do banco de exercícios
+
+### Alterado
+
+- Removidos rótulos técnicos desnecessários da interface (Markdown/LaTeX/SM-2 etc. na UI); formatação e fórmulas continuam funcionando
+- Publicação contínua via GitHub Actions documentada como fluxo padrão do atualizador
+- Roadmap e página Novidades atualizados
+
 ## 0.2.1 — 2026-11-30
 
 ### Alterado
@@ -12,7 +28,7 @@
 
 - **Atualizador integrado** (Tauri Updater) em Configurações → Atualizações: verificação, download com progresso, instalação, reinício, histórico e verificação automática
 - **Widgets 2.0**: modo de edição, biblioteca em pt-BR, arrastar/redimensionar, ocultar/restaurar, widgets personalizados seguros, persistência em `dashboard_items`
-- **Flashcards**: baralhos, editor Markdown/LaTeX, import/export, revisão SM-2 (Errei/Difícil/Bom/Fácil), histórico no SQLite
+- **Flashcards**: baralhos, editor, import/export, revisão espaçada, histórico no SQLite
 - **Estatísticas**: indicadores reais, gráficos, filtros por disciplina e período, estados vazios honestos
 - **Central de dúvidas**: tutoriais offline, FAQ, pesquisa, ajuda contextual, visita guiada do painel
 - **Novidades e próximas atualizações** (`/whats-new`)

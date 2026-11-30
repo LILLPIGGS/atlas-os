@@ -1,12 +1,13 @@
 import { NavLink } from "react-router-dom";
 import {
+  BarChart3,
   BookOpen,
+  BookX,
   Brain,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  Compass,
   DatabaseBackup,
   HelpCircle,
   LayoutDashboard,
@@ -14,14 +15,10 @@ import {
   NotebookPen,
   Settings,
   Sparkles,
+  Timer,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n/pt-BR";
-
-const upcoming = [
-  { label: "Caderno de erros", icon: ClipboardList },
-  { label: "Simulados", icon: Compass },
-];
 
 export function Sidebar({
   collapsed,
@@ -36,9 +33,11 @@ export function Sidebar({
     { to: "/academic", label: nav.academic, icon: BookOpen },
     { to: "/study", label: nav.study, icon: NotebookPen },
     { to: "/exercises", label: nav.exercises, icon: ClipboardList },
+    { to: "/errors", label: nav.errors, icon: BookX },
+    { to: "/simulados", label: nav.simulados, icon: Timer },
     { to: "/flashcards", label: nav.flashcards, icon: Brain },
     { to: "/planning", label: nav.planning, icon: CalendarDays },
-    { to: "/stats", label: nav.stats, icon: Compass },
+    { to: "/stats", label: nav.stats, icon: BarChart3 },
     { to: "/ai", label: nav.ai, icon: Sparkles },
     { to: "/help", label: nav.help, icon: HelpCircle },
     { to: "/whats-new", label: nav.whatsNew, icon: Megaphone },
@@ -98,21 +97,6 @@ export function Sidebar({
           </NavLink>
         ))}
 
-        {!collapsed && (
-          <div className="px-2.5 pt-4 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-            {nav.comingSoon}
-          </div>
-        )}
-        {upcoming.map(({ label, icon: Icon }) => (
-          <div
-            key={label}
-            className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-[var(--color-text-faint)] opacity-60"
-            title={`${label} (próximas versões)`}
-          >
-            <Icon size={18} className="shrink-0" />
-            {!collapsed && <span className="truncate">{label}</span>}
-          </div>
-        ))}
       </nav>
     </aside>
   );

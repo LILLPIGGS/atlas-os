@@ -19,6 +19,7 @@ export function ExerciseDetailPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [result, setResult] = useState<boolean | null>(null);
+  const [simLeft, setSimLeft] = useState<number | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -33,6 +34,32 @@ export function ExerciseDetailPage() {
       }
     });
   }, [id]);
+
+  useEffect(() => {
+    const tick = () => {
+      const raw = sessionStorage.getItem("atlas.simulado");
+      if (!raw) {
+        setSimLeft(null);
+        return;
+      }
+      try {
+        const data = JSON.parse(raw) as { endsAt: number };
+        const left = Math.max(0, Math.floor((data.endsAt - Date.now()) / 1000));
+        setSimLeft(left);
+        if (left <= 0) {
+          sessionStorage.removeItem("atlas.simulado");
+          sessionStorage.removeItem("atlas.session");
+          toast.push("Tempo do simulado esgotado", "error");
+          navigate("/simulados");
+        }
+      } catch {
+        setSimLeft(null);
+      }
+    };
+    tick();
+    const idTimer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(idTimer);
+  }, [navigate, toast]);
 
   const options = useMemo<ExerciseOption[]>(() => {
     if (!exercise?.optionsJson) return [];
@@ -73,9 +100,11 @@ export function ExerciseDetailPage() {
     if (idx >= 0 && idx < ids.length - 1) {
       navigate(`/exercises/${ids[idx + 1]}?session=1`);
     } else {
+      const wasSim = !!sessionStorage.getItem("atlas.simulado");
       sessionStorage.removeItem("atlas.session");
-      toast.push("Sessão concluída");
-      navigate("/exercises");
+      sessionStorage.removeItem("atlas.simulado");
+      toast.push(wasSim ? "Simulado concluído" : "Sessão concluída");
+      navigate(wasSim ? "/simulados" : "/exercises");
     }
   };
 
@@ -88,12 +117,24 @@ export function ExerciseDetailPage() {
         <ArrowLeft size={14} /> Banco de exercícios
       </button>
 
+      {simLeft != null && (
+        <div className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
+          Simulado · tempo restante{" "}
+          <span className="font-mono font-semibold">
+            {String(Math.floor(simLeft / 60)).padStart(2, "0")}:
+            {String(simLeft % 60).padStart(2, "0")}
+          </span>
+        </div>
+      )}
+
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold">{exercise.title}</h1>
           <div className="mt-1 flex gap-2">
             <Badge>dificuldade {exercise.difficulty}</Badge>
-            {params.get("session") && <Badge tone="accent">Modo sessão</Badge>}
+            {(params.get("session") || simLeft != null) && (
+              <Badge tone="accent">{simLeft != null ? "Simulado" : "Modo sessão"}</Badge>
+            )}
           </div>
         </div>
         <Button

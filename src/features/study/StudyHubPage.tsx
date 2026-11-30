@@ -4,7 +4,7 @@ import { NotebookPen } from "lucide-react";
 import { api } from "@/services/api";
 import type { Content, Subject } from "@/types/models";
 import { MASTERY_LABELS } from "@/types/models";
-import { Badge } from "@/components/ui/Badge";
+import { MasteryBadge } from "@/components/MasteryBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Select } from "@/components/ui/Input";
 
@@ -81,7 +81,7 @@ export function StudyHubPage() {
                   {subjectName(c.subjectId)}
                 </div>
               </div>
-              <Badge>{MASTERY_LABELS[c.mastery] ?? c.mastery}</Badge>
+              <MasteryBadge mastery={c.mastery} />
             </Link>
           ))}
         </div>
