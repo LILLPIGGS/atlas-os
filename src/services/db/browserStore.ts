@@ -277,12 +277,19 @@ export const browserApi = {
     }
   },
   async listContents(subjectId?: string, mastery?: string) {
-    return load().contents.filter((c) => {
-      if (!isActive(c)) return false;
-      if (subjectId && c.subjectId !== subjectId) return false;
-      if (mastery && c.mastery !== mastery) return false;
-      return true;
-    });
+    return load()
+      .contents.filter((c) => {
+        if (!isActive(c)) return false;
+        if (subjectId && c.subjectId !== subjectId) return false;
+        if (mastery && c.mastery !== mastery) return false;
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          (a.position ?? 0) - (b.position ?? 0) ||
+          b.priority - a.priority ||
+          a.title.localeCompare(b.title),
+      );
   },
   async getContent(id: string) {
     const c = load().contents.find((x) => x.id === id);
@@ -290,6 +297,10 @@ export const browserApi = {
   },
   async createContent(input: Partial<Content> & { subjectId: string; title: string }) {
     const s = load();
+    const siblings = s.contents.filter((c) => c.subjectId === input.subjectId && isActive(c));
+    const nextPos =
+      input.position ??
+      (siblings.reduce((m, c) => Math.max(m, c.position ?? 0), -1) + 1);
     const content: Content = {
       id: uid(),
       subjectId: input.subjectId,
@@ -298,6 +309,7 @@ export const browserApi = {
       description: input.description,
       difficulty: input.difficulty ?? 3,
       priority: input.priority ?? 3,
+      position: nextPos,
       mastery: input.mastery ?? "not_started",
       confidence: input.confidence,
       notesMd: input.notesMd,
@@ -315,6 +327,18 @@ export const browserApi = {
     log(s, "create", `Conteúdo criado: ${content.title}`, "content", content.id);
     save(s);
     return content;
+  },
+  async reorderContents(contentIds: string[]) {
+    const s = load();
+    const ts = nowIso();
+    contentIds.forEach((id, position) => {
+      const c = s.contents.find((x) => x.id === id);
+      if (c) {
+        c.position = position;
+        c.updatedAt = ts;
+      }
+    });
+    save(s);
   },
   async updateContent(id: string, input: Partial<Content> & { subjectId: string; title: string }) {
     const s = load();

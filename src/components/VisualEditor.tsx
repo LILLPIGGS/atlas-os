@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { mdToEditorHtml } from "@/lib/mdBridge";
+import { FormulaModal } from "@/components/FormulaModal";
 
 export function VisualEditor({
   value,
@@ -40,6 +41,7 @@ export function VisualEditor({
   placeholder?: string;
   className?: string;
 }) {
+  const [formulaOpen, setFormulaOpen] = useState(false);
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -56,8 +58,7 @@ export function VisualEditor({
     content: mdToEditorHtml(value),
     editorProps: {
       attributes: {
-        class:
-          "prose-atlas min-h-[220px] max-w-none px-3 py-2 focus:outline-none",
+        class: "prose-atlas min-h-[220px] max-w-none px-3 py-2 focus:outline-none",
       },
     },
     onUpdate: ({ editor: ed }) => {
@@ -69,9 +70,7 @@ export function VisualEditor({
     if (!editor) return;
     const next = mdToEditorHtml(value);
     const current = editor.getHTML();
-    // Evita loop quando o valor externo é o mesmo HTML
     if (normalize(current) !== normalize(next) && value !== current) {
-      // Só sincroniza se o valor externo mudou de verdade (ex.: import IA)
       if (mdToEditorHtml(value) !== current && htmlToPlain(value) !== htmlToPlain(current)) {
         editor.commands.setContent(next, { emitUpdate: false });
       }
@@ -80,31 +79,6 @@ export function VisualEditor({
   }, [value, editor]);
 
   if (!editor) return null;
-
-  const insertFormula = (preset?: string) => {
-    const latex =
-      preset ??
-      window.prompt(
-        "Digite a fórmula. Exemplos: x^2 · a/b · raiz · integral. Opção avançada: código LaTeX.",
-        "x^2",
-      );
-    if (!latex) return;
-    editor.chain().focus().insertContent(`$${latex}$`).run();
-  };
-
-  const FORMULA_PRESETS = [
-    { label: "Fração", latex: "\\frac{a}{b}" },
-    { label: "Potência", latex: "x^{n}" },
-    { label: "Raiz", latex: "\\sqrt{x}" },
-    { label: "Índice", latex: "x_{i}" },
-    { label: "Soma", latex: "\\sum_{i=1}^{n}" },
-    { label: "Integral", latex: "\\int_{a}^{b}" },
-    { label: "Derivada", latex: "\\frac{d}{dx}" },
-    { label: "Matriz", latex: "\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}" },
-    { label: "π", latex: "\\pi" },
-    { label: "θ", latex: "\\theta" },
-    { label: "∞", latex: "\\infty" },
-  ];
 
   const setLink = () => {
     const url = window.prompt("URL do link");
@@ -181,17 +155,13 @@ export function VisualEditor({
         </Tool>
         <Tool
           onClick={() =>
-            editor
-              .chain()
-              .focus()
-              .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-              .run()
+            editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
           }
           label="Tabela"
         >
           <TableIcon size={14} />
         </Tool>
-        <Tool onClick={() => insertFormula()} label="Fórmula">
+        <Tool onClick={() => setFormulaOpen(true)} label="Fórmula">
           <Sigma size={14} />
         </Tool>
         <Tool onClick={() => editor.chain().focus().setHorizontalRule().run()} label="Separador">
@@ -203,21 +173,15 @@ export function VisualEditor({
         <Tool onClick={() => editor.chain().focus().redo().run()} label="Refazer">
           <Redo2 size={14} />
         </Tool>
-        <div className="ml-1 flex flex-wrap gap-0.5 border-l border-[var(--color-border-subtle)] pl-1">
-          {FORMULA_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              title={p.label}
-              className="rounded px-1.5 py-1 text-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
-              onClick={() => insertFormula(p.latex)}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
       </div>
       <EditorContent editor={editor} />
+      <FormulaModal
+        open={formulaOpen}
+        onClose={() => setFormulaOpen(false)}
+        onInsert={(latex) => {
+          editor.chain().focus().insertContent(`$${latex}$`).run();
+        }}
+      />
     </div>
   );
 }

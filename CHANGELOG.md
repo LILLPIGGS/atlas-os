@@ -2,6 +2,12 @@
 
 ## 0.3.5 — 2026-11-30 — Refinamento e Integração
 
+### Corrigido / aprofundado (pós-lançamento na mesma versão)
+
+- Reordenação de conteúdos com `position` persistente (migração `004`)
+- Comparação visual IA × edição do usuário (manter / acrescentar / substituir)
+- Editor de fórmulas com MathLive (montagem visual + presets + opção avançada)
+
 ### Adicionado
 
 - **Contrato centralizado `atlas-ai-v1`**: esquema, validação Zod e geração de prompts a partir da mesma fonte (`atlasContract` + `atlasFormat`)

@@ -125,6 +125,10 @@ export const api = {
       : browserApi.updateContentMastery(id, mastery, confidence),
   deleteContent: (id: string) =>
     isTauri() ? call<void>("delete_content", { id }) : browserApi.deleteContent(id),
+  reorderContents: (contentIds: string[]) =>
+    isTauri()
+      ? call<void>("reorder_contents", { contentIds })
+      : browserApi.reorderContents(contentIds),
 
   listAssessments: (subjectId?: string, upcomingOnly?: boolean) =>
     isTauri()

@@ -68,6 +68,8 @@ export interface Content {
   description?: string | null;
   difficulty: number;
   priority: number;
+  /** Ordem dentro da disciplina/unidade (persistida). */
+  position?: number;
   mastery: Mastery | string;
   confidence?: number | null;
   notesMd?: string | null;

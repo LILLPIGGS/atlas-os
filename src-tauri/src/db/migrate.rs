@@ -3,6 +3,7 @@ use rusqlite::{params, Connection};
 const MIGRATION_001: &str = include_str!("../migrations/001_initial.sql");
 const MIGRATION_002: &str = include_str!("../migrations/002_phase2.sql");
 const MIGRATION_003: &str = include_str!("../migrations/003_phase35.sql");
+const MIGRATION_004: &str = include_str!("../migrations/004_content_position.sql");
 
 fn apply(conn: &Connection, version: i64, sql: &str) -> Result<(), String> {
     conn.execute_batch(sql)
@@ -41,6 +42,9 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     }
     if current < 3 {
         apply(conn, 3, MIGRATION_003)?;
+    }
+    if current < 4 {
+        apply(conn, 4, MIGRATION_004)?;
     }
 
     Ok(())

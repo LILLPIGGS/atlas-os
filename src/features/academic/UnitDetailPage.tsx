@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Content, Exercise, Subject, Unit } from "@/types/models";
 import { KIND_LABELS, MASTERY_LABELS } from "@/types/models";
@@ -39,7 +39,9 @@ export function UnitDetailPage() {
     const sub = await api.getSubject(u.subjectId);
     setSubject(sub);
     const allContents = await api.listContents(u.subjectId);
-    const unitContents = allContents.filter((c) => c.unitId === u.id);
+    const unitContents = allContents
+      .filter((c) => c.unitId === u.id)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title));
     setContents(unitContents);
 
     try {
@@ -190,20 +192,59 @@ export function UnitDetailPage() {
           />
         ) : (
           <div className="space-y-2">
-            {contents.map((c) => (
-              <Link
+            {contents.map((c, index) => (
+              <div
                 key={c.id}
-                to={`/study/${c.id}`}
-                className="flex items-center justify-between rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 hover:border-[var(--color-border)]"
+                className="flex items-center gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-3 py-2 hover:border-[var(--color-border)]"
               >
-                <div>
-                  <div className="font-medium">{c.title}</div>
-                  <div className="text-xs text-[var(--color-text-muted)]">
-                    {MASTERY_LABELS[c.mastery] ?? c.mastery} · prioridade {c.priority}
-                  </div>
+                <div className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    className="rounded p-1 text-[var(--color-text-faint)] hover:bg-[var(--color-bg-soft)] disabled:opacity-30"
+                    disabled={index === 0}
+                    title="Mover para cima"
+                    aria-label={`Mover ${c.title} para cima`}
+                    onClick={async () => {
+                      const next = [...contents];
+                      const tmp = next[index - 1];
+                      next[index - 1] = next[index];
+                      next[index] = tmp;
+                      setContents(next);
+                      await api.reorderContents(next.map((x) => x.id));
+                      toast.push("Ordem salva");
+                    }}
+                  >
+                    <ArrowUp size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded p-1 text-[var(--color-text-faint)] hover:bg-[var(--color-bg-soft)] disabled:opacity-30"
+                    disabled={index === contents.length - 1}
+                    title="Mover para baixo"
+                    aria-label={`Mover ${c.title} para baixo`}
+                    onClick={async () => {
+                      const next = [...contents];
+                      const tmp = next[index + 1];
+                      next[index + 1] = next[index];
+                      next[index] = tmp;
+                      setContents(next);
+                      await api.reorderContents(next.map((x) => x.id));
+                      toast.push("Ordem salva");
+                    }}
+                  >
+                    <ArrowDown size={14} />
+                  </button>
                 </div>
-                <MasteryBadge mastery={c.mastery} />
-              </Link>
+                <Link to={`/study/${c.id}`} className="flex min-w-0 flex-1 items-center justify-between py-1">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">{c.title}</div>
+                    <div className="text-xs text-[var(--color-text-muted)]">
+                      {MASTERY_LABELS[c.mastery] ?? c.mastery} · prioridade {c.priority}
+                    </div>
+                  </div>
+                  <MasteryBadge mastery={c.mastery} />
+                </Link>
+              </div>
             ))}
           </div>
         )}

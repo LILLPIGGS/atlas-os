@@ -15,6 +15,7 @@ Tabela `schema_migrations(version, applied_at)`.
 | 1 | `001_initial.sql` | Núcleo acadêmico, exercícios, planejamento, settings, IA imports |
 | 2 | `002_phase2.sql` | Flashcards, reviews, dashboard_items, custom_widgets, help_progress, update_history |
 | 3 | `003_phase35.sql` | Soft-delete (`deleted_at`), unidades enriquecidas, campos `*_ai_md`, planos arquiváveis |
+| 4 | `004_content_position.sql` | Coluna `contents.position` para reordenação persistente |
 
 A migração 2 **preserva** preferências de `dashboard_widgets` ao popular `dashboard_items`.
 A migração 3 é aditiva: materiais e agendamentos existentes são mantidos; exclusões passam a ir para a lixeira.

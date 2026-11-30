@@ -15,20 +15,21 @@ fn map_content(row: &rusqlite::Row<'_>) -> rusqlite::Result<Content> {
         description: row.get(4)?,
         difficulty: row.get(5)?,
         priority: row.get(6)?,
-        mastery: row.get(7)?,
-        confidence: row.get(8)?,
-        notes_md: row.get(9)?,
-        summary_md: row.get(10)?,
-        formulas_md: row.get(11)?,
-        examples_md: row.get(12)?,
-        notes_ai_md: row.get(13)?,
-        summary_ai_md: row.get(14)?,
-        formulas_ai_md: row.get(15)?,
-        examples_ai_md: row.get(16)?,
-        last_reviewed_at: row.get(17)?,
-        created_at: row.get(18)?,
-        updated_at: row.get(19)?,
-        deleted_at: row.get(20)?,
+        position: row.get(7)?,
+        mastery: row.get(8)?,
+        confidence: row.get(9)?,
+        notes_md: row.get(10)?,
+        summary_md: row.get(11)?,
+        formulas_md: row.get(12)?,
+        examples_md: row.get(13)?,
+        notes_ai_md: row.get(14)?,
+        summary_ai_md: row.get(15)?,
+        formulas_ai_md: row.get(16)?,
+        examples_ai_md: row.get(17)?,
+        last_reviewed_at: row.get(18)?,
+        created_at: row.get(19)?,
+        updated_at: row.get(20)?,
+        deleted_at: row.get(21)?,
     })
 }
 
@@ -102,7 +103,7 @@ pub fn get_dashboard(state: State<DbState>) -> Result<DashboardData, String> {
             }
         }
 
-        let content_sql = "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
+        let content_sql = "SELECT id, subject_id, unit_id, title, description, difficulty, priority, position, mastery, confidence,
                                   notes_md, summary_md, formulas_md, examples_md,
                                   notes_ai_md, summary_ai_md, formulas_ai_md, examples_ai_md,
                                   last_reviewed_at, created_at, updated_at, deleted_at

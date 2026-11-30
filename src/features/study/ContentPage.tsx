@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronRight, Copy, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Copy, GitCompare, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Content, Subject } from "@/types/models";
 import { MASTERY_LABELS } from "@/types/models";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { Markdown } from "@/components/Markdown";
 import { VisualEditor } from "@/components/VisualEditor";
+import { ContentVersionCompare } from "@/components/ContentVersionCompare";
 import { MasteryBadge } from "@/components/MasteryBadge";
 import { useToast } from "@/components/ui/Toast";
 import { htmlToMd } from "@/lib/mdBridge";
@@ -31,6 +32,7 @@ export function ContentPage() {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
 
@@ -246,7 +248,14 @@ export function ContentPage() {
       </div>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold">{TAB_LABELS[tab]}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">{TAB_LABELS[tab]}</h2>
+          {String(aiFieldMap[tab] || "").trim() && (
+            <Button size="sm" variant="ghost" onClick={() => setCompareOpen(true)}>
+              <GitCompare size={14} /> Comparar com a IA
+            </Button>
+          )}
+        </div>
         <VisualEditor
           key={`${content.id}-${tab}`}
           value={editorValue}
@@ -280,8 +289,26 @@ export function ContentPage() {
           <div className="rounded-lg bg-[var(--color-bg-soft)] p-3">
             <Markdown content={htmlToMd(String(aiFieldMap[tab] || "")) || "_Sem comentário da IA nesta área._"} />
           </div>
+          {String(aiFieldMap[tab] || "").trim() && (
+            <Button size="sm" onClick={() => setCompareOpen(true)}>
+              <GitCompare size={14} /> Comparar versões
+            </Button>
+          )}
         </div>
       </details>
+
+      <ContentVersionCompare
+        open={compareOpen}
+        title={`Comparar — ${TAB_LABELS[tab]}`}
+        aiRaw={String(aiFieldMap[tab] || "")}
+        currentRaw={editorValue}
+        onClose={() => setCompareOpen(false)}
+        onApply={(_mode, nextHtml) => {
+          autosave({ ...content, [fieldMap[tab]]: nextHtml });
+          setCompareOpen(false);
+          toast.push("Material atualizado a partir da comparação");
+        }}
+      />
 
       {errorDetail && (
         <div className="rounded-lg border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-3 text-sm text-[var(--color-danger)]">

@@ -65,6 +65,7 @@ pub struct Content {
     pub description: Option<String>,
     pub difficulty: i64,
     pub priority: i64,
+    pub position: i64,
     pub mastery: String,
     pub confidence: Option<i64>,
     pub notes_md: Option<String>,
