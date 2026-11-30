@@ -38,3 +38,14 @@ Há um workflow de exemplo em `.github/workflows/build-windows.yml`.
 ## Dados do usuário
 
 Persistidos fora do instalador. Atualizar/reinstalar o binário não deve apagar `atlas.db`.
+
+## Assinatura de atualizações
+
+Para gerar `.sig` e publicar o atualizador:
+
+```bash
+export TAURI_SIGNING_PRIVATE_KEY="$(cat /caminho/seguro/atlas.key)"
+npm run tauri build
+```
+
+Detalhes em `docs/UPDATES.md`. Nunca versionar a chave privada.

@@ -13,26 +13,33 @@
 - [x] Backup e exportação
 - [x] Tema escuro/claro, pesquisa, pt-BR
 
-## Fase 2 — Aprendizado avançado
+## Fase 2 — Learning & Personalization ✅ (v0.2.0)
 
-- [ ] Flashcards + FSRS/SM-2
-- [ ] Caderno de erros
+- [x] Atualizador integrado (Tauri Updater) + fluxo de Releases
+- [x] Widgets 2.0 (edição, biblioteca, personalizados, DnD)
+- [x] Flashcards + SM-2 + integração acadêmica/IA
+- [x] Estatísticas aprofundadas com filtros
+- [x] Central de dúvidas + tutoriais + visitas guiadas
+- [x] UX da Central de IA
+- [x] Página Novidades / roadmap in-app
+- [ ] Publicação contínua de releases assinadas (configuração externa do mantenedor)
+- [ ] Caderno de erros avançado
 - [ ] Simulados com timer e relatório
-- [ ] Estatísticas aprofundadas
 - [ ] Biblioteca de arquivos (PDF in-app quando viável)
-- [ ] Restauração de backup pela UI (file picker)
 
 ## Fase 3 — Expansão acadêmica
 
 - [ ] Semestres arquiváveis com histórico completo
-- [ ] Critérios de aprovação configuráveis
-- [ ] Rede de conhecimentos (links entre conteúdos)
-- [ ] Ferramentas de engenharia (calculadora, unidades, fórmulas, bases)
-- [ ] Personalização avançada do dashboard (drag-and-drop)
+- [ ] Histórico de notas e critérios de aprovação
+- [ ] Rede de conhecimentos / mapas mentais
+- [ ] Ferramentas de engenharia (calculadora, unidades, fórmulas)
+- [ ] Gerenciamento de projetos acadêmicos
 
 ## Fase 4 — Evolução futura
 
-- [ ] Integrações oficiais via API (opcionais)
+- [ ] Integrações oficiais via API de IA (opcionais)
 - [ ] Sincronização opcional
-- [ ] Novos módulos sob demanda
 - [ ] Hardening de desempenho e acessibilidade
+- [ ] Novos módulos sob demanda
+
+Itens marcados como **Em breve** na interface são planejados e ainda não disponíveis.

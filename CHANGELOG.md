@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.0 — 2026-11-30
+
+### Adicionado
+
+- **Atualizador integrado** (Tauri Updater) em Configurações → Atualizações: verificação, download com progresso, instalação, reinício, histórico e verificação automática
+- **Widgets 2.0**: modo de edição, biblioteca em pt-BR, arrastar/redimensionar, ocultar/restaurar, widgets personalizados seguros, persistência em `dashboard_items`
+- **Flashcards**: baralhos, editor Markdown/LaTeX, import/export, revisão SM-2 (Errei/Difícil/Bom/Fácil), histórico no SQLite
+- **Estatísticas**: indicadores reais, gráficos, filtros por disciplina e período, estados vazios honestos
+- **Central de dúvidas**: tutoriais offline, FAQ, pesquisa, ajuda contextual, visita guiada do painel
+- **Novidades e próximas atualizações** (`/whats-new`)
+- Melhorias na **Central de IA**: fluxo em 9 passos, exemplos, mais modelos de prompt, importação real de flashcards
+- Migração versionada `002_phase2.sql` com preservação do layout legado
+- Documentação `docs/UPDATES.md` (publicação assinada em GitHub Releases)
+- i18n centralizado em `src/i18n/pt-BR.ts`
+
+### Alterado
+
+- Removido “Em breve” de Flashcards e Estatísticas (agora módulos ativos)
+- Roadmap atualizado com próximos módulos planejados
+- Versão do app: `0.2.0`
+
+### Segurança
+
+- Chaves privadas de assinatura fora do repositório (`.secrets/`, `*.key` no `.gitignore`)
+- Updater valida assinatura com pubkey embutida
+
 ## 0.1.0 — 2026-11-30
 
 ### Adicionado

@@ -61,6 +61,21 @@ npm run tauri build
 - Quebrar o formato `atlas-ai-v1` sem versionar (`atlas-ai-v2`)
 - Tratar tempo de estudo como domínio real da matéria
 
+## Widgets e i18n
+
+- Catálogo: `src/features/dashboard/widgetCatalog.ts`
+- Textos de UI: `src/i18n/pt-BR.ts` (padrão pt-BR)
+- Layout persistido em `dashboard_items` (não apague dados acadêmicos ao remover widget)
+
+## Flashcards
+
+- Algoritmo SM-2 em `src/domain/sm2.ts` (espelhado no Rust)
+- Nunca execute código arbitrário em widgets personalizados — só configuração JSON
+
+## Atualizador
+
+- Ver `docs/UPDATES.md`. Nunca commit keys em `.secrets/` ou `*.key`.
+
 ## Fases
 
-Respeite o `ROADMAP.md`. Priorize estabilidade do núcleo (Fase 1) antes de flashcards/FSRS, biblioteca e ferramentas de engenharia.
+Respeite o `ROADMAP.md`. v0.2 entregou flashcards/SM-2, stats, widgets 2.0 e updater; próximos focos: caderno de erros, simulados, biblioteca.

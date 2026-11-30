@@ -319,4 +319,116 @@ export const api = {
     isTauri()
       ? call<Record<string, string>>("list_settings")
       : browserApi.listSettings(),
+
+  // --- v0.2 ---
+  listDashboardItems: () =>
+    isTauri()
+      ? call<import("@/types/v2").DashboardItem[]>("list_dashboard_items")
+      : browserApi.listDashboardItems(),
+  saveDashboardLayout: (items: import("@/types/v2").DashboardItemUpdate[]) =>
+    isTauri()
+      ? call<void>("save_dashboard_layout", { items })
+      : browserApi.saveDashboardLayout(items),
+  addDashboardItem: (widgetType: string, customWidgetId?: string, size?: string) =>
+    isTauri()
+      ? call<import("@/types/v2").DashboardItem>("add_dashboard_item", {
+          widgetType,
+          customWidgetId,
+          size,
+        })
+      : browserApi.addDashboardItem(widgetType, customWidgetId, size),
+  removeDashboardItem: (id: string) =>
+    isTauri()
+      ? call<void>("remove_dashboard_item", { id })
+      : browserApi.removeDashboardItem(id),
+  resetDashboardLayout: () =>
+    isTauri()
+      ? call<import("@/types/v2").DashboardItem[]>("reset_dashboard_layout")
+      : browserApi.resetDashboardLayout(),
+  listCustomWidgets: () =>
+    isTauri()
+      ? call<import("@/types/v2").CustomWidget[]>("list_custom_widgets")
+      : browserApi.listCustomWidgets(),
+  createCustomWidget: (input: import("@/types/v2").CustomWidgetInput) =>
+    isTauri()
+      ? call<import("@/types/v2").CustomWidget>("create_custom_widget", { input })
+      : browserApi.createCustomWidget(input),
+  updateCustomWidget: (id: string, input: import("@/types/v2").CustomWidgetInput) =>
+    isTauri()
+      ? call<import("@/types/v2").CustomWidget>("update_custom_widget", { id, input })
+      : browserApi.updateCustomWidget(id, input),
+  deleteCustomWidget: (id: string) =>
+    isTauri()
+      ? call<void>("delete_custom_widget", { id })
+      : browserApi.deleteCustomWidget(id),
+
+  listFlashcardDecks: () =>
+    isTauri()
+      ? call<import("@/types/v2").FlashcardDeck[]>("list_flashcard_decks")
+      : browserApi.listFlashcardDecks(),
+  createFlashcardDeck: (input: {
+    name: string;
+    description?: string;
+    subjectId?: string;
+    contentId?: string;
+  }) =>
+    isTauri()
+      ? call<import("@/types/v2").FlashcardDeck>("create_flashcard_deck", { input })
+      : browserApi.createFlashcardDeck(input),
+  deleteFlashcardDeck: (id: string) =>
+    isTauri()
+      ? call<void>("delete_flashcard_deck", { id })
+      : browserApi.deleteFlashcardDeck(id),
+  listFlashcards: (deckId?: string) =>
+    isTauri()
+      ? call<import("@/types/v2").Flashcard[]>("list_flashcards", { deckId })
+      : browserApi.listFlashcards(deckId),
+  createFlashcard: (input: import("@/types/v2").CardInput) =>
+    isTauri()
+      ? call<import("@/types/v2").Flashcard>("create_flashcard", { input })
+      : browserApi.createFlashcard(input),
+  updateFlashcard: (id: string, input: import("@/types/v2").CardInput) =>
+    isTauri()
+      ? call<import("@/types/v2").Flashcard>("update_flashcard", { id, input })
+      : browserApi.updateFlashcard(id, input),
+  deleteFlashcard: (id: string) =>
+    isTauri()
+      ? call<void>("delete_flashcard", { id })
+      : browserApi.deleteFlashcard(id),
+  duplicateFlashcard: (id: string) =>
+    isTauri()
+      ? call<import("@/types/v2").Flashcard>("duplicate_flashcard", { id })
+      : browserApi.duplicateFlashcard(id),
+  getDueFlashcards: (deckId?: string, limit?: number) =>
+    isTauri()
+      ? call<import("@/types/v2").Flashcard[]>("get_due_flashcards", { deckId, limit })
+      : browserApi.getDueFlashcards(deckId, limit),
+  reviewFlashcard: (id: string, rating: string) =>
+    isTauri()
+      ? call<import("@/types/v2").Flashcard>("review_flashcard", { id, rating })
+      : browserApi.reviewFlashcard(id, rating),
+  importFlashcardsBulk: (deckId: string, cards: import("@/types/v2").CardInput[]) =>
+    isTauri()
+      ? call<number>("import_flashcards_bulk", { deckId, cards })
+      : browserApi.importFlashcardsBulk(deckId, cards),
+
+  getStats: (subjectId?: string, days?: number) =>
+    isTauri()
+      ? call<import("@/types/v2").StatsPayload>("get_stats", { subjectId, days })
+      : browserApi.getStats(subjectId, days),
+  getAppVersion: () =>
+    isTauri() ? call<string>("get_app_version") : Promise.resolve("0.2.0-web"),
+  logUpdateCheck: (input: {
+    fromVersion?: string;
+    toVersion?: string;
+    notes?: string;
+    status: string;
+  }) =>
+    isTauri()
+      ? call<void>("log_update_check", input)
+      : browserApi.logUpdateCheck(input),
+  listUpdateHistory: () =>
+    isTauri()
+      ? call<import("@/types/v2").UpdateHistoryItem[]>("list_update_history")
+      : browserApi.listUpdateHistory(),
 };

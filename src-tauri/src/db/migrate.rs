@@ -1,6 +1,18 @@
 use rusqlite::{params, Connection};
 
 const MIGRATION_001: &str = include_str!("../migrations/001_initial.sql");
+const MIGRATION_002: &str = include_str!("../migrations/002_phase2.sql");
+
+fn apply(conn: &Connection, version: i64, sql: &str) -> Result<(), String> {
+    conn.execute_batch(sql)
+        .map_err(|e| format!("Falha na migração {version:03}: {e}"))?;
+    conn.execute(
+        "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+        params![version, chrono::Utc::now().to_rfc3339()],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
 
 pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
@@ -20,13 +32,131 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     if current < 1 {
-        conn.execute_batch(MIGRATION_001)
-            .map_err(|e| format!("Falha na migração 001: {e}"))?;
-        conn.execute(
-            "INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?1)",
-            params![chrono::Utc::now().to_rfc3339()],
-        )
+        apply(conn, 1, MIGRATION_001)?;
+    }
+    if current < 2 {
+        apply(conn, 2, MIGRATION_002)?;
+        seed_dashboard_v2(conn)?;
+    }
+
+    Ok(())
+}
+
+fn seed_dashboard_v2(conn: &Connection) -> Result<(), String> {
+    let count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM dashboard_items", [], |r| r.get(0))
         .map_err(|e| e.to_string())?;
+    if count > 0 {
+        return Ok(());
+    }
+
+    // Prefer existing widget preferences when migrating
+    let mut legacy = Vec::new();
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT widget_key, enabled, position FROM dashboard_widgets ORDER BY position",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)? != 0,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            legacy.push(row.map_err(|e| e.to_string())?);
+        }
+    }
+
+    let defaults = [
+        ("continue_study", "md"),
+        ("upcoming_assessments", "md"),
+        ("active_subjects", "md"),
+        ("pending_contents", "md"),
+        ("recommended_reviews", "md"),
+        ("goals", "md"),
+        ("recent_performance", "md"),
+        ("subject_progress", "lg"),
+        ("recent_activity", "md"),
+        ("flashcards_due", "md"),
+        ("tasks_today", "md"),
+        ("countdown_next_exam", "sm"),
+    ];
+
+    let ts = chrono::Utc::now().to_rfc3339();
+    if legacy.is_empty() {
+        for (i, (key, size)) in defaults.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO dashboard_items (id, widget_type, size, position, enabled, hidden, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, 1, 0, ?5, ?6)",
+                params![uuid::Uuid::new_v4().to_string(), key, size, i as i64, ts, ts],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    } else {
+        for (key, enabled, position) in legacy {
+            let size = defaults
+                .iter()
+                .find(|(k, _)| *k == key.as_str())
+                .map(|(_, s)| *s)
+                .unwrap_or("md");
+            conn.execute(
+                "INSERT INTO dashboard_items (id, widget_type, size, position, enabled, hidden, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)",
+                params![
+                    uuid::Uuid::new_v4().to_string(),
+                    key,
+                    size,
+                    position,
+                    enabled as i64,
+                    ts,
+                    ts
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        // Ensure new phase-2 widgets exist (disabled by default if not present)
+        for (key, size) in [
+            ("flashcards_due", "md"),
+            ("tasks_today", "md"),
+            ("countdown_next_exam", "sm"),
+            ("weekly_stats", "md"),
+            ("hardest_contents", "md"),
+        ] {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM dashboard_items WHERE widget_type = ?1",
+                    params![key],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if exists == 0 {
+                let max_pos: i64 = conn
+                    .query_row(
+                        "SELECT COALESCE(MAX(position), -1) FROM dashboard_items",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                conn.execute(
+                    "INSERT INTO dashboard_items (id, widget_type, size, position, enabled, hidden, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, 0, 0, ?5, ?6)",
+                    params![
+                        uuid::Uuid::new_v4().to_string(),
+                        key,
+                        size,
+                        max_pos + 1,
+                        ts,
+                        ts
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
     }
 
     Ok(())

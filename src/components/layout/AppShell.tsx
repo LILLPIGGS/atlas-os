@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
+import { GuidedTourOverlay } from "@/features/help/GuidedTourOverlay";
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
@@ -15,6 +16,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <GuidedTourOverlay />
     </div>
   );
 }

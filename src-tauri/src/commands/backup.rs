@@ -27,6 +27,12 @@ pub fn export_json(state: State<DbState>) -> Result<String, String> {
             "settings",
             "ai_imports",
             "dashboard_widgets",
+            "dashboard_items",
+            "custom_widgets",
+            "flashcard_decks",
+            "flashcards",
+            "flashcard_reviews",
+            "update_history",
             "review_logs",
         ];
         let mut data = serde_json::Map::new();
@@ -401,9 +407,49 @@ pub fn import_atlas_payload(
             }
         }
 
-        // flashcards counted but deferred to phase 2 storage
         if let Some(flashcards) = input.payload.get("flashcards").and_then(|v| v.as_array()) {
-            *created.get_mut("flashcards").unwrap() = json!(flashcards.len() as i64);
+            if !flashcards.is_empty() {
+                let deck_id = new_id();
+                let deck_name = input
+                    .payload
+                    .get("deckName")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Importação IA");
+                conn.execute(
+                    "INSERT INTO flashcard_decks (id, name, description, subject_id, content_id, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, NULL, NULL, ?4, ?4)",
+                    params![deck_id, deck_name, "Importado pela Central de IA", ts],
+                )
+                .map_err(|e| e.to_string())?;
+                for fc in flashcards {
+                    let front = fc
+                        .get("frontMd")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let back = fc.get("backMd").and_then(|v| v.as_str()).unwrap_or("");
+                    if front.is_empty() || back.is_empty() {
+                        continue;
+                    }
+                    conn.execute(
+                        "INSERT INTO flashcards (id, deck_id, front_md, back_md, extra_md, tags, subject_id, content_id,
+                         ease_factor, interval_days, repetitions, lapses, due_at, last_reviewed_at, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 2.5, 0, 0, 0, ?8, NULL, ?8, ?8)",
+                        params![
+                            new_id(),
+                            deck_id,
+                            front,
+                            back,
+                            fc.get("tags").and_then(|v| v.as_str()),
+                            fc.get("subjectId").and_then(|v| v.as_str()),
+                            fc.get("contentId").and_then(|v| v.as_str()),
+                            ts
+                        ],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    *created.get_mut("flashcards").unwrap() =
+                        json!(created["flashcards"].as_i64().unwrap_or(0) + 1);
+                }
+            }
         }
 
         Ok(json!({

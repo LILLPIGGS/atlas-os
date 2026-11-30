@@ -13,6 +13,9 @@ Tabela `schema_migrations(version, applied_at)`.
 | Versão | Arquivo | Descrição |
 |--------|---------|-----------|
 | 1 | `001_initial.sql` | Núcleo acadêmico, exercícios, planejamento, settings, IA imports |
+| 2 | `002_phase2.sql` | Flashcards, reviews, dashboard_items, custom_widgets, help_progress, update_history |
+
+A migração 2 **preserva** preferências de `dashboard_widgets` ao popular `dashboard_items`.
 
 ## Tabelas principais
 
@@ -23,14 +26,17 @@ Tabela `schema_migrations(version, applied_at)`.
 - `tasks`, `study_plans`, `study_plan_items`, `goals`
 - `activity_log`, `review_logs`
 - `settings`, `dashboard_widgets`, `ai_imports`
+- `flashcard_decks`, `flashcards`, `flashcard_reviews`
+- `dashboard_items`, `custom_widgets`
+- `help_progress`, `update_history`
 
 ## Integridade
 
 - `FOREIGN KEY` ativas
-- Exclusões em cascata nos vínculos principais (curso → disciplinas → conteúdos)
+- Exclusões em cascata nos vínculos principais (curso → disciplinas → conteúdos; baralho → cartões)
 
 ## Exportação
 
-- JSON completo (`format: atlas-export`)
+- JSON completo (`format: atlas-export`), incluindo tabelas da fase 2
 - CSV de tabelas allowlisted
 - Markdown de anotações por conteúdo

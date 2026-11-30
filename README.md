@@ -2,16 +2,16 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Fase 1 (esta versão)
+## Versão atual: 0.2.0
 
-- Dashboard personalizável
-- Hierarquia acadêmica (curso → disciplina → unidade → conteúdo)
-- Central de estudos com Markdown + LaTeX (KaTeX) e autosave
-- Banco de exercícios + sessões de prática
-- Planejamento (tarefas, metas, planos de estudo sem horários fixos)
-- Central de IA (prompts + importação JSON `atlas-ai-v1`)
-- Backup / exportação JSON, Markdown e CSV
-- Temas escuro/claro, pesquisa global (`Ctrl+K`), UI em pt-BR
+- Dashboard Widgets 2.0 (edição, biblioteca, personalizados)
+- Flashcards com repetição espaçada SM-2
+- Estatísticas com filtros reais
+- Central de dúvidas (tutoriais offline + visitas guiadas)
+- Atualizador integrado (Tauri Updater — ver `docs/UPDATES.md`)
+- Hierarquia acadêmica, estudos Markdown/LaTeX, exercícios, planejamento
+- Central de IA (prompts + importação `atlas-ai-v1`, inclusive flashcards)
+- Backup / exportação, temas escuro/claro, pesquisa (`Ctrl+K`), pt-BR
 
 ## Stack
 

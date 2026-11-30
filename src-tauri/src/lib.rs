@@ -11,6 +11,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let path = db_path(app.handle())?;
             let conn = open_db(&path)?;
@@ -49,6 +51,15 @@ pub fn run() {
             // dashboard
             commands::get_dashboard,
             commands::update_dashboard_widgets,
+            commands::list_dashboard_items,
+            commands::save_dashboard_layout,
+            commands::add_dashboard_item,
+            commands::remove_dashboard_item,
+            commands::reset_dashboard_layout,
+            commands::list_custom_widgets,
+            commands::create_custom_widget,
+            commands::update_custom_widget,
+            commands::delete_custom_widget,
             // exercises
             commands::list_exercises,
             commands::get_exercise,
@@ -72,6 +83,23 @@ pub fn run() {
             commands::list_study_plan_items,
             commands::update_study_plan_item_status,
             commands::redistribute_study_plan,
+            // flashcards
+            commands::list_flashcard_decks,
+            commands::create_flashcard_deck,
+            commands::delete_flashcard_deck,
+            commands::list_flashcards,
+            commands::create_flashcard,
+            commands::update_flashcard,
+            commands::delete_flashcard,
+            commands::duplicate_flashcard,
+            commands::get_due_flashcards,
+            commands::review_flashcard,
+            commands::import_flashcards_bulk,
+            // stats / updates
+            commands::get_stats,
+            commands::get_app_version,
+            commands::log_update_check,
+            commands::list_update_history,
             // backup / AI
             commands::export_json,
             commands::export_csv,

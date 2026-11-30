@@ -8,27 +8,19 @@ import {
   ClipboardList,
   Compass,
   DatabaseBackup,
+  HelpCircle,
   LayoutDashboard,
+  Megaphone,
   NotebookPen,
   Settings,
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-const links = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/academic", label: "Acadêmico", icon: BookOpen },
-  { to: "/study", label: "Central de estudos", icon: NotebookPen },
-  { to: "/exercises", label: "Exercícios", icon: ClipboardList },
-  { to: "/planning", label: "Planejamento", icon: CalendarDays },
-  { to: "/ai", label: "Central de IA", icon: Sparkles },
-  { to: "/backup", label: "Backup", icon: DatabaseBackup },
-  { to: "/settings", label: "Configurações", icon: Settings },
-];
+import { t } from "@/i18n/pt-BR";
 
 const upcoming = [
-  { label: "Flashcards", icon: Brain },
-  { label: "Estatísticas", icon: Compass },
+  { label: "Caderno de erros", icon: ClipboardList },
+  { label: "Simulados", icon: Compass },
 ];
 
 export function Sidebar({
@@ -38,6 +30,22 @@ export function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
 }) {
+  const nav = t().nav;
+  const links = [
+    { to: "/", label: nav.dashboard, icon: LayoutDashboard },
+    { to: "/academic", label: nav.academic, icon: BookOpen },
+    { to: "/study", label: nav.study, icon: NotebookPen },
+    { to: "/exercises", label: nav.exercises, icon: ClipboardList },
+    { to: "/flashcards", label: nav.flashcards, icon: Brain },
+    { to: "/planning", label: nav.planning, icon: CalendarDays },
+    { to: "/stats", label: nav.stats, icon: Compass },
+    { to: "/ai", label: nav.ai, icon: Sparkles },
+    { to: "/help", label: nav.help, icon: HelpCircle },
+    { to: "/whats-new", label: nav.whatsNew, icon: Megaphone },
+    { to: "/backup", label: nav.backup, icon: DatabaseBackup },
+    { to: "/settings", label: nav.settings, icon: Settings },
+  ];
+
   return (
     <aside
       className={cn(
@@ -89,14 +97,14 @@ export function Sidebar({
 
         {!collapsed && (
           <div className="px-2.5 pt-4 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-            Em breve
+            {nav.comingSoon}
           </div>
         )}
         {upcoming.map(({ label, icon: Icon }) => (
           <div
             key={label}
             className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-[var(--color-text-faint)] opacity-60"
-            title={`${label} (Fase 2)`}
+            title={`${label} (próximas versões)`}
           >
             <Icon size={18} className="shrink-0" />
             {!collapsed && <span className="truncate">{label}</span>}

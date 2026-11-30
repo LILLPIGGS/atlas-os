@@ -24,10 +24,45 @@ Retorne APENAS um JSON válido no formato atlas-ai-v1 (format: "atlas-ai-v1", ve
   {
     id: "flashcards",
     title: "Criação de flashcards",
-    description: "Gere cartões frente/verso (Fase 2 armazenará no app).",
-    body: `Crie {{quantidade}} flashcards sobre "{{titulo}}".
+    description: "Gere cartões frente/verso para importar no módulo de flashcards.",
+    body: `Crie {{quantidade}} flashcards sobre "{{titulo}}" (disciplina: {{disciplina}}).
 
-Use Markdown/LaTeX. Retorne JSON atlas-ai-v1 com array "flashcards" (frontMd, backMd).`,
+Use Markdown/LaTeX. Retorne APENAS JSON atlas-ai-v1 com array "flashcards" (frontMd, backMd, tags opcional).`,
+  },
+  {
+    id: "summary",
+    title: "Resumo estruturado",
+    description: "Peça um resumo com pontos-chave e fórmulas.",
+    body: `Resuma "{{titulo}}" (disciplina: {{disciplina}}, nível: {{nivel}}) em português brasileiro.
+Inclua pontos-chave, fórmulas em LaTeX e 2 exemplos curtos.
+Retorne JSON atlas-ai-v1 com contents[].summaryMd, notesMd, formulasMd, examplesMd.`,
+  },
+  {
+    id: "review",
+    title: "Roteiro de revisão",
+    description: "Monte uma revisão focada antes da prova.",
+    body: `Monte um roteiro de revisão para "{{titulo}}" / assuntos: {{assuntos}}.
+Inclua ordem de estudo, alertas de erros comuns e tarefas.
+Retorne JSON atlas-ai-v1 com contents (mastery: needs_review), tasks e flashcards curtos.`,
+  },
+  {
+    id: "notes",
+    title: "Anotações acadêmicas",
+    description: "Transforme material bruto em notas Atlas.",
+    body: `Transforme o material abaixo em anotações limpas para o Atlas (Markdown + LaTeX).
+Disciplina: {{disciplina}}. Conteúdo: {{titulo}}.
+
+Material:
+{{material}}
+
+Retorne JSON atlas-ai-v1 com contents[].notesMd e summaryMd.`,
+  },
+  {
+    id: "assessments",
+    title: "Roteiro de avaliação",
+    description: "Sugira tópicos e tarefas para uma prova.",
+    body: `Para a avaliação "{{titulo}}" da disciplina {{disciplina}} (data {{data_alvo}}), sugira tópicos prioritários, tarefas e 5 flashcards de revisão.
+Retorne JSON atlas-ai-v1 com tasks, flashcards e contents.`,
   },
   {
     id: "correction",

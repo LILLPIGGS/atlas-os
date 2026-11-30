@@ -1,7 +1,7 @@
 {
   "name": "atlas",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 3847",
@@ -17,6 +17,8 @@
     "@tauri-apps/plugin-dialog": "2.2.0",
     "@tauri-apps/plugin-fs": "2.2.0",
     "@tauri-apps/plugin-opener": "2.2.0",
+    "@tauri-apps/plugin-process": "^2.2.0",
+    "@tauri-apps/plugin-updater": "^2.2.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "katex": "^0.16.22",

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "@/services/api";
 import { useTheme } from "@/app/ThemeProvider";
 import { Button } from "@/components/ui/Button";
@@ -6,16 +7,19 @@ import { Field, Select } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { isTauri } from "@/lib/utils";
 import { browserApi } from "@/services/db/browserStore";
+import { UpdatesPanel } from "@/features/updates/UpdatesPanel";
 
 export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [autoBackup, setAutoBackup] = useState("false");
   const [dataPath, setDataPath] = useState("");
+  const [version, setVersion] = useState("");
   const toast = useToast();
 
   useEffect(() => {
     api.getSetting("auto_backup").then((v) => setAutoBackup(v ?? "false"));
     api.getDataPath().then(setDataPath);
+    api.getAppVersion().then(setVersion);
   }, []);
 
   return (
@@ -23,9 +27,11 @@ export function SettingsPage() {
       <div>
         <h1 className="font-serif text-2xl font-semibold">Configurações</h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Preferências locais do Atlas.
+          Preferências locais do Atlas · versão {version || "…"}
         </p>
       </div>
+
+      <UpdatesPanel />
 
       <section className="space-y-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
         <Field label="Tema">
@@ -54,6 +60,17 @@ export function SettingsPage() {
         <div className="text-xs text-[var(--color-text-muted)]">
           Ambiente: {isTauri() ? "Desktop Tauri (SQLite)" : "Navegador (localStorage)"}
         </div>
+        <p className="text-xs text-[var(--color-text-muted)]">
+          Veja também{" "}
+          <Link className="text-[var(--color-accent)]" to="/whats-new">
+            Novidades
+          </Link>{" "}
+          e a{" "}
+          <Link className="text-[var(--color-accent)]" to="/help/updates">
+            ajuda de atualização
+          </Link>
+          .
+        </p>
         {!isTauri() && (
           <Button
             variant="danger"

@@ -13,6 +13,10 @@ import { PlanningPage } from "@/features/planning/PlanningPage";
 import { AiHubPage } from "@/features/ai-hub/AiHubPage";
 import { BackupPage } from "@/features/backup/BackupPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { FlashcardsPage } from "@/features/flashcards/FlashcardsPage";
+import { StatsPage } from "@/features/stats/StatsPage";
+import { HelpPage } from "@/features/help/HelpPage";
+import { WhatsNewPage } from "@/features/whats-new/WhatsNewPage";
 
 export default function App() {
   return (
@@ -28,8 +32,13 @@ export default function App() {
               <Route path="study/:id" element={<ContentPage />} />
               <Route path="exercises" element={<ExercisesPage />} />
               <Route path="exercises/:id" element={<ExerciseDetailPage />} />
+              <Route path="flashcards" element={<FlashcardsPage />} />
               <Route path="planning" element={<PlanningPage />} />
+              <Route path="stats" element={<StatsPage />} />
               <Route path="ai" element={<AiHubPage />} />
+              <Route path="help" element={<HelpPage />} />
+              <Route path="help/:tutorialId" element={<HelpPage />} />
+              <Route path="whats-new" element={<WhatsNewPage />} />
               <Route path="backup" element={<BackupPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />

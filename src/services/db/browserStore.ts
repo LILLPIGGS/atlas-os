@@ -15,6 +15,7 @@ import type {
 import { distributeContents } from "@/domain/studyPlan";
 import { nowIso, uid } from "@/lib/utils";
 import { parseAtlasPayload, summarizeAtlasPayload } from "@/domain/atlasFormat";
+import { browserV2 } from "@/services/db/browserV2";
 
 const KEY = "atlas.browser.db.v1";
 
@@ -861,7 +862,24 @@ export const browserApi = {
       await this.createTask(t);
       created.tasks++;
     }
-    created.flashcards = parsed.data.flashcards?.length ?? 0;
+    const flashcards = parsed.data.flashcards ?? [];
+    if (flashcards.length) {
+      const deck = await browserV2.createFlashcardDeck({
+        name: "Importação IA",
+        description: "Importado pela Central de IA",
+      });
+      for (const fc of flashcards) {
+        await browserV2.createFlashcard({
+          deckId: deck.id,
+          frontMd: fc.frontMd,
+          backMd: fc.backMd,
+          tags: fc.tags,
+          subjectId: fc.subjectId,
+          contentId: fc.contentId,
+        });
+        created.flashcards++;
+      }
+    }
     return { importId: uid(), status: "applied", created, summary };
   },
   async getSetting(key: string) {
@@ -875,7 +893,47 @@ export const browserApi = {
   async listSettings() {
     return load().settings;
   },
+
+  // --- v0.2 (delegado a browserV2) ---
+  listDashboardItems: () => browserV2.listDashboardItems(),
+  saveDashboardLayout: (items: Parameters<typeof browserV2.saveDashboardLayout>[0]) =>
+    browserV2.saveDashboardLayout(items),
+  addDashboardItem: (
+    widgetType: string,
+    customWidgetId?: string,
+    size?: string,
+  ) => browserV2.addDashboardItem(widgetType, customWidgetId, size),
+  removeDashboardItem: (id: string) => browserV2.removeDashboardItem(id),
+  resetDashboardLayout: () => browserV2.resetDashboardLayout(),
+  listCustomWidgets: () => browserV2.listCustomWidgets(),
+  createCustomWidget: (input: Parameters<typeof browserV2.createCustomWidget>[0]) =>
+    browserV2.createCustomWidget(input),
+  updateCustomWidget: (id: string, input: Parameters<typeof browserV2.updateCustomWidget>[1]) =>
+    browserV2.updateCustomWidget(id, input),
+  deleteCustomWidget: (id: string) => browserV2.deleteCustomWidget(id),
+  listFlashcardDecks: () => browserV2.listFlashcardDecks(),
+  createFlashcardDeck: (input: Parameters<typeof browserV2.createFlashcardDeck>[0]) =>
+    browserV2.createFlashcardDeck(input),
+  deleteFlashcardDeck: (id: string) => browserV2.deleteFlashcardDeck(id),
+  listFlashcards: (deckId?: string) => browserV2.listFlashcards(deckId),
+  createFlashcard: (input: Parameters<typeof browserV2.createFlashcard>[0]) =>
+    browserV2.createFlashcard(input),
+  updateFlashcard: (id: string, input: Parameters<typeof browserV2.updateFlashcard>[1]) =>
+    browserV2.updateFlashcard(id, input),
+  deleteFlashcard: (id: string) => browserV2.deleteFlashcard(id),
+  duplicateFlashcard: (id: string) => browserV2.duplicateFlashcard(id),
+  getDueFlashcards: (deckId?: string, limit?: number) =>
+    browserV2.getDueFlashcards(deckId, limit),
+  reviewFlashcard: (id: string, rating: string) => browserV2.reviewFlashcard(id, rating),
+  importFlashcardsBulk: (deckId: string, cards: Parameters<typeof browserV2.importFlashcardsBulk>[1]) =>
+    browserV2.importFlashcardsBulk(deckId, cards),
+  getStats: (subjectId?: string, days?: number) => browserV2.getStats(subjectId, days),
+  logUpdateCheck: (input: Parameters<typeof browserV2.logUpdateCheck>[0]) =>
+    browserV2.logUpdateCheck(input),
+  listUpdateHistory: () => browserV2.listUpdateHistory(),
+
   resetDemo() {
     localStorage.removeItem(KEY);
+    localStorage.removeItem("atlas.browser.v2");
   },
 };
