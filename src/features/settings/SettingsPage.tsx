@@ -1,0 +1,85 @@
+import { useEffect, useState } from "react";
+import { api } from "@/services/api";
+import { useTheme } from "@/app/ThemeProvider";
+import { Button } from "@/components/ui/Button";
+import { Field, Select } from "@/components/ui/Input";
+import { useToast } from "@/components/ui/Toast";
+import { isTauri } from "@/lib/utils";
+import { browserApi } from "@/services/db/browserStore";
+
+export function SettingsPage() {
+  const { theme, setTheme } = useTheme();
+  const [autoBackup, setAutoBackup] = useState("false");
+  const [dataPath, setDataPath] = useState("");
+  const toast = useToast();
+
+  useEffect(() => {
+    api.getSetting("auto_backup").then((v) => setAutoBackup(v ?? "false"));
+    api.getDataPath().then(setDataPath);
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <div>
+        <h1 className="font-serif text-2xl font-semibold">Configurações</h1>
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+          Preferências locais do Atlas.
+        </p>
+      </div>
+
+      <section className="space-y-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
+        <Field label="Tema">
+          <Select value={theme} onChange={(e) => setTheme(e.target.value as "dark" | "light")}>
+            <option value="dark">Escuro</option>
+            <option value="light">Claro</option>
+          </Select>
+        </Field>
+        <Field label="Backup automático (lembrete local)">
+          <Select
+            value={autoBackup}
+            onChange={async (e) => {
+              setAutoBackup(e.target.value);
+              await api.setSetting("auto_backup", e.target.value);
+              toast.push("Preferência salva");
+            }}
+          >
+            <option value="false">Desligado</option>
+            <option value="true">Ligado (lembrete ao abrir)</option>
+          </Select>
+        </Field>
+        <div className="text-xs text-[var(--color-text-muted)]">
+          <div className="mb-1 font-medium text-[var(--color-text)]">Caminho dos dados</div>
+          <code className="break-all">{dataPath}</code>
+        </div>
+        <div className="text-xs text-[var(--color-text-muted)]">
+          Ambiente: {isTauri() ? "Desktop Tauri (SQLite)" : "Navegador (localStorage)"}
+        </div>
+        {!isTauri() && (
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (!confirm("Apagar todos os dados do modo navegador?")) return;
+              browserApi.resetDemo();
+              toast.push("Dados locais limpos");
+              window.location.reload();
+            }}
+          >
+            Limpar dados do navegador
+          </Button>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4 text-sm text-[var(--color-text-muted)]">
+        <div className="mb-1 font-medium text-[var(--color-text)]">Atalhos</div>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <kbd>Ctrl</kbd>+<kbd>K</kbd> — pesquisa global
+          </li>
+          <li>
+            <kbd>Esc</kbd> — fechar modais
+          </li>
+        </ul>
+      </section>
+    </div>
+  );
+}

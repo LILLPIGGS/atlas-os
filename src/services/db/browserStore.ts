@@ -1,0 +1,881 @@
+import type {
+  Assessment,
+  Content,
+  Course,
+  DashboardData,
+  Exercise,
+  ExerciseAttempt,
+  Goal,
+  StudyPlan,
+  StudyPlanItem,
+  Subject,
+  Task,
+  Unit,
+} from "@/types/models";
+import { distributeContents } from "@/domain/studyPlan";
+import { nowIso, uid } from "@/lib/utils";
+import { parseAtlasPayload, summarizeAtlasPayload } from "@/domain/atlasFormat";
+
+const KEY = "atlas.browser.db.v1";
+
+interface Store {
+  courses: Course[];
+  semesters: never[];
+  subjects: Subject[];
+  units: Unit[];
+  contents: Content[];
+  assessments: Assessment[];
+  exercises: Exercise[];
+  attempts: ExerciseAttempt[];
+  tasks: Task[];
+  goals: Goal[];
+  studyPlans: StudyPlan[];
+  studyPlanItems: StudyPlanItem[];
+  activity: { id: string; kind: string; title: string; entityType?: string; entityId?: string; createdAt: string }[];
+  settings: Record<string, string>;
+  widgets: { id: string; widgetKey: string; enabled: boolean; position: number }[];
+}
+
+function emptyStore(): Store {
+  return {
+    courses: [],
+    semesters: [],
+    subjects: [],
+    units: [],
+    contents: [],
+    assessments: [],
+    exercises: [],
+    attempts: [],
+    tasks: [],
+    goals: [],
+    studyPlans: [],
+    studyPlanItems: [],
+    activity: [],
+    settings: { theme: "dark", locale: "pt-BR", auto_backup: "false" },
+    widgets: [
+      "upcoming_assessments",
+      "active_subjects",
+      "pending_contents",
+      "recommended_reviews",
+      "recent_performance",
+      "goals",
+      "subject_progress",
+      "continue_study",
+      "recent_activity",
+    ].map((widgetKey, position) => ({
+      id: uid(),
+      widgetKey,
+      enabled: true,
+      position,
+    })),
+  };
+}
+
+function load(): Store {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return emptyStore();
+    return { ...emptyStore(), ...JSON.parse(raw) };
+  } catch {
+    return emptyStore();
+  }
+}
+
+function save(store: Store) {
+  localStorage.setItem(KEY, JSON.stringify(store));
+}
+
+function log(store: Store, kind: string, title: string, entityType?: string, entityId?: string) {
+  store.activity.unshift({
+    id: uid(),
+    kind,
+    title,
+    entityType,
+    entityId,
+    createdAt: nowIso(),
+  });
+  store.activity = store.activity.slice(0, 100);
+}
+
+export const browserApi = {
+  async listCourses(includeArchived = false) {
+    const s = load();
+    return s.courses.filter((c) => includeArchived || !c.archived);
+  },
+  async createCourse(input: { name: string; description?: string; kind?: string }) {
+    const s = load();
+    const course: Course = {
+      id: uid(),
+      name: input.name,
+      description: input.description,
+      kind: input.kind ?? "formal",
+      archived: false,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.courses.push(course);
+    log(s, "create", `Curso criado: ${course.name}`, "course", course.id);
+    save(s);
+    return course;
+  },
+  async updateCourse(id: string, input: { name: string; description?: string; kind?: string }) {
+    const s = load();
+    const c = s.courses.find((x) => x.id === id);
+    if (!c) throw new Error("Curso não encontrado");
+    Object.assign(c, { ...input, kind: input.kind ?? c.kind, updatedAt: nowIso() });
+    save(s);
+    return c;
+  },
+  async deleteCourse(id: string) {
+    const s = load();
+    s.courses = s.courses.filter((c) => c.id !== id);
+    s.subjects = s.subjects.filter((sub) => sub.courseId !== id);
+    save(s);
+  },
+  async archiveCourse(id: string, archived: boolean) {
+    const s = load();
+    const c = s.courses.find((x) => x.id === id);
+    if (c) {
+      c.archived = archived;
+      c.updatedAt = nowIso();
+      save(s);
+    }
+  },
+  async listSubjects(courseId?: string, status?: string) {
+    const s = load();
+    return s.subjects.filter((sub) => {
+      if (courseId && sub.courseId !== courseId) return false;
+      if (status) return sub.status === status;
+      return sub.status !== "archived";
+    });
+  },
+  async getSubject(id: string) {
+    return load().subjects.find((s) => s.id === id) ?? null;
+  },
+  async createSubject(input: {
+    courseId: string;
+    name: string;
+    code?: string;
+    professor?: string;
+    syllabus?: string;
+    color?: string;
+    semesterId?: string;
+  }) {
+    const s = load();
+    const subject: Subject = {
+      id: uid(),
+      courseId: input.courseId,
+      semesterId: input.semesterId,
+      name: input.name,
+      code: input.code,
+      professor: input.professor,
+      syllabus: input.syllabus,
+      color: input.color,
+      status: "active",
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.subjects.push(subject);
+    log(s, "create", `Disciplina criada: ${subject.name}`, "subject", subject.id);
+    save(s);
+    return subject;
+  },
+  async updateSubject(
+    id: string,
+    input: {
+      courseId: string;
+      name: string;
+      code?: string;
+      professor?: string;
+      syllabus?: string;
+      color?: string;
+      semesterId?: string;
+    },
+  ) {
+    const s = load();
+    const sub = s.subjects.find((x) => x.id === id);
+    if (!sub) throw new Error("Disciplina não encontrada");
+    Object.assign(sub, { ...input, updatedAt: nowIso() });
+    save(s);
+    return sub;
+  },
+  async deleteSubject(id: string) {
+    const s = load();
+    s.subjects = s.subjects.filter((x) => x.id !== id);
+    s.contents = s.contents.filter((c) => c.subjectId !== id);
+    save(s);
+  },
+  async listUnits(subjectId: string) {
+    return load().units.filter((u) => u.subjectId === subjectId);
+  },
+  async createUnit(input: { subjectId: string; name: string; position?: number }) {
+    const s = load();
+    const unit: Unit = {
+      id: uid(),
+      subjectId: input.subjectId,
+      name: input.name,
+      position: input.position ?? 0,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.units.push(unit);
+    save(s);
+    return unit;
+  },
+  async listContents(subjectId?: string, mastery?: string) {
+    return load().contents.filter((c) => {
+      if (subjectId && c.subjectId !== subjectId) return false;
+      if (mastery && c.mastery !== mastery) return false;
+      return true;
+    });
+  },
+  async getContent(id: string) {
+    return load().contents.find((c) => c.id === id) ?? null;
+  },
+  async createContent(input: Partial<Content> & { subjectId: string; title: string }) {
+    const s = load();
+    const content: Content = {
+      id: uid(),
+      subjectId: input.subjectId,
+      unitId: input.unitId,
+      title: input.title,
+      description: input.description,
+      difficulty: input.difficulty ?? 3,
+      priority: input.priority ?? 3,
+      mastery: input.mastery ?? "not_started",
+      confidence: input.confidence,
+      notesMd: input.notesMd,
+      summaryMd: input.summaryMd,
+      formulasMd: input.formulasMd,
+      examplesMd: input.examplesMd,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.contents.push(content);
+    log(s, "create", `Conteúdo criado: ${content.title}`, "content", content.id);
+    save(s);
+    return content;
+  },
+  async updateContent(id: string, input: Partial<Content> & { subjectId: string; title: string }) {
+    const s = load();
+    const c = s.contents.find((x) => x.id === id);
+    if (!c) throw new Error("Conteúdo não encontrado");
+    Object.assign(c, {
+      ...input,
+      difficulty: input.difficulty ?? c.difficulty,
+      priority: input.priority ?? c.priority,
+      mastery: input.mastery ?? c.mastery,
+      updatedAt: nowIso(),
+    });
+    save(s);
+    return c;
+  },
+  async saveContentNotes(
+    id: string,
+    notes: {
+      notesMd?: string | null;
+      summaryMd?: string | null;
+      formulasMd?: string | null;
+      examplesMd?: string | null;
+    },
+  ) {
+    const s = load();
+    const c = s.contents.find((x) => x.id === id);
+    if (!c) throw new Error("Conteúdo não encontrado");
+    if (notes.notesMd !== undefined) c.notesMd = notes.notesMd;
+    if (notes.summaryMd !== undefined) c.summaryMd = notes.summaryMd;
+    if (notes.formulasMd !== undefined) c.formulasMd = notes.formulasMd;
+    if (notes.examplesMd !== undefined) c.examplesMd = notes.examplesMd;
+    c.updatedAt = nowIso();
+    save(s);
+    return c;
+  },
+  async updateContentMastery(id: string, mastery: string, confidence?: number) {
+    const s = load();
+    const c = s.contents.find((x) => x.id === id);
+    if (!c) throw new Error("Conteúdo não encontrado");
+    c.mastery = mastery;
+    if (confidence != null) c.confidence = confidence;
+    c.lastReviewedAt = nowIso();
+    c.updatedAt = nowIso();
+    log(s, "review", `Domínio atualizado: ${mastery}`, "content", id);
+    save(s);
+    return c;
+  },
+  async deleteContent(id: string) {
+    const s = load();
+    s.contents = s.contents.filter((c) => c.id !== id);
+    save(s);
+  },
+  async listAssessments(subjectId?: string, upcomingOnly = false) {
+    const today = new Date().toISOString().slice(0, 10);
+    return load()
+      .assessments.filter((a) => {
+        if (subjectId && a.subjectId !== subjectId) return false;
+        if (upcomingOnly) return !!a.dueDate && a.dueDate.slice(0, 10) >= today;
+        return true;
+      })
+      .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
+  },
+  async createAssessment(input: {
+    subjectId: string;
+    title: string;
+    kind: string;
+    dueDate?: string;
+    weight?: number;
+    maxScore?: number;
+    score?: number;
+    notes?: string;
+  }) {
+    const s = load();
+    const a: Assessment = {
+      id: uid(),
+      subjectId: input.subjectId,
+      title: input.title,
+      kind: input.kind,
+      dueDate: input.dueDate,
+      weight: input.weight ?? 1,
+      maxScore: input.maxScore ?? 10,
+      score: input.score,
+      notes: input.notes,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.assessments.push(a);
+    log(s, "create", `Avaliação criada: ${a.title}`, "assessment", a.id);
+    save(s);
+    return a;
+  },
+  async updateAssessment(
+    id: string,
+    input: {
+      subjectId: string;
+      title: string;
+      kind: string;
+      dueDate?: string;
+      weight?: number;
+      maxScore?: number;
+      score?: number;
+      notes?: string;
+    },
+  ) {
+    const s = load();
+    const a = s.assessments.find((x) => x.id === id);
+    if (!a) throw new Error("Avaliação não encontrada");
+    Object.assign(a, {
+      ...input,
+      weight: input.weight ?? a.weight,
+      maxScore: input.maxScore ?? a.maxScore,
+      updatedAt: nowIso(),
+    });
+    save(s);
+    return a;
+  },
+  async deleteAssessment(id: string) {
+    const s = load();
+    s.assessments = s.assessments.filter((a) => a.id !== id);
+    save(s);
+  },
+  async listExercises(subjectId?: string, contentId?: string, difficulty?: number) {
+    return load().exercises.filter((e) => {
+      if (subjectId && e.subjectId !== subjectId) return false;
+      if (contentId && e.contentId !== contentId) return false;
+      if (difficulty != null && e.difficulty !== difficulty) return false;
+      return true;
+    });
+  },
+  async getExercise(id: string) {
+    return load().exercises.find((e) => e.id === id) ?? null;
+  },
+  async createExercise(input: {
+    subjectId?: string;
+    contentId?: string;
+    title: string;
+    stemMd: string;
+    kind: string;
+    optionsJson?: string;
+    answerMd?: string;
+    solutionMd?: string;
+    difficulty?: number;
+    tags?: string;
+  }) {
+    const s = load();
+    const e: Exercise = {
+      id: uid(),
+      subjectId: input.subjectId,
+      contentId: input.contentId,
+      title: input.title,
+      stemMd: input.stemMd,
+      kind: input.kind,
+      optionsJson: input.optionsJson,
+      answerMd: input.answerMd,
+      solutionMd: input.solutionMd,
+      difficulty: input.difficulty ?? 3,
+      tags: input.tags,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.exercises.push(e);
+    log(s, "create", `Exercício criado: ${e.title}`, "exercise", e.id);
+    save(s);
+    return e;
+  },
+  async updateExercise(
+    id: string,
+    input: {
+      subjectId?: string;
+      contentId?: string;
+      title: string;
+      stemMd: string;
+      kind: string;
+      optionsJson?: string;
+      answerMd?: string;
+      solutionMd?: string;
+      difficulty?: number;
+      tags?: string;
+    },
+  ) {
+    const s = load();
+    const e = s.exercises.find((x) => x.id === id);
+    if (!e) throw new Error("Exercício não encontrado");
+    Object.assign(e, { ...input, difficulty: input.difficulty ?? e.difficulty, updatedAt: nowIso() });
+    save(s);
+    return e;
+  },
+  async deleteExercise(id: string) {
+    const s = load();
+    s.exercises = s.exercises.filter((e) => e.id !== id);
+    save(s);
+  },
+  async recordAttempt(input: {
+    exerciseId: string;
+    answerGiven?: string;
+    isCorrect?: boolean;
+    timeSpentSec?: number;
+  }) {
+    const s = load();
+    const attempt: ExerciseAttempt = {
+      id: uid(),
+      exerciseId: input.exerciseId,
+      answerGiven: input.answerGiven,
+      isCorrect: input.isCorrect,
+      timeSpentSec: input.timeSpentSec,
+      createdAt: nowIso(),
+    };
+    s.attempts.unshift(attempt);
+    log(s, "attempt", "Tentativa de exercício registrada", "exercise", input.exerciseId);
+    save(s);
+    return attempt;
+  },
+  async createExerciseSession(
+    subjectId?: string,
+    contentId?: string,
+    difficulty?: number,
+    limit = 10,
+  ) {
+    const list = await this.listExercises(subjectId, contentId, difficulty);
+    return [...list].sort(() => Math.random() - 0.5).slice(0, limit);
+  },
+  async listTasks(status?: string) {
+    return load().tasks.filter((t) => (status ? t.status === status : true));
+  },
+  async createTask(input: {
+    title: string;
+    description?: string;
+    dueDate?: string;
+    priority?: number;
+    status?: string;
+    subjectId?: string;
+    contentId?: string;
+  }) {
+    const s = load();
+    const task: Task = {
+      id: uid(),
+      title: input.title,
+      description: input.description,
+      dueDate: input.dueDate,
+      priority: input.priority ?? 3,
+      status: input.status ?? "todo",
+      subjectId: input.subjectId,
+      contentId: input.contentId,
+      position: 0,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.tasks.push(task);
+    log(s, "create", `Tarefa criada: ${task.title}`, "task", task.id);
+    save(s);
+    return task;
+  },
+  async updateTask(
+    id: string,
+    input: {
+      title: string;
+      description?: string;
+      dueDate?: string;
+      priority?: number;
+      status?: string;
+      subjectId?: string;
+      contentId?: string;
+    },
+  ) {
+    const s = load();
+    const t = s.tasks.find((x) => x.id === id);
+    if (!t) throw new Error("Tarefa não encontrada");
+    Object.assign(t, {
+      ...input,
+      priority: input.priority ?? t.priority,
+      status: input.status ?? t.status,
+      updatedAt: nowIso(),
+    });
+    save(s);
+    return t;
+  },
+  async deleteTask(id: string) {
+    const s = load();
+    s.tasks = s.tasks.filter((t) => t.id !== id);
+    save(s);
+  },
+  async listGoals() {
+    return load().goals;
+  },
+  async createGoal(input: {
+    title: string;
+    description?: string;
+    targetDate?: string;
+    status?: string;
+    progress?: number;
+  }) {
+    const s = load();
+    const g: Goal = {
+      id: uid(),
+      title: input.title,
+      description: input.description,
+      targetDate: input.targetDate,
+      status: input.status ?? "active",
+      progress: input.progress ?? 0,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.goals.push(g);
+    save(s);
+    return g;
+  },
+  async updateGoal(
+    id: string,
+    input: {
+      title: string;
+      description?: string;
+      targetDate?: string;
+      status?: string;
+      progress?: number;
+    },
+  ) {
+    const s = load();
+    const g = s.goals.find((x) => x.id === id);
+    if (!g) throw new Error("Meta não encontrada");
+    Object.assign(g, {
+      ...input,
+      status: input.status ?? g.status,
+      progress: input.progress ?? g.progress,
+      updatedAt: nowIso(),
+    });
+    save(s);
+    return g;
+  },
+  async deleteGoal(id: string) {
+    const s = load();
+    s.goals = s.goals.filter((g) => g.id !== id);
+    save(s);
+  },
+  async listStudyPlans() {
+    return load().studyPlans;
+  },
+  async createStudyPlan(input: {
+    title: string;
+    targetDate?: string;
+    notes?: string;
+    contentIds?: string[];
+  }) {
+    const s = load();
+    const plan: StudyPlan = {
+      id: uid(),
+      title: input.title,
+      targetDate: input.targetDate,
+      notes: input.notes,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.studyPlans.unshift(plan);
+    const distributed = distributeContents(input.contentIds ?? [], input.targetDate);
+    distributed.forEach((d, i) => {
+      s.studyPlanItems.push({
+        id: uid(),
+        planId: plan.id,
+        contentId: d.contentId,
+        scheduledDate: d.scheduledDate,
+        status: "pending",
+        position: i,
+      });
+    });
+    log(s, "create", `Plano de estudos criado: ${plan.title}`, "study_plan", plan.id);
+    save(s);
+    return plan;
+  },
+  async listStudyPlanItems(planId: string) {
+    return load().studyPlanItems.filter((i) => i.planId === planId);
+  },
+  async updateStudyPlanItemStatus(id: string, status: string) {
+    const s = load();
+    const item = s.studyPlanItems.find((i) => i.id === id);
+    if (item) item.status = status;
+    save(s);
+  },
+  async redistributeStudyPlan(planId: string) {
+    const s = load();
+    const plan = s.studyPlans.find((p) => p.id === planId);
+    const pending = s.studyPlanItems.filter((i) => i.planId === planId && i.status === "pending");
+    const distributed = distributeContents(
+      pending.map((p) => p.contentId),
+      plan?.targetDate,
+    );
+    pending.forEach((item, i) => {
+      item.scheduledDate = distributed[i]?.scheduledDate;
+      item.position = i;
+    });
+    save(s);
+    return s.studyPlanItems.filter((i) => i.planId === planId);
+  },
+  async getDashboard(): Promise<DashboardData> {
+    const s = load();
+    const today = new Date().toISOString().slice(0, 10);
+    const subjectMap = Object.fromEntries(s.subjects.map((sub) => [sub.id, sub.name]));
+    return {
+      upcomingAssessments: s.assessments
+        .filter((a) => a.dueDate && a.dueDate.slice(0, 10) >= today)
+        .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""))
+        .slice(0, 8)
+        .map((a) => ({ ...a, subjectName: subjectMap[a.subjectId] })),
+      activeSubjects: s.subjects.filter((sub) => sub.status === "active").slice(0, 12),
+      pendingContents: s.contents
+        .filter((c) => c.mastery === "not_started" || c.mastery === "studying")
+        .sort((a, b) => b.priority - a.priority)
+        .slice(0, 8),
+      recommendedReviews: s.contents
+        .filter((c) => c.mastery === "needs_review" || c.mastery === "understood")
+        .slice(0, 8),
+      recentAttempts: s.attempts.slice(0, 10).map((a) => ({
+        id: a.id,
+        exerciseTitle: s.exercises.find((e) => e.id === a.exerciseId)?.title ?? "Exercício",
+        isCorrect: a.isCorrect,
+        createdAt: a.createdAt,
+      })),
+      goals: s.goals.filter((g) => g.status === "active").slice(0, 6),
+      subjectProgress: s.subjects
+        .filter((sub) => sub.status === "active")
+        .map((sub) => {
+          const cs = s.contents.filter((c) => c.subjectId === sub.id);
+          return {
+            subjectId: sub.id,
+            subjectName: sub.name,
+            total: cs.length,
+            mastered: cs.filter((c) => c.mastery === "mastered").length,
+            understood: cs.filter((c) => c.mastery === "understood").length,
+            studying: cs.filter((c) => c.mastery === "studying").length,
+            needsReview: cs.filter((c) => c.mastery === "needs_review").length,
+            notStarted: cs.filter((c) => c.mastery === "not_started").length,
+          };
+        }),
+      continueStudy:
+        s.contents
+          .filter((c) => c.mastery === "studying")
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null,
+      recentActivity: s.activity.slice(0, 12).map((a) => ({
+        id: a.id,
+        kind: a.kind,
+        title: a.title,
+        entityType: a.entityType,
+        entityId: a.entityId,
+        createdAt: a.createdAt,
+      })),
+      widgets: s.widgets,
+    };
+  },
+  async updateDashboardWidgets(widgets: { widgetKey: string; enabled: boolean; position: number }[]) {
+    const s = load();
+    for (const w of widgets) {
+      const existing = s.widgets.find((x) => x.widgetKey === w.widgetKey);
+      if (existing) {
+        existing.enabled = w.enabled;
+        existing.position = w.position;
+      }
+    }
+    save(s);
+  },
+  async searchGlobal(query: string) {
+    const q = query.toLowerCase();
+    const s = load();
+    return {
+      subjects: s.subjects
+        .filter((sub) => sub.name.toLowerCase().includes(q) || (sub.code ?? "").toLowerCase().includes(q))
+        .slice(0, 10)
+        .map((sub) => ({ id: sub.id, name: sub.name, type: "subject" })),
+      contents: s.contents
+        .filter(
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            (c.description ?? "").toLowerCase().includes(q) ||
+            (c.notesMd ?? "").toLowerCase().includes(q),
+        )
+        .slice(0, 15)
+        .map((c) => ({ id: c.id, name: c.title, type: "content" })),
+      exercises: s.exercises
+        .filter((e) => e.title.toLowerCase().includes(q) || e.stemMd.toLowerCase().includes(q))
+        .slice(0, 10)
+        .map((e) => ({ id: e.id, name: e.title, type: "exercise" })),
+    };
+  },
+  async exportJson() {
+    const s = load();
+    return JSON.stringify({ format: "atlas-export", version: 1, exportedAt: nowIso(), ...s }, null, 2);
+  },
+  async exportCsv(table: string) {
+    const s = load() as unknown as Record<string, Record<string, unknown>[]>;
+    const rows = s[table];
+    if (!Array.isArray(rows) || !rows.length) return "";
+    const keys = Object.keys(rows[0]);
+    const lines = [keys.join(",")];
+    for (const row of rows) {
+      lines.push(keys.map((k) => `"${String(row[k] ?? "").replace(/"/g, '""')}"`).join(","));
+    }
+    return lines.join("\n");
+  },
+  async exportMarkdownNotes() {
+    const s = load();
+    let out = "# Atlas — Anotações exportadas\n\n";
+    for (const c of s.contents) {
+      const sub = s.subjects.find((x) => x.id === c.subjectId)?.name ?? "—";
+      out += `## ${c.title}\n\n**Disciplina:** ${sub}\n\n`;
+      if (c.summaryMd) out += `### Resumo\n\n${c.summaryMd}\n\n`;
+      if (c.notesMd) out += `### Anotações\n\n${c.notesMd}\n\n`;
+      if (c.formulasMd) out += `### Fórmulas\n\n${c.formulasMd}\n\n`;
+      if (c.examplesMd) out += `### Exemplos\n\n${c.examplesMd}\n\n`;
+      out += "---\n\n";
+    }
+    return out;
+  },
+  async createBackup() {
+    const json = await this.exportJson();
+    localStorage.setItem(`atlas.backup.${Date.now()}`, json);
+    return "Backup salvo no armazenamento local do navegador";
+  },
+  async getDataPath() {
+    return "localStorage://atlas.browser.db.v1";
+  },
+  async importAtlasPayload(input: {
+    source: string;
+    promptTemplate?: string;
+    payload: unknown;
+    apply: boolean;
+  }) {
+    const parsed = parseAtlasPayload(input.payload);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const summary = summarizeAtlasPayload(parsed.data);
+    if (!input.apply) {
+      return { importId: uid(), status: "preview", summary, payload: parsed.data };
+    }
+    const s = load();
+    let course = s.courses.find((c) => c.name === "Estudos pessoais");
+    if (!course) {
+      course = await this.createCourse({
+        name: "Estudos pessoais",
+        description: "Curso padrão",
+        kind: "independent",
+      });
+    }
+    const created = { subjects: 0, contents: 0, exercises: 0, flashcards: 0, tasks: 0 };
+    for (const sub of parsed.data.subjects ?? []) {
+      const subject = await this.createSubject({
+        courseId: course.id,
+        name: sub.name,
+        code: sub.code,
+        professor: sub.professor,
+        syllabus: sub.syllabus,
+        color: sub.color,
+      });
+      created.subjects++;
+      for (const c of sub.contents ?? []) {
+        await this.createContent({
+          subjectId: subject.id,
+          title: c.title,
+          description: c.description,
+          difficulty: c.difficulty,
+          priority: c.priority,
+          mastery: c.mastery,
+          notesMd: c.notesMd,
+          summaryMd: c.summaryMd,
+          formulasMd: c.formulasMd,
+          examplesMd: c.examplesMd,
+        });
+        created.contents++;
+      }
+    }
+    let importSubject = s.subjects.find((x) => x.name === "Importação IA");
+    if (!importSubject && (parsed.data.contents?.length || parsed.data.exercises?.length)) {
+      importSubject = await this.createSubject({
+        courseId: course.id,
+        name: "Importação IA",
+      });
+    }
+    for (const c of parsed.data.contents ?? []) {
+      await this.createContent({
+        subjectId: c.subjectId ?? importSubject!.id,
+        title: c.title,
+        description: c.description,
+        difficulty: c.difficulty,
+        priority: c.priority,
+        mastery: c.mastery,
+        notesMd: c.notesMd,
+        summaryMd: c.summaryMd,
+        formulasMd: c.formulasMd,
+        examplesMd: c.examplesMd,
+      });
+      created.contents++;
+    }
+    for (const e of parsed.data.exercises ?? []) {
+      await this.createExercise({
+        subjectId: e.subjectId ?? importSubject?.id,
+        contentId: e.contentId,
+        title: e.title,
+        stemMd: e.stemMd,
+        kind: e.kind,
+        optionsJson: e.options ? JSON.stringify(e.options) : undefined,
+        answerMd: e.answerMd,
+        solutionMd: e.solutionMd,
+        difficulty: e.difficulty,
+        tags: e.tags,
+      });
+      created.exercises++;
+    }
+    for (const t of parsed.data.tasks ?? []) {
+      await this.createTask(t);
+      created.tasks++;
+    }
+    created.flashcards = parsed.data.flashcards?.length ?? 0;
+    return { importId: uid(), status: "applied", created, summary };
+  },
+  async getSetting(key: string) {
+    return load().settings[key] ?? null;
+  },
+  async setSetting(key: string, value: string) {
+    const s = load();
+    s.settings[key] = value;
+    save(s);
+  },
+  async listSettings() {
+    return load().settings;
+  },
+  resetDemo() {
+    localStorage.removeItem(KEY);
+  },
+};

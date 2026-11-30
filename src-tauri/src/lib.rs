@@ -1,0 +1,91 @@
+mod commands;
+mod db;
+
+use db::{db_path, open_db, DbState};
+use std::sync::Mutex;
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let path = db_path(app.handle())?;
+            let conn = open_db(&path)?;
+            app.manage(DbState(Mutex::new(conn)));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            // academic
+            commands::list_courses,
+            commands::create_course,
+            commands::update_course,
+            commands::delete_course,
+            commands::archive_course,
+            commands::list_semesters,
+            commands::create_semester,
+            commands::archive_semester,
+            commands::list_subjects,
+            commands::get_subject,
+            commands::create_subject,
+            commands::update_subject,
+            commands::delete_subject,
+            commands::list_units,
+            commands::create_unit,
+            commands::list_contents,
+            commands::get_content,
+            commands::create_content,
+            commands::update_content,
+            commands::save_content_notes,
+            commands::update_content_mastery,
+            commands::delete_content,
+            commands::list_assessments,
+            commands::create_assessment,
+            commands::update_assessment,
+            commands::delete_assessment,
+            commands::search_global,
+            // dashboard
+            commands::get_dashboard,
+            commands::update_dashboard_widgets,
+            // exercises
+            commands::list_exercises,
+            commands::get_exercise,
+            commands::create_exercise,
+            commands::update_exercise,
+            commands::delete_exercise,
+            commands::record_attempt,
+            commands::list_attempts,
+            commands::create_exercise_session,
+            // planning
+            commands::list_tasks,
+            commands::create_task,
+            commands::update_task,
+            commands::delete_task,
+            commands::list_goals,
+            commands::create_goal,
+            commands::update_goal,
+            commands::delete_goal,
+            commands::list_study_plans,
+            commands::create_study_plan,
+            commands::list_study_plan_items,
+            commands::update_study_plan_item_status,
+            commands::redistribute_study_plan,
+            // backup / AI
+            commands::export_json,
+            commands::export_csv,
+            commands::export_markdown_notes,
+            commands::create_backup,
+            commands::restore_backup,
+            commands::get_data_path,
+            commands::import_atlas_payload,
+            commands::save_text_file,
+            // settings
+            commands::get_setting,
+            commands::set_setting,
+            commands::list_settings,
+        ])
+        .run(tauri::generate_context!())
+        .expect("erro ao iniciar o Atlas");
+}

@@ -1,0 +1,297 @@
+use crate::db::{log_activity, new_id, now, with_db, DbState, Exercise, ExerciseAttempt};
+use rusqlite::{params, OptionalExtension};
+use serde::Deserialize;
+use tauri::State;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseInput {
+    pub subject_id: Option<String>,
+    pub content_id: Option<String>,
+    pub title: String,
+    pub stem_md: String,
+    pub kind: String,
+    pub options_json: Option<String>,
+    pub answer_md: Option<String>,
+    pub solution_md: Option<String>,
+    pub difficulty: Option<i64>,
+    pub tags: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttemptInput {
+    pub exercise_id: String,
+    pub answer_given: Option<String>,
+    pub is_correct: Option<bool>,
+    pub time_spent_sec: Option<i64>,
+}
+
+fn map_exercise(row: &rusqlite::Row<'_>) -> rusqlite::Result<Exercise> {
+    Ok(Exercise {
+        id: row.get(0)?,
+        subject_id: row.get(1)?,
+        content_id: row.get(2)?,
+        title: row.get(3)?,
+        stem_md: row.get(4)?,
+        kind: row.get(5)?,
+        options_json: row.get(6)?,
+        answer_md: row.get(7)?,
+        solution_md: row.get(8)?,
+        difficulty: row.get(9)?,
+        tags: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
+}
+
+#[tauri::command]
+pub fn list_exercises(
+    state: State<DbState>,
+    subject_id: Option<String>,
+    content_id: Option<String>,
+    difficulty: Option<i64>,
+) -> Result<Vec<Exercise>, String> {
+    with_db(&state, |conn| {
+        let mut sql = String::from(
+            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
+                    difficulty, tags, created_at, updated_at FROM exercises WHERE 1=1",
+        );
+        let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        if let Some(sid) = subject_id {
+            sql.push_str(" AND subject_id = ?");
+            values.push(Box::new(sid));
+        }
+        if let Some(cid) = content_id {
+            sql.push_str(" AND content_id = ?");
+            values.push(Box::new(cid));
+        }
+        if let Some(d) = difficulty {
+            sql.push_str(" AND difficulty = ?");
+            values.push(Box::new(d));
+        }
+        sql.push_str(" ORDER BY updated_at DESC");
+        let params_refs: Vec<&dyn rusqlite::ToSql> = values.iter().map(|v| v.as_ref()).collect();
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params_refs.as_slice(), map_exercise)
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
+    })
+}
+
+#[tauri::command]
+pub fn get_exercise(state: State<DbState>, id: String) -> Result<Option<Exercise>, String> {
+    with_db(&state, |conn| {
+        conn.query_row(
+            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
+                    difficulty, tags, created_at, updated_at FROM exercises WHERE id = ?1",
+            params![id],
+            map_exercise,
+        )
+        .optional()
+        .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn create_exercise(state: State<DbState>, input: ExerciseInput) -> Result<Exercise, String> {
+    with_db(&state, |conn| {
+        let id = new_id();
+        let ts = now();
+        conn.execute(
+            "INSERT INTO exercises (id, subject_id, content_id, title, stem_md, kind, options_json, answer_md,
+             solution_md, difficulty, tags, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            params![
+                id,
+                input.subject_id,
+                input.content_id,
+                input.title,
+                input.stem_md,
+                input.kind,
+                input.options_json,
+                input.answer_md,
+                input.solution_md,
+                input.difficulty.unwrap_or(3),
+                input.tags,
+                ts,
+                ts
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        log_activity(
+            conn,
+            "create",
+            &format!("Exercício criado: {}", input.title),
+            Some("exercise"),
+            Some(&id),
+            None,
+        )?;
+        conn.query_row(
+            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
+                    difficulty, tags, created_at, updated_at FROM exercises WHERE id = ?1",
+            params![id],
+            map_exercise,
+        )
+        .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn update_exercise(
+    state: State<DbState>,
+    id: String,
+    input: ExerciseInput,
+) -> Result<Exercise, String> {
+    with_db(&state, |conn| {
+        let ts = now();
+        conn.execute(
+            "UPDATE exercises SET subject_id = ?1, content_id = ?2, title = ?3, stem_md = ?4, kind = ?5,
+             options_json = ?6, answer_md = ?7, solution_md = ?8, difficulty = ?9, tags = ?10, updated_at = ?11
+             WHERE id = ?12",
+            params![
+                input.subject_id,
+                input.content_id,
+                input.title,
+                input.stem_md,
+                input.kind,
+                input.options_json,
+                input.answer_md,
+                input.solution_md,
+                input.difficulty.unwrap_or(3),
+                input.tags,
+                ts,
+                id
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.query_row(
+            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
+                    difficulty, tags, created_at, updated_at FROM exercises WHERE id = ?1",
+            params![id],
+            map_exercise,
+        )
+        .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn delete_exercise(state: State<DbState>, id: String) -> Result<(), String> {
+    with_db(&state, |conn| {
+        conn.execute("DELETE FROM exercises WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn record_attempt(state: State<DbState>, input: AttemptInput) -> Result<ExerciseAttempt, String> {
+    with_db(&state, |conn| {
+        let id = new_id();
+        let ts = now();
+        let is_correct = input.is_correct.map(|v| v as i64);
+        conn.execute(
+            "INSERT INTO exercise_attempts (id, exercise_id, answer_given, is_correct, time_spent_sec, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                id,
+                input.exercise_id,
+                input.answer_given,
+                is_correct,
+                input.time_spent_sec,
+                ts
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        log_activity(
+            conn,
+            "attempt",
+            "Tentativa de exercício registrada",
+            Some("exercise"),
+            Some(&input.exercise_id),
+            None,
+        )?;
+        Ok(ExerciseAttempt {
+            id,
+            exercise_id: input.exercise_id,
+            answer_given: input.answer_given,
+            is_correct: input.is_correct,
+            time_spent_sec: input.time_spent_sec,
+            created_at: ts,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn list_attempts(
+    state: State<DbState>,
+    exercise_id: String,
+) -> Result<Vec<ExerciseAttempt>, String> {
+    with_db(&state, |conn| {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exercise_id, answer_given, is_correct, time_spent_sec, created_at
+                 FROM exercise_attempts WHERE exercise_id = ?1 ORDER BY created_at DESC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![exercise_id], |r| {
+                let is_correct: Option<i64> = r.get(3)?;
+                Ok(ExerciseAttempt {
+                    id: r.get(0)?,
+                    exercise_id: r.get(1)?,
+                    answer_given: r.get(2)?,
+                    is_correct: is_correct.map(|v| v != 0),
+                    time_spent_sec: r.get(4)?,
+                    created_at: r.get(5)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
+    })
+}
+
+#[tauri::command]
+pub fn create_exercise_session(
+    state: State<DbState>,
+    subject_id: Option<String>,
+    content_id: Option<String>,
+    difficulty: Option<i64>,
+    limit: Option<i64>,
+) -> Result<Vec<Exercise>, String> {
+    let lim = limit.unwrap_or(10).clamp(1, 100);
+    with_db(&state, |conn| {
+        let mut sql = String::from(
+            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
+                    difficulty, tags, created_at, updated_at FROM exercises WHERE 1=1",
+        );
+        let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        if let Some(sid) = subject_id {
+            sql.push_str(" AND subject_id = ?");
+            values.push(Box::new(sid));
+        }
+        if let Some(cid) = content_id {
+            sql.push_str(" AND content_id = ?");
+            values.push(Box::new(cid));
+        }
+        if let Some(d) = difficulty {
+            sql.push_str(" AND difficulty = ?");
+            values.push(Box::new(d));
+        }
+        sql.push_str(" ORDER BY RANDOM() LIMIT ?");
+        values.push(Box::new(lim));
+        let params_refs: Vec<&dyn rusqlite::ToSql> = values.iter().map(|v| v.as_ref()).collect();
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params_refs.as_slice(), map_exercise)
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
+    })
+}

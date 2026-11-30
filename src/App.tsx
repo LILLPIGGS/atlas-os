@@ -1,0 +1,42 @@
+import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AppShell } from "@/components/layout/AppShell";
+import { ToastProvider } from "@/components/ui/Toast";
+import { ThemeProvider } from "@/app/ThemeProvider";
+import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { AcademicPage } from "@/features/academic/AcademicPage";
+import { SubjectDetailPage } from "@/features/academic/SubjectDetailPage";
+import { StudyHubPage } from "@/features/study/StudyHubPage";
+import { ContentPage } from "@/features/study/ContentPage";
+import { ExercisesPage } from "@/features/exercises/ExercisesPage";
+import { ExerciseDetailPage } from "@/features/exercises/ExerciseDetailPage";
+import { PlanningPage } from "@/features/planning/PlanningPage";
+import { AiHubPage } from "@/features/ai-hub/AiHubPage";
+import { BackupPage } from "@/features/backup/BackupPage";
+import { SettingsPage } from "@/features/settings/SettingsPage";
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <ToastProvider>
+        <HashRouter>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="academic" element={<AcademicPage />} />
+              <Route path="academic/subjects/:id" element={<SubjectDetailPage />} />
+              <Route path="study" element={<StudyHubPage />} />
+              <Route path="study/:id" element={<ContentPage />} />
+              <Route path="exercises" element={<ExercisesPage />} />
+              <Route path="exercises/:id" element={<ExerciseDetailPage />} />
+              <Route path="planning" element={<PlanningPage />} />
+              <Route path="ai" element={<AiHubPage />} />
+              <Route path="backup" element={<BackupPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </HashRouter>
+      </ToastProvider>
+    </ThemeProvider>
+  );
+}
