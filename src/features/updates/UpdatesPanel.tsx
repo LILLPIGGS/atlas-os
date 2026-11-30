@@ -128,11 +128,14 @@ export function UpdatesPanel() {
       }
       let downloaded = 0;
       let total = 0;
-      await update.downloadAndInstall((event) => {
+      await update.downloadAndInstall((event: {
+        event: string;
+        data: { contentLength?: number; chunkLength?: number };
+      }) => {
         if (event.event === "Started") {
           total = event.data.contentLength ?? 0;
         } else if (event.event === "Progress") {
-          downloaded += event.data.chunkLength;
+          downloaded += event.data.chunkLength ?? 0;
           const pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
           setState({ kind: "downloading", progress: pct });
         } else if (event.event === "Finished") {
