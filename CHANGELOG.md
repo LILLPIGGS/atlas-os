@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 2026-11-30
+
+### Alterado
+
+- Marca do Atlas na barra lateral: ícone do app no lugar da letra "A" (teste do atualizador)
+
 ## 0.2.0 — 2026-11-30
 
 ### Adicionado

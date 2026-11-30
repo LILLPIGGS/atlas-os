@@ -1,9 +1,17 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.2.0";
+const CURRENT = "0.2.1";
 
 const RELEASES = [
+  {
+    version: "0.2.1",
+    title: "Marca na barra lateral",
+    items: [
+      "Símbolo do Atlas no canto superior esquerdo (no lugar da letra A)",
+      "Teste do canal de atualizações in-app",
+    ],
+  },
   {
     version: "0.2.0",
     title: "Learning & Personalization",

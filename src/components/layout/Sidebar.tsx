@@ -54,9 +54,12 @@ export function Sidebar({
       )}
     >
       <div className="flex h-14 items-center gap-2 border-b border-[var(--color-border-subtle)] px-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--color-accent)] text-sm font-bold text-white">
-          A
-        </div>
+        <img
+          src={`${import.meta.env.BASE_URL}atlas.svg`}
+          alt="Atlas"
+          className="h-8 w-8 shrink-0 rounded-md shadow-sm"
+          draggable={false}
+        />
         {!collapsed && (
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold tracking-tight">Atlas</div>
