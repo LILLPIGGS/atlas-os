@@ -44,7 +44,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRGMDBFQjIzNDdDNEEzMkIKUldRcm84UkhJK3NBVDhja3NvN3RhVE1YQ3JocGNrV2ltL1RYbk9tYmh2ZWR0Y3I4QmN0MGhjVGgK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEExMUE4RTIyMkQxN0FBOUIKUldTYnFoY3RJbzRhb1pRTGNodUlDeGt2UzRkNDJwZ1F3MHlTTUF6c3BZNGZ3c0xjRjNuTDlBMUwK",
       "endpoints": [
         "https://github.com/LILLPIGGS/atlas-os/releases/latest/download/latest.json"
       ],
