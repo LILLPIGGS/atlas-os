@@ -91,6 +91,27 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     ],
   },
   {
+    id: "academic-hierarchy",
+    title: "Hierarquia acadêmica",
+    category: "Acadêmico",
+    summary: "Curso → Disciplina → Unidade → Conteúdo.",
+    route: "/academic",
+    sections: [
+      {
+        heading: "O que é",
+        body: "O Atlas organiza o estudo em camadas: curso, disciplina, unidade temática e conteúdo (tópico).",
+      },
+      {
+        heading: "Passo a passo",
+        body: "1) Crie um curso. 2) Adicione disciplinas. 3) Crie unidades dentro da disciplina. 4) Cadastre conteúdos em cada unidade (ou avulsos). 5) Abra a unidade em /units para ver progresso e materiais relacionados.",
+      },
+      {
+        heading: "Dicas",
+        body: "Na página da disciplina, expanda unidades para ver os tópicos. Clique no nome da unidade para abrir a página completa.",
+      },
+    ],
+  },
+  {
     id: "contents",
     title: "Como cadastrar conteúdos",
     category: "Acadêmico",
@@ -99,15 +120,15 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     sections: [
       {
         heading: "O que é",
-        body: "Conteúdos são tópicos (ex.: “Teorema de Green”) com notas Markdown, fórmulas e nível de domínio.",
+        body: "Conteúdos são tópicos (ex.: “Teorema de Green”) com anotações, resumo, fórmulas, exemplos e nível de domínio.",
       },
       {
         heading: "Passo a passo",
-        body: "Abra a disciplina → Novo conteúdo → defina título, dificuldade e mastery. Edite notas na Central de estudos.",
+        body: "Abra a disciplina (ou unidade) → Novo conteúdo → defina título, dificuldade e estado de aprendizado. Edite o material na Central de estudos.",
       },
       {
         heading: "Exemplo",
-        body: "Conteúdo “Derivadas parciais” com mastery “estudando” e fórmulas em LaTeX ($\\\\partial f / \\\\partial x$).",
+        body: "Conteúdo “Derivadas parciais” com estado “Em estudo” e fórmulas escritas normalmente no editor.",
       },
     ],
   },
@@ -124,7 +145,7 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
       },
       {
         heading: "Passo a passo",
-        body: "Ajuste prioridade e mastery em cada conteúdo. Use “Revisões recomendadas” no painel para o próximo reforço.",
+        body: "Agrupe tópicos em unidades. Ajuste prioridade e estado de aprendizado em cada conteúdo. Use “Revisões recomendadas” no painel para o próximo reforço.",
       },
     ],
   },
@@ -149,16 +170,54 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "notes",
     title: "Como criar anotações",
     category: "Estudos",
-    summary: "Markdown, LaTeX e autosave nos conteúdos.",
+    summary: "Editor visual e salvamento automático.",
     route: "/study",
     sections: [
       {
         heading: "Passo a passo",
-        body: "Abra um conteúdo na Central de estudos → edite notas, resumo, fórmulas e exemplos. O salvamento é automático.",
+        body: "Abra um conteúdo na Central de estudos → use o editor visual nas abas Anotações, Resumo, Fórmulas e Exemplos. O salvamento é automático.",
+      },
+      {
+        heading: "Comentário da IA",
+        body: "Se o material veio de uma importação, a seção “Comentário da IA” mostra a versão original recolhida — suas edições no editor não são sobrescritas.",
       },
       {
         heading: "Dicas",
-        body: "Use blocos $$ para equações em destaque. Exporte notas em Markdown pelo Backup.",
+        body: "Exporte suas anotações pelo módulo Backup quando quiser uma cópia externa.",
+      },
+    ],
+  },
+  {
+    id: "visual-editor",
+    title: "Editor visual de conteúdo",
+    category: "Estudos",
+    summary: "Escreva e formate sem se preocupar com sintaxe.",
+    route: "/study",
+    sections: [
+      {
+        heading: "O que é",
+        body: "O editor visual permite formatar texto, listas, tabelas e fórmulas de forma amigável na página do conteúdo.",
+      },
+      {
+        heading: "Passo a passo",
+        body: "Abra um conteúdo → escolha a aba → escreva normalmente. Formatação e fórmulas são salvas automaticamente.",
+      },
+    ],
+  },
+  {
+    id: "ai-comment",
+    title: "Comentário da IA",
+    category: "Estudos",
+    summary: "Material original importado, separado das suas edições.",
+    route: "/study",
+    sections: [
+      {
+        heading: "Quando aparece",
+        body: "Após importar um pacote pela Central de IA, cada área (anotações, resumo, etc.) pode ter um comentário da IA com o texto original.",
+      },
+      {
+        heading: "Dicas",
+        body: "Use o comentário como referência; edite livremente no editor principal sem medo de perder o original.",
       },
     ],
   },
@@ -166,12 +225,16 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "exercises",
     title: "Como utilizar o banco de exercícios",
     category: "Estudos",
-    summary: "Cadastre questões e registre tentativas.",
+    summary: "Cadastre questões, selecione em lote e registre tentativas.",
     route: "/exercises",
     sections: [
       {
         heading: "Passo a passo",
-        body: "Em Exercícios, crie questões (objetiva/discursiva) → abra a questão → registre sua tentativa e consulte a resolução.",
+        body: "Em Exercícios, crie questões → abra a questão → registre sua tentativa e consulte a resolução.",
+      },
+      {
+        heading: "Exclusão em lote",
+        body: "Marque vários exercícios (ou “Selecionar todos”), confirme a exclusão com a contagem, ou use “Excluir todos da disciplina” com o filtro ativo. Itens vão para a Lixeira.",
       },
       {
         heading: "Erros comuns",
@@ -183,12 +246,12 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "progress",
     title: "Como registrar meu progresso",
     category: "Estudos",
-    summary: "Mastery, tentativas e revisões.",
+    summary: "Estado de aprendizado, tentativas e revisões.",
     route: "/study",
     sections: [
       {
         heading: "Passo a passo",
-        body: "Atualize o domínio do conteúdo (não iniciado → dominado). Resolva exercícios. Revise flashcards. As estatísticas leem esses dados.",
+        body: "Atualize o estado do conteúdo (não iniciado → dominado). Resolva exercícios. Revise flashcards. As estatísticas leem esses dados.",
       },
     ],
   },
@@ -206,7 +269,7 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
       },
       {
         heading: "Passo a passo",
-        body: "Clique em Personalizar painel → arraste para reordenar → redimensione → abra a biblioteca para adicionar → Concluir edição.",
+        body: "Clique em Personalizar painel → arraste para reposicionar → redimensione → abra a biblioteca para adicionar → Concluir edição. Espaços vazios no layout são preservados.",
       },
       {
         heading: "Dicas",
@@ -258,7 +321,7 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     sections: [
       {
         heading: "Passo a passo",
-        body: "Crie um baralho → adicione cartões (frente/verso Markdown) → revise com as quatro classificações → importe JSON da IA se quiser.",
+        body: "Crie um baralho → adicione cartões (frente/verso) → revise com as quatro classificações → importe pela Central de IA se quiser.",
       },
       {
         heading: "Exemplo",
@@ -270,12 +333,12 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "spaced-repetition",
     title: "Como funciona a repetição espaçada",
     category: "Flashcards",
-    summary: "SM-2: Errei, Difícil, Bom, Fácil.",
+    summary: "Errei, Difícil, Bom, Fácil.",
     route: "/flashcards",
     sections: [
       {
         heading: "O que é",
-        body: "O Atlas usa SM-2: cada classificação ajusta intervalo e fator de facilidade do cartão.",
+        body: "Cada classificação ajusta quando o cartão volta: respostas fáceis alongam o intervalo; erros encurtam.",
       },
       {
         heading: "Quando usar",
@@ -313,7 +376,7 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     sections: [
       {
         heading: "Fluxo",
-        body: "1) Escolha o modelo. 2) Preencha disciplina/conteúdo. 3) Copie o prompt. 4) Envie ao Claude/ChatGPT. 5) Cole o JSON. 6) Pré-visualize. 7) Confirme.",
+        body: "1) Escolha o modo (curso, disciplina, unidade, conteúdo, pacote, exercícios, flashcards…). 2) Preencha o contexto. 3) Copie o prompt. 4) Envie ao Claude/ChatGPT. 5) Cole a resposta. 6) Pré-visualize a árvore. 7) Escolha as seções. 8) Confirme.",
       },
       {
         heading: "Limitações",
@@ -325,16 +388,41 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "import",
     title: "Como importar materiais",
     category: "Central de IA",
-    summary: "Formato atlas-ai-v1.",
+    summary: "Prévia em árvore e seleção de seções.",
     route: "/ai",
     sections: [
       {
         heading: "Passo a passo",
-        body: "Cole o JSON (ou bloco ```json) → Validar e pré-visualizar → Confirmar importação. Flashcards criam um baralho “Importação IA”.",
+        body: "Cole a resposta da IA → Validar e pré-visualizar → confira badges e árvore → marque cursos/disciplinas/conteúdos/exercícios/flashcards → Confirmar. Flashcards criam um baralho “Importação IA”.",
+      },
+      {
+        heading: "Conflitos",
+        body: "Se já existir disciplina com o mesmo nome, o Atlas avisa e reutiliza a existente em vez de duplicar.",
+      },
+      {
+        heading: "Nota técnica (formato)",
+        body: "A resposta deve ser um objeto atlas-ai-v1 válido. Use “Copiar instruções do formato” na Central de IA quando for orientar o modelo.",
       },
       {
         heading: "Erros comuns",
-        body: "JSON inválido ou format diferente de atlas-ai-v1. Copie as instruções do formato na própria Central de IA.",
+        body: "Resposta com texto fora do objeto ou formato inválido. Copie as instruções do formato e peça à IA para responder só com o pacote.",
+      },
+    ],
+  },
+  {
+    id: "trash",
+    title: "Lixeira",
+    category: "Dados e atualizações",
+    summary: "Restaurar ou excluir permanentemente.",
+    route: "/trash",
+    sections: [
+      {
+        heading: "O que é",
+        body: "Conteúdos, exercícios, unidades e planos excluídos vão para a Lixeira em vez de sumirem na hora.",
+      },
+      {
+        heading: "Passo a passo",
+        body: "Abra Lixeira na barra lateral → Restaurar para recuperar → Excluir para remover de forma permanente (com confirmação).",
       },
     ],
   },
@@ -342,12 +430,12 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "export",
     title: "Como exportar informações",
     category: "Dados e atualizações",
-    summary: "JSON, CSV e Markdown.",
+    summary: "Pacote completo, notas e tabelas.",
     route: "/backup",
     sections: [
       {
         heading: "Passo a passo",
-        body: "Em Backup, exporte JSON completo, notas Markdown ou CSV de tabelas selecionadas.",
+        body: "Em Backup, exporte o pacote completo, as anotações ou tabelas selecionadas.",
       },
     ],
   },

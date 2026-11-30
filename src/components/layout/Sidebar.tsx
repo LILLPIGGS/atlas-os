@@ -16,6 +16,7 @@ import {
   Settings,
   Sparkles,
   Timer,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n/pt-BR";
@@ -39,6 +40,7 @@ export function Sidebar({
     { to: "/planning", label: nav.planning, icon: CalendarDays },
     { to: "/stats", label: nav.stats, icon: BarChart3 },
     { to: "/ai", label: nav.ai, icon: Sparkles },
+    { to: "/trash", label: nav.trash, icon: Trash2 },
     { to: "/help", label: nav.help, icon: HelpCircle },
     { to: "/whats-new", label: nav.whatsNew, icon: Megaphone },
     { to: "/backup", label: nav.backup, icon: DatabaseBackup },

@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/app/ThemeProvider";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { AcademicPage } from "@/features/academic/AcademicPage";
 import { SubjectDetailPage } from "@/features/academic/SubjectDetailPage";
+import { UnitDetailPage } from "@/features/academic/UnitDetailPage";
 import { StudyHubPage } from "@/features/study/StudyHubPage";
 import { ContentPage } from "@/features/study/ContentPage";
 import { ExercisesPage } from "@/features/exercises/ExercisesPage";
@@ -19,6 +20,7 @@ import { HelpPage } from "@/features/help/HelpPage";
 import { WhatsNewPage } from "@/features/whats-new/WhatsNewPage";
 import { ErrorNotebookPage } from "@/features/errors/ErrorNotebookPage";
 import { SimuladosPage } from "@/features/simulados/SimuladosPage";
+import { TrashPage } from "@/features/trash/TrashPage";
 
 export default function App() {
   return (
@@ -30,6 +32,7 @@ export default function App() {
               <Route index element={<DashboardPage />} />
               <Route path="academic" element={<AcademicPage />} />
               <Route path="academic/subjects/:id" element={<SubjectDetailPage />} />
+              <Route path="units/:id" element={<UnitDetailPage />} />
               <Route path="study" element={<StudyHubPage />} />
               <Route path="study/:id" element={<ContentPage />} />
               <Route path="exercises" element={<ExercisesPage />} />
@@ -40,6 +43,7 @@ export default function App() {
               <Route path="planning" element={<PlanningPage />} />
               <Route path="stats" element={<StatsPage />} />
               <Route path="ai" element={<AiHubPage />} />
+              <Route path="trash" element={<TrashPage />} />
               <Route path="help" element={<HelpPage />} />
               <Route path="help/:tutorialId" element={<HelpPage />} />
               <Route path="whats-new" element={<WhatsNewPage />} />

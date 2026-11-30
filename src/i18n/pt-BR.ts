@@ -11,6 +11,7 @@ export const ptBR = {
     flashcards: "Flashcards",
     stats: "Estatísticas",
     ai: "Central de IA",
+    trash: "Lixeira",
     help: "Dúvidas",
     backup: "Backup",
     settings: "Configurações",

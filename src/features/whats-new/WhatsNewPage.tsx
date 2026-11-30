@@ -1,15 +1,24 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.3.1";
+const CURRENT = "0.3.5";
 
 const RELEASES = [
   {
+    version: "0.3.5",
+    title: "Refinamento e Integração",
+    items: [
+      "Central de IA com modos de geração e contrato atlas-ai-v1 unificado",
+      "Importação hierárquica (curso → unidade → conteúdo) com prévia em árvore",
+      "Editor visual na Central de Estudos + Comentário da IA recolhível",
+      "Páginas de unidade, lixeira com restauração, exclusão em massa de exercícios",
+      "Arquivar/excluir planos; widgets com espaços vazios preservados",
+    ],
+  },
+  {
     version: "0.3.1",
     title: "Correção do build de release",
-    items: [
-      "Corrige compilação do Caderno de erros no Windows CI",
-    ],
+    items: ["Corrige compilação do Caderno de erros no Windows CI"],
   },
   {
     version: "0.3.0",
@@ -100,32 +109,22 @@ export function WhatsNewPage() {
         </p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
           {IN_PROGRESS.map((i) => (
-            <li key={i}>
-              <Badge tone="warning">Em breve</Badge> <span className="ml-1">{i}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
-        <h2 className="mb-2 text-sm font-semibold">Planejado</h2>
-        <p className="mb-2 text-xs text-[var(--color-text-faint)]">
-          Ideias do roadmap — sem datas fictícias de lançamento.
-        </p>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
-          {PLANNED.map((i) => (
             <li key={i}>{i}</li>
           ))}
         </ul>
       </section>
 
-      <p className="text-xs text-[var(--color-text-muted)]">
-        Veja também o <Link className="text-[var(--color-accent)]" to="/help">central de dúvidas</Link> e{" "}
-        <Link className="text-[var(--color-accent)]" to="/settings">
-          atualizações
-        </Link>
-        .
-      </p>
+      <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
+        <h2 className="mb-2 text-sm font-semibold">Em breve</h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
+          {PLANNED.map((i) => (
+            <li key={i}>{i}</li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-[var(--color-text-faint)]">
+          Detalhes técnicos em <Link className="text-[var(--color-accent)]" to="/help">Central de dúvidas</Link>.
+        </p>
+      </section>
     </div>
   );
 }

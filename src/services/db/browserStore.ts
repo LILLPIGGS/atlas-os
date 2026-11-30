@@ -10,12 +10,22 @@ import type {
   StudyPlanItem,
   Subject,
   Task,
+  TrashEntityType,
+  TrashItem,
   Unit,
 } from "@/types/models";
 import { distributeContents } from "@/domain/studyPlan";
 import { nowIso, uid } from "@/lib/utils";
-import { parseAtlasPayload, summarizeAtlasPayload } from "@/domain/atlasFormat";
+import {
+  parseAtlasPayload,
+  summarizeAtlasPayload,
+  type AtlasAiPayload,
+} from "@/domain/atlasFormat";
 import { browserV2 } from "@/services/db/browserV2";
+
+function isActive<T extends { deletedAt?: string | null }>(item: T): boolean {
+  return !item.deletedAt;
+}
 
 const KEY = "atlas.browser.db.v1";
 
@@ -207,14 +217,26 @@ export const browserApi = {
     save(s);
   },
   async listUnits(subjectId: string) {
-    return load().units.filter((u) => u.subjectId === subjectId);
+    return load().units.filter((u) => u.subjectId === subjectId && isActive(u));
   },
-  async createUnit(input: { subjectId: string; name: string; position?: number }) {
+  async getUnit(id: string) {
+    const u = load().units.find((x) => x.id === id);
+    return u && isActive(u) ? u : null;
+  },
+  async createUnit(input: {
+    subjectId: string;
+    name: string;
+    position?: number;
+    description?: string;
+    objectivesMd?: string;
+  }) {
     const s = load();
     const unit: Unit = {
       id: uid(),
       subjectId: input.subjectId,
       name: input.name,
+      description: input.description,
+      objectivesMd: input.objectivesMd,
       position: input.position ?? 0,
       createdAt: nowIso(),
       updatedAt: nowIso(),
@@ -223,15 +245,48 @@ export const browserApi = {
     save(s);
     return unit;
   },
+  async updateUnit(
+    id: string,
+    input: {
+      name: string;
+      description?: string | null;
+      objectivesMd?: string | null;
+      position?: number;
+    },
+  ) {
+    const s = load();
+    const unit = s.units.find((x) => x.id === id && isActive(x));
+    if (!unit) throw new Error("Unidade não encontrada");
+    Object.assign(unit, {
+      name: input.name,
+      description: input.description !== undefined ? input.description : unit.description,
+      objectivesMd: input.objectivesMd !== undefined ? input.objectivesMd : unit.objectivesMd,
+      position: input.position ?? unit.position,
+      updatedAt: nowIso(),
+    });
+    save(s);
+    return unit;
+  },
+  async deleteUnit(id: string) {
+    const s = load();
+    const unit = s.units.find((x) => x.id === id);
+    if (unit) {
+      unit.deletedAt = nowIso();
+      unit.updatedAt = nowIso();
+      save(s);
+    }
+  },
   async listContents(subjectId?: string, mastery?: string) {
     return load().contents.filter((c) => {
+      if (!isActive(c)) return false;
       if (subjectId && c.subjectId !== subjectId) return false;
       if (mastery && c.mastery !== mastery) return false;
       return true;
     });
   },
   async getContent(id: string) {
-    return load().contents.find((c) => c.id === id) ?? null;
+    const c = load().contents.find((x) => x.id === id);
+    return c && isActive(c) ? c : null;
   },
   async createContent(input: Partial<Content> & { subjectId: string; title: string }) {
     const s = load();
@@ -249,6 +304,10 @@ export const browserApi = {
       summaryMd: input.summaryMd,
       formulasMd: input.formulasMd,
       examplesMd: input.examplesMd,
+      notesAiMd: input.notesAiMd,
+      summaryAiMd: input.summaryAiMd,
+      formulasAiMd: input.formulasAiMd,
+      examplesAiMd: input.examplesAiMd,
       createdAt: nowIso(),
       updatedAt: nowIso(),
     };
@@ -305,8 +364,13 @@ export const browserApi = {
   },
   async deleteContent(id: string) {
     const s = load();
-    s.contents = s.contents.filter((c) => c.id !== id);
-    save(s);
+    const c = s.contents.find((x) => x.id === id);
+    if (c) {
+      c.deletedAt = nowIso();
+      c.updatedAt = nowIso();
+      log(s, "delete", `Conteúdo na lixeira: ${c.title}`, "content", id);
+      save(s);
+    }
   },
   async listAssessments(subjectId?: string, upcomingOnly = false) {
     const today = new Date().toISOString().slice(0, 10);
@@ -379,6 +443,7 @@ export const browserApi = {
   },
   async listExercises(subjectId?: string, contentId?: string, difficulty?: number) {
     return load().exercises.filter((e) => {
+      if (!isActive(e)) return false;
       if (subjectId && e.subjectId !== subjectId) return false;
       if (contentId && e.contentId !== contentId) return false;
       if (difficulty != null && e.difficulty !== difficulty) return false;
@@ -386,7 +451,8 @@ export const browserApi = {
     });
   },
   async getExercise(id: string) {
-    return load().exercises.find((e) => e.id === id) ?? null;
+    const e = load().exercises.find((x) => x.id === id);
+    return e && isActive(e) ? e : null;
   },
   async createExercise(input: {
     subjectId?: string;
@@ -445,8 +511,31 @@ export const browserApi = {
   },
   async deleteExercise(id: string) {
     const s = load();
-    s.exercises = s.exercises.filter((e) => e.id !== id);
-    save(s);
+    const e = s.exercises.find((x) => x.id === id);
+    if (e) {
+      e.deletedAt = nowIso();
+      e.updatedAt = nowIso();
+      log(s, "delete", `Exercício na lixeira: ${e.title}`, "exercise", id);
+      save(s);
+    }
+  },
+  async deleteExercisesBulk(ids: string[]) {
+    const s = load();
+    const set = new Set(ids);
+    let count = 0;
+    const stamp = nowIso();
+    for (const e of s.exercises) {
+      if (set.has(e.id) && isActive(e)) {
+        e.deletedAt = stamp;
+        e.updatedAt = stamp;
+        count++;
+      }
+    }
+    if (count) {
+      log(s, "delete", `${count} exercícios enviados à lixeira`, "exercise");
+      save(s);
+    }
+    return count;
   },
   async listIncorrectAttempts(limit = 100) {
     const s = load();
@@ -605,7 +694,7 @@ export const browserApi = {
     save(s);
   },
   async listStudyPlans() {
-    return load().studyPlans;
+    return load().studyPlans.filter((p) => isActive(p) && !p.archived);
   },
   async createStudyPlan(input: {
     title: string;
@@ -619,6 +708,7 @@ export const browserApi = {
       title: input.title,
       targetDate: input.targetDate,
       notes: input.notes,
+      archived: false,
       createdAt: nowIso(),
       updatedAt: nowIso(),
     };
@@ -638,12 +728,24 @@ export const browserApi = {
     save(s);
     return plan;
   },
+  async archiveStudyPlan(id: string, archived = true) {
+    const s = load();
+    const plan = s.studyPlans.find((p) => p.id === id);
+    if (plan) {
+      plan.archived = archived;
+      plan.updatedAt = nowIso();
+      save(s);
+    }
+  },
   async deleteStudyPlan(id: string) {
     const s = load();
-    s.studyPlans = s.studyPlans.filter((p) => p.id !== id);
-    s.studyPlanItems = s.studyPlanItems.filter((i) => i.planId !== id);
-    log(s, "delete", "Plano de estudos excluído", "study_plan", id);
-    save(s);
+    const plan = s.studyPlans.find((p) => p.id === id);
+    if (plan) {
+      plan.deletedAt = nowIso();
+      plan.updatedAt = nowIso();
+      log(s, "delete", "Plano de estudos na lixeira", "study_plan", id);
+      save(s);
+    }
   },
   async listStudyPlanItems(planId: string) {
     return load().studyPlanItems.filter((i) => i.planId === planId);
@@ -681,11 +783,13 @@ export const browserApi = {
         .map((a) => ({ ...a, subjectName: subjectMap[a.subjectId] })),
       activeSubjects: s.subjects.filter((sub) => sub.status === "active").slice(0, 12),
       pendingContents: s.contents
-        .filter((c) => c.mastery === "not_started" || c.mastery === "studying")
+        .filter((c) => isActive(c) && (c.mastery === "not_started" || c.mastery === "studying"))
         .sort((a, b) => b.priority - a.priority)
         .slice(0, 8),
       recommendedReviews: s.contents
-        .filter((c) => c.mastery === "needs_review" || c.mastery === "understood")
+        .filter(
+          (c) => isActive(c) && (c.mastery === "needs_review" || c.mastery === "understood"),
+        )
         .slice(0, 8),
       recentAttempts: s.attempts.slice(0, 10).map((a) => ({
         id: a.id,
@@ -697,7 +801,7 @@ export const browserApi = {
       subjectProgress: s.subjects
         .filter((sub) => sub.status === "active")
         .map((sub) => {
-          const cs = s.contents.filter((c) => c.subjectId === sub.id);
+          const cs = s.contents.filter((c) => c.subjectId === sub.id && isActive(c));
           return {
             subjectId: sub.id,
             subjectName: sub.name,
@@ -711,7 +815,7 @@ export const browserApi = {
         }),
       continueStudy:
         s.contents
-          .filter((c) => c.mastery === "studying")
+          .filter((c) => isActive(c) && c.mastery === "studying")
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null,
       recentActivity: s.activity.slice(0, 12).map((a) => ({
         id: a.id,
@@ -746,14 +850,19 @@ export const browserApi = {
       contents: s.contents
         .filter(
           (c) =>
-            c.title.toLowerCase().includes(q) ||
-            (c.description ?? "").toLowerCase().includes(q) ||
-            (c.notesMd ?? "").toLowerCase().includes(q),
+            isActive(c) &&
+            (c.title.toLowerCase().includes(q) ||
+              (c.description ?? "").toLowerCase().includes(q) ||
+              (c.notesMd ?? "").toLowerCase().includes(q)),
         )
         .slice(0, 15)
         .map((c) => ({ id: c.id, name: c.title, type: "content" })),
       exercises: s.exercises
-        .filter((e) => e.title.toLowerCase().includes(q) || e.stemMd.toLowerCase().includes(q))
+        .filter(
+          (e) =>
+            isActive(e) &&
+            (e.title.toLowerCase().includes(q) || e.stemMd.toLowerCase().includes(q)),
+        )
         .slice(0, 10)
         .map((e) => ({ id: e.id, name: e.title, type: "exercise" })),
     };
@@ -776,7 +885,7 @@ export const browserApi = {
   async exportMarkdownNotes() {
     const s = load();
     let out = "# Atlas — Anotações exportadas\n\n";
-    for (const c of s.contents) {
+    for (const c of s.contents.filter(isActive)) {
       const sub = s.subjects.find((x) => x.id === c.subjectId)?.name ?? "—";
       out += `## ${c.title}\n\n**Disciplina:** ${sub}\n\n`;
       if (c.summaryMd) out += `### Resumo\n\n${c.summaryMd}\n\n`;
@@ -803,23 +912,64 @@ export const browserApi = {
   }) {
     const parsed = parseAtlasPayload(input.payload);
     if (!parsed.ok) throw new Error(parsed.error);
-    const summary = summarizeAtlasPayload(parsed.data);
+    const data = parsed.data;
+    const summary = summarizeAtlasPayload(data);
     if (!input.apply) {
-      return { importId: uid(), status: "preview", summary, payload: parsed.data };
+      return { importId: uid(), status: "preview", summary, payload: data };
     }
-    const s = load();
-    let course = s.courses.find((c) => c.name === "Estudos pessoais");
-    if (!course) {
-      course = await this.createCourse({
-        name: "Estudos pessoais",
-        description: "Curso padrão",
-        kind: "independent",
-      });
-    }
-    const created = { subjects: 0, contents: 0, exercises: 0, flashcards: 0, tasks: 0 };
-    for (const sub of parsed.data.subjects ?? []) {
+
+    const created = {
+      courses: 0,
+      subjects: 0,
+      units: 0,
+      contents: 0,
+      exercises: 0,
+      flashcards: 0,
+      tasks: 0,
+      studyPlans: 0,
+    };
+
+    const contentIdByTitle = new Map<string, string>();
+    const subjectIdByName = new Map<string, string>();
+
+    const ensureDefaultCourse = async () => {
+      const s = load();
+      let course = s.courses.find((c) => c.name === "Estudos pessoais");
+      if (!course) {
+        course = await this.createCourse({
+          name: "Estudos pessoais",
+          description: "Curso padrão",
+          kind: "independent",
+        });
+      }
+      return course;
+    };
+
+    const reuseOrCreateCourse = async (name: string, description?: string, kind?: string) => {
+      const existing = load().courses.find(
+        (c) => c.name.toLowerCase() === name.toLowerCase() && !c.archived,
+      );
+      if (existing) return existing;
+      created.courses++;
+      return this.createCourse({ name, description, kind: kind ?? "formal" });
+    };
+
+    const reuseOrCreateSubject = async (
+      courseId: string,
+      sub: NonNullable<AtlasAiPayload["subjects"]>[number],
+    ) => {
+      const existing = load().subjects.find(
+        (x) =>
+          x.courseId === courseId &&
+          x.name.toLowerCase() === sub.name.toLowerCase() &&
+          x.status !== "archived",
+      );
+      if (existing) {
+        subjectIdByName.set(sub.name.toLowerCase(), existing.id);
+        return existing;
+      }
       const subject = await this.createSubject({
-        courseId: course.id,
+        courseId,
         name: sub.name,
         code: sub.code,
         professor: sub.professor,
@@ -827,32 +977,48 @@ export const browserApi = {
         color: sub.color,
       });
       created.subjects++;
-      for (const c of sub.contents ?? []) {
-        await this.createContent({
-          subjectId: subject.id,
-          title: c.title,
-          description: c.description,
-          difficulty: c.difficulty,
-          priority: c.priority,
-          mastery: c.mastery,
-          notesMd: c.notesMd,
-          summaryMd: c.summaryMd,
-          formulasMd: c.formulasMd,
-          examplesMd: c.examplesMd,
-        });
-        created.contents++;
-      }
-    }
-    let importSubject = s.subjects.find((x) => x.name === "Importação IA");
-    if (!importSubject && (parsed.data.contents?.length || parsed.data.exercises?.length)) {
-      importSubject = await this.createSubject({
-        courseId: course.id,
-        name: "Importação IA",
+      subjectIdByName.set(sub.name.toLowerCase(), subject.id);
+      return subject;
+    };
+
+    const reuseOrCreateUnit = async (
+      subjectId: string,
+      unit: {
+        name: string;
+        description?: string;
+        objectivesMd?: string;
+      },
+    ) => {
+      const existing = load().units.find(
+        (u) =>
+          u.subjectId === subjectId &&
+          isActive(u) &&
+          u.name.toLowerCase() === unit.name.toLowerCase(),
+      );
+      if (existing) return existing;
+      const createdUnit = await this.createUnit({
+        subjectId,
+        name: unit.name,
+        description: unit.description,
+        objectivesMd: unit.objectivesMd,
       });
-    }
-    for (const c of parsed.data.contents ?? []) {
-      await this.createContent({
-        subjectId: c.subjectId ?? importSubject!.id,
+      created.units++;
+      return createdUnit;
+    };
+
+    const importContent = async (
+      subjectId: string,
+      c: NonNullable<AtlasAiPayload["contents"]>[number],
+      unitId?: string | null,
+    ) => {
+      const resolvedUnitId =
+        unitId ??
+        (c.unitName
+          ? (await reuseOrCreateUnit(subjectId, { name: c.unitName })).id
+          : c.unitId);
+      const content = await this.createContent({
+        subjectId,
+        unitId: resolvedUnitId,
         title: c.title,
         description: c.description,
         difficulty: c.difficulty,
@@ -862,13 +1028,90 @@ export const browserApi = {
         summaryMd: c.summaryMd,
         formulasMd: c.formulasMd,
         examplesMd: c.examplesMd,
+        notesAiMd: c.notesMd,
+        summaryAiMd: c.summaryMd,
+        formulasAiMd: c.formulasMd,
+        examplesAiMd: c.examplesMd,
       });
+      contentIdByTitle.set(c.title.toLowerCase(), content.id);
       created.contents++;
+      return content;
+    };
+
+    const importSubjectTree = async (
+      courseId: string,
+      sub: NonNullable<AtlasAiPayload["subjects"]>[number],
+    ) => {
+      const subject = await reuseOrCreateSubject(courseId, sub);
+      for (const u of sub.units ?? []) {
+        const unit = await reuseOrCreateUnit(subject.id, u);
+        for (const c of u.contents ?? []) {
+          await importContent(subject.id, c, unit.id);
+        }
+      }
+      for (const c of sub.contents ?? []) {
+        await importContent(subject.id, c);
+      }
+    };
+
+    for (const courseIn of data.courses ?? []) {
+      const course = await reuseOrCreateCourse(courseIn.name, courseIn.description, courseIn.kind);
+      for (const sub of courseIn.subjects ?? []) {
+        await importSubjectTree(course.id, sub);
+      }
     }
-    for (const e of parsed.data.exercises ?? []) {
+
+    const defaultCourse = await ensureDefaultCourse();
+    for (const sub of data.subjects ?? []) {
+      await importSubjectTree(defaultCourse.id, sub);
+    }
+
+    let importSubject = load().subjects.find((x) => x.name === "Importação IA");
+    const needsFallbackSubject =
+      (data.contents?.length ?? 0) > 0 ||
+      (data.exercises?.length ?? 0) > 0 ||
+      (data.flashcards?.length ?? 0) > 0;
+    if (!importSubject && needsFallbackSubject) {
+      importSubject = await this.createSubject({
+        courseId: defaultCourse.id,
+        name: "Importação IA",
+      });
+      created.subjects++;
+    }
+
+    for (const c of data.contents ?? []) {
+      let subjectId = c.subjectId;
+      if (!subjectId && c.subjectName) {
+        subjectId = subjectIdByName.get(c.subjectName.toLowerCase());
+        if (!subjectId) {
+          const found = load().subjects.find(
+            (x) => x.name.toLowerCase() === c.subjectName!.toLowerCase(),
+          );
+          subjectId = found?.id;
+        }
+      }
+      await importContent(subjectId ?? importSubject!.id, c);
+    }
+
+    for (const e of data.exercises ?? []) {
+      let subjectId = e.subjectId;
+      if (!subjectId && e.subjectName) {
+        subjectId =
+          subjectIdByName.get(e.subjectName.toLowerCase()) ??
+          load().subjects.find((x) => x.name.toLowerCase() === e.subjectName!.toLowerCase())?.id;
+      }
+      let contentId = e.contentId;
+      if (!contentId && e.contentTitle) {
+        contentId = contentIdByTitle.get(e.contentTitle.toLowerCase());
+        if (!contentId) {
+          contentId = load().contents.find(
+            (c) => isActive(c) && c.title.toLowerCase() === e.contentTitle!.toLowerCase(),
+          )?.id;
+        }
+      }
       await this.createExercise({
-        subjectId: e.subjectId ?? importSubject?.id,
-        contentId: e.contentId,
+        subjectId: subjectId ?? importSubject?.id,
+        contentId,
         title: e.title,
         stemMd: e.stemMd,
         kind: e.kind,
@@ -880,29 +1123,159 @@ export const browserApi = {
       });
       created.exercises++;
     }
-    for (const t of parsed.data.tasks ?? []) {
+
+    for (const t of data.tasks ?? []) {
       await this.createTask(t);
       created.tasks++;
     }
-    const flashcards = parsed.data.flashcards ?? [];
+
+    if (data.studyPlan) {
+      const contentIds = (data.studyPlan.contentTitles ?? [])
+        .map((title) => contentIdByTitle.get(title.toLowerCase()))
+        .filter((id): id is string => Boolean(id));
+      await this.createStudyPlan({
+        title: data.studyPlan.title,
+        targetDate: data.studyPlan.targetDate,
+        notes: data.studyPlan.notes,
+        contentIds,
+      });
+      created.studyPlans++;
+    }
+
+    const flashcards = data.flashcards ?? [];
     if (flashcards.length) {
       const deck = await browserV2.createFlashcardDeck({
-        name: "Importação IA",
+        name: data.deckName || "Importação IA",
         description: "Importado pela Central de IA",
       });
       for (const fc of flashcards) {
+        let subjectId = fc.subjectId;
+        if (!subjectId && fc.subjectName) {
+          subjectId =
+            subjectIdByName.get(fc.subjectName.toLowerCase()) ??
+            load().subjects.find((x) => x.name.toLowerCase() === fc.subjectName!.toLowerCase())
+              ?.id;
+        }
+        let contentId = fc.contentId;
+        if (!contentId && fc.contentTitle) {
+          contentId =
+            contentIdByTitle.get(fc.contentTitle.toLowerCase()) ??
+            load().contents.find(
+              (c) => isActive(c) && c.title.toLowerCase() === fc.contentTitle!.toLowerCase(),
+            )?.id;
+        }
         await browserV2.createFlashcard({
           deckId: deck.id,
           frontMd: fc.frontMd,
           backMd: fc.backMd,
           tags: fc.tags,
-          subjectId: fc.subjectId,
-          contentId: fc.contentId,
+          subjectId,
+          contentId,
         });
         created.flashcards++;
       }
     }
     return { importId: uid(), status: "applied", created, summary };
+  },
+
+  async listTrash(): Promise<TrashItem[]> {
+    const s = load();
+    const items: TrashItem[] = [];
+    for (const c of s.contents) {
+      if (c.deletedAt) {
+        items.push({
+          entityType: "content",
+          entityId: c.id,
+          title: c.title,
+          deletedAt: c.deletedAt,
+        });
+      }
+    }
+    for (const e of s.exercises) {
+      if (e.deletedAt) {
+        items.push({
+          entityType: "exercise",
+          entityId: e.id,
+          title: e.title,
+          deletedAt: e.deletedAt,
+        });
+      }
+    }
+    for (const u of s.units) {
+      if (u.deletedAt) {
+        items.push({
+          entityType: "unit",
+          entityId: u.id,
+          title: u.name,
+          deletedAt: u.deletedAt,
+        });
+      }
+    }
+    for (const p of s.studyPlans) {
+      if (p.deletedAt) {
+        items.push({
+          entityType: "study_plan",
+          entityId: p.id,
+          title: p.title,
+          deletedAt: p.deletedAt,
+        });
+      }
+    }
+    return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  },
+
+  async restoreTrashItem(entityType: TrashEntityType, entityId: string) {
+    const s = load();
+    if (entityType === "content") {
+      const c = s.contents.find((x) => x.id === entityId);
+      if (c) {
+        c.deletedAt = null;
+        c.updatedAt = nowIso();
+        log(s, "restore", `Conteúdo restaurado: ${c.title}`, "content", entityId);
+      }
+    } else if (entityType === "exercise") {
+      const e = s.exercises.find((x) => x.id === entityId);
+      if (e) {
+        e.deletedAt = null;
+        e.updatedAt = nowIso();
+        log(s, "restore", `Exercício restaurado: ${e.title}`, "exercise", entityId);
+      }
+    } else if (entityType === "unit") {
+      const u = s.units.find((x) => x.id === entityId);
+      if (u) {
+        u.deletedAt = null;
+        u.updatedAt = nowIso();
+        log(s, "restore", `Unidade restaurada: ${u.name}`, "unit", entityId);
+      }
+    } else if (entityType === "study_plan") {
+      const p = s.studyPlans.find((x) => x.id === entityId);
+      if (p) {
+        p.deletedAt = null;
+        p.updatedAt = nowIso();
+        log(s, "restore", `Plano restaurado: ${p.title}`, "study_plan", entityId);
+      }
+    }
+    save(s);
+  },
+
+  async purgeTrashItem(entityType: TrashEntityType, entityId: string) {
+    const s = load();
+    if (entityType === "content") {
+      s.contents = s.contents.filter((c) => c.id !== entityId);
+    } else if (entityType === "exercise") {
+      s.exercises = s.exercises.filter((e) => e.id !== entityId);
+      s.attempts = s.attempts.filter((a) => a.exerciseId !== entityId);
+    } else if (entityType === "unit") {
+      s.units = s.units.filter((u) => u.id !== entityId);
+      for (const c of s.contents) {
+        if (c.unitId === entityId) c.unitId = null;
+      }
+    } else if (entityType === "study_plan") {
+      s.studyPlans = s.studyPlans.filter((p) => p.id !== entityId);
+      s.studyPlanItems = s.studyPlanItems.filter((i) => i.planId !== entityId);
+    }
+    log(s, "purge", `Exclusão permanente (${entityType})`, entityType, entityId);
+    save(s);
   },
   async getSetting(key: string) {
     return load().settings[key] ?? null;

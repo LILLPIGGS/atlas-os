@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Archive, CalendarDays, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Content, Goal, StudyPlan, StudyPlanItem, Task } from "@/types/models";
 import { Button } from "@/components/ui/Button";
@@ -18,10 +18,12 @@ export function PlanningPage() {
   const [contents, setContents] = useState<Content[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<string>("");
   const [planItems, setPlanItems] = useState<StudyPlanItem[]>([]);
+  const [selectedPlanIds, setSelectedPlanIds] = useState<string[]>([]);
   const [taskModal, setTaskModal] = useState(false);
   const [goalModal, setGoalModal] = useState(false);
   const [planModal, setPlanModal] = useState(false);
   const [deletePlanId, setDeletePlanId] = useState<string | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [taskForm, setTaskForm] = useState({ title: "", dueDate: "", priority: 3, description: "" });
   const [goalForm, setGoalForm] = useState({ title: "", targetDate: "", progress: 0, description: "" });
   const [planForm, setPlanForm] = useState({
@@ -211,11 +213,31 @@ export function PlanningPage() {
               <Button
                 size="sm"
                 variant="ghost"
+                title="Arquivar plano"
+                onClick={async () => {
+                  if (!selectedPlan) return;
+                  await api.archiveStudyPlan(selectedPlan, true);
+                  toast.push("Plano arquivado");
+                  setSelectedPlan("");
+                  setPlanItems([]);
+                  await load();
+                }}
+              >
+                <Archive size={14} /> Arquivar
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
                 title="Excluir plano"
                 onClick={() => selectedPlan && setDeletePlanId(selectedPlan)}
               >
                 <Trash2 size={14} />
               </Button>
+              {selectedPlanIds.length > 0 && (
+                <Button size="sm" variant="danger" onClick={() => setBulkDeleteOpen(true)}>
+                  Excluir {selectedPlanIds.length} selecionados
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -231,8 +253,22 @@ export function PlanningPage() {
                     : "border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
                 }`}
               >
+                <input
+                  type="checkbox"
+                  className="accent-[var(--color-accent)]"
+                  checked={selectedPlanIds.includes(p.id)}
+                  onChange={(e) =>
+                    setSelectedPlanIds((ids) =>
+                      e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id),
+                    )
+                  }
+                  aria-label={`Selecionar ${p.title}`}
+                />
                 <button type="button" className="px-1" onClick={() => setSelectedPlan(p.id)}>
                   {p.title}
+                  {p.archived ? (
+                    <span className="ml-1 text-[10px] text-[var(--color-text-faint)]">(arquivado)</span>
+                  ) : null}
                 </button>
                 <button
                   type="button"
@@ -366,7 +402,7 @@ export function PlanningPage() {
             <strong className="text-[var(--color-text)]">
               {plans.find((p) => p.id === deletePlanId)?.title ?? ""}
             </strong>{" "}
-            será removido. Disciplinas, conteúdos e anotações{" "}
+            irá para a lixeira. Disciplinas, conteúdos e anotações{" "}
             <strong className="text-[var(--color-text)]">não</strong> serão apagados.
           </p>
           <div className="flex justify-end gap-2">
@@ -378,7 +414,7 @@ export function PlanningPage() {
                 const removed = deletePlanId;
                 await api.deleteStudyPlan(removed);
                 setDeletePlanId(null);
-                toast.push("Plano excluído");
+                toast.push("Plano enviado para a lixeira");
                 const remaining = plans.filter((p) => p.id !== removed);
                 setSelectedPlan(remaining[0]?.id ?? "");
                 setPlanItems([]);
@@ -386,6 +422,38 @@ export function PlanningPage() {
               }}
             >
               <Trash2 size={14} /> Excluir plano
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={bulkDeleteOpen}
+        title={`Excluir ${selectedPlanIds.length} planos?`}
+        onClose={() => setBulkDeleteOpen(false)}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-[var(--color-text-muted)]">
+            {selectedPlanIds.length} plano(s) irão para a lixeira. Conteúdos acadêmicos não são
+            removidos.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setBulkDeleteOpen(false)}>Cancelar</Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                for (const id of selectedPlanIds) {
+                  await api.deleteStudyPlan(id);
+                }
+                setBulkDeleteOpen(false);
+                setSelectedPlanIds([]);
+                toast.push("Planos enviados para a lixeira");
+                setSelectedPlan("");
+                setPlanItems([]);
+                await load();
+              }}
+            >
+              Excluir selecionados
             </Button>
           </div>
         </div>

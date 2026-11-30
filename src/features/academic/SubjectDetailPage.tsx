@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Assessment, Content, Subject, Unit } from "@/types/models";
-import { KIND_LABELS, MASTERY_LABELS } from "@/types/models";
+import { KIND_LABELS } from "@/types/models";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { MasteryBadge } from "@/components/MasteryBadge";
@@ -22,6 +22,7 @@ export function SubjectDetailPage() {
   const [units, setUnits] = useState<Unit[]>([]);
   const [contents, setContents] = useState<Content[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [expandedUnits, setExpandedUnits] = useState<Set<string>>(new Set());
   const [contentModal, setContentModal] = useState(false);
   const [unitModal, setUnitModal] = useState(false);
   const [assessmentModal, setAssessmentModal] = useState(false);
@@ -135,6 +136,73 @@ export function SubjectDetailPage() {
       </div>
 
       <section className="space-y-3">
+        <h2 className="text-sm font-semibold">Unidades</h2>
+        {!units.length ? (
+          <p className="text-sm text-[var(--color-text-muted)]">
+            Nenhuma unidade. Crie unidades para organizar os tópicos.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {units.map((u) => {
+              const unitContents = contents.filter((c) => c.unitId === u.id);
+              const open = expandedUnits.has(u.id);
+              return (
+                <div
+                  key={u.id}
+                  className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
+                >
+                  <div className="flex items-center gap-2 px-4 py-3">
+                    <button
+                      type="button"
+                      className="rounded p-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-soft)]"
+                      aria-label={open ? "Recolher unidade" : "Expandir unidade"}
+                      onClick={() =>
+                        setExpandedUnits((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(u.id)) next.delete(u.id);
+                          else next.add(u.id);
+                          return next;
+                        })
+                      }
+                    >
+                      {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                    </button>
+                    <Link
+                      to={`/units/${u.id}`}
+                      className="min-w-0 flex-1 font-medium hover:text-[var(--color-accent)]"
+                    >
+                      {u.name}
+                    </Link>
+                    <Badge>{unitContents.length} conteúdos</Badge>
+                  </div>
+                  {open && (
+                    <div className="space-y-1 border-t border-[var(--color-border-subtle)] px-4 py-2">
+                      {!unitContents.length ? (
+                        <p className="py-2 text-xs text-[var(--color-text-muted)]">
+                          Sem conteúdos nesta unidade.
+                        </p>
+                      ) : (
+                        unitContents.map((c) => (
+                          <Link
+                            key={c.id}
+                            to={`/study/${c.id}`}
+                            className="flex items-center justify-between rounded-lg px-2 py-2 text-sm hover:bg-[var(--color-bg-soft)]"
+                          >
+                            <span>{c.title}</span>
+                            <MasteryBadge mastery={c.mastery} />
+                          </Link>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
         <h2 className="text-sm font-semibold">Conteúdos</h2>
         {!contents.length ? (
           <EmptyState
@@ -155,6 +223,9 @@ export function SubjectDetailPage() {
                   <div className="font-medium">{c.title}</div>
                   <div className="text-xs text-[var(--color-text-muted)]">
                     Dificuldade {c.difficulty} · Prioridade {c.priority}
+                    {c.unitId
+                      ? ` · ${units.find((u) => u.id === c.unitId)?.name ?? "Unidade"}`
+                      : ""}
                   </div>
                 </div>
                 <MasteryBadge mastery={c.mastery} />
@@ -203,17 +274,6 @@ export function SubjectDetailPage() {
           </div>
         )}
       </section>
-
-      {!!units.length && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Unidades</h2>
-          <div className="flex flex-wrap gap-2">
-            {units.map((u) => (
-              <Badge key={u.id}>{u.name}</Badge>
-            ))}
-          </div>
-        </section>
-      )}
 
       <Modal open={contentModal} title="Novo conteúdo" onClose={() => setContentModal(false)}>
         <div className="space-y-3">

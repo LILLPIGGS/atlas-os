@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { ATLAS_AI_FORMAT, EXERCISE_KINDS, MASTERY_VALUES } from "./atlasContract";
 
-export const ATLAS_AI_FORMAT = "atlas-ai-v1";
+export { ATLAS_AI_FORMAT };
 
 const exerciseOptionSchema = z.object({
   id: z.string().optional(),
@@ -8,61 +9,73 @@ const exerciseOptionSchema = z.object({
   correct: z.boolean().optional(),
 });
 
+const contentSchema = z.object({
+  title: z.string(),
+  subjectId: z.string().optional(),
+  subjectName: z.string().optional(),
+  unitName: z.string().optional(),
+  unitId: z.string().optional(),
+  description: z.string().optional(),
+  difficulty: z.number().int().min(1).max(5).optional(),
+  priority: z.number().int().min(1).max(5).optional(),
+  mastery: z.enum(MASTERY_VALUES).or(z.string()).optional(),
+  notesMd: z.string().optional(),
+  summaryMd: z.string().optional(),
+  formulasMd: z.string().optional(),
+  examplesMd: z.string().optional(),
+  prerequisites: z.array(z.string()).optional(),
+});
+
+const unitSchema = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  objectivesMd: z.string().optional(),
+  contents: z.array(contentSchema).optional(),
+});
+
+const subjectSchema = z.object({
+  name: z.string(),
+  code: z.string().optional(),
+  professor: z.string().optional(),
+  syllabus: z.string().optional(),
+  color: z.string().optional(),
+  units: z.array(unitSchema).optional(),
+  contents: z.array(contentSchema).optional(),
+});
+
+const semesterSchema = z.object({
+  name: z.string(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+});
+
+const courseSchema = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  kind: z.string().optional(),
+  semesters: z.array(semesterSchema).optional(),
+  subjects: z.array(subjectSchema).optional(),
+});
+
 export const atlasAiPayloadSchema = z.object({
   format: z.literal(ATLAS_AI_FORMAT),
   version: z.literal(1),
   source: z.string().optional(),
   generatedAt: z.string().optional(),
-  subjects: z
-    .array(
-      z.object({
-        name: z.string(),
-        code: z.string().optional(),
-        professor: z.string().optional(),
-        syllabus: z.string().optional(),
-        color: z.string().optional(),
-        contents: z
-          .array(
-            z.object({
-              title: z.string(),
-              description: z.string().optional(),
-              difficulty: z.number().int().min(1).max(5).optional(),
-              priority: z.number().int().min(1).max(5).optional(),
-              mastery: z.string().optional(),
-              notesMd: z.string().optional(),
-              summaryMd: z.string().optional(),
-              formulasMd: z.string().optional(),
-              examplesMd: z.string().optional(),
-            }),
-          )
-          .optional(),
-      }),
-    )
-    .optional(),
-  contents: z
-    .array(
-      z.object({
-        title: z.string(),
-        subjectId: z.string().optional(),
-        description: z.string().optional(),
-        difficulty: z.number().int().min(1).max(5).optional(),
-        priority: z.number().int().min(1).max(5).optional(),
-        mastery: z.string().optional(),
-        notesMd: z.string().optional(),
-        summaryMd: z.string().optional(),
-        formulasMd: z.string().optional(),
-        examplesMd: z.string().optional(),
-      }),
-    )
-    .optional(),
+  deckName: z.string().optional(),
+  courses: z.array(courseSchema).optional(),
+  subjects: z.array(subjectSchema).optional(),
+  contents: z.array(contentSchema).optional(),
   exercises: z
     .array(
       z.object({
         title: z.string(),
         stemMd: z.string(),
-        kind: z.enum(["multiple_choice", "discursive", "calculation", "true_false"]),
+        kind: z.enum(EXERCISE_KINDS),
         subjectId: z.string().optional(),
+        subjectName: z.string().optional(),
         contentId: z.string().optional(),
+        contentTitle: z.string().optional(),
         options: z.array(exerciseOptionSchema).optional(),
         answerMd: z.string().optional(),
         solutionMd: z.string().optional(),
@@ -76,8 +89,11 @@ export const atlasAiPayloadSchema = z.object({
       z.object({
         frontMd: z.string(),
         backMd: z.string(),
+        extraMd: z.string().optional(),
         subjectId: z.string().optional(),
+        subjectName: z.string().optional(),
         contentId: z.string().optional(),
+        contentTitle: z.string().optional(),
         tags: z.string().optional(),
       }),
     )
@@ -124,14 +140,74 @@ export function parseAtlasPayload(raw: unknown): {
 }
 
 export function summarizeAtlasPayload(data: AtlasAiPayload) {
+  const subjectCount =
+    (data.subjects?.length ?? 0) +
+    (data.courses?.reduce((n, c) => n + (c.subjects?.length ?? 0), 0) ?? 0);
+  const unitCount =
+    (data.subjects?.reduce((n, s) => n + (s.units?.length ?? 0), 0) ?? 0) +
+    (data.courses?.reduce(
+      (n, c) => n + (c.subjects?.reduce((m, s) => m + (s.units?.length ?? 0), 0) ?? 0),
+      0,
+    ) ?? 0);
+  const nestedContents =
+    (data.subjects?.reduce(
+      (n, s) =>
+        n +
+        (s.contents?.length ?? 0) +
+        (s.units?.reduce((m, u) => m + (u.contents?.length ?? 0), 0) ?? 0),
+      0,
+    ) ?? 0) +
+    (data.courses?.reduce(
+      (n, c) =>
+        n +
+        (c.subjects?.reduce(
+          (m, s) =>
+            m +
+            (s.contents?.length ?? 0) +
+            (s.units?.reduce((k, u) => k + (u.contents?.length ?? 0), 0) ?? 0),
+          0,
+        ) ?? 0),
+      0,
+    ) ?? 0);
+
   return {
-    subjects: data.subjects?.length ?? 0,
-    contents:
-      (data.contents?.length ?? 0) +
-      (data.subjects?.reduce((acc, s) => acc + (s.contents?.length ?? 0), 0) ?? 0),
+    courses: data.courses?.length ?? 0,
+    subjects: subjectCount,
+    units: unitCount,
+    contents: (data.contents?.length ?? 0) + nestedContents,
     exercises: data.exercises?.length ?? 0,
     flashcards: data.flashcards?.length ?? 0,
     tasks: data.tasks?.length ?? 0,
     hasStudyPlan: Boolean(data.studyPlan),
   };
+}
+
+/** Árvore amigável para a prévia de importação. */
+export function buildImportTree(data: AtlasAiPayload): string[] {
+  const lines: string[] = [];
+  for (const course of data.courses ?? []) {
+    lines.push(`Curso: ${course.name}`);
+    for (const sem of course.semesters ?? []) lines.push(`  Período: ${sem.name}`);
+    for (const sub of course.subjects ?? []) {
+      lines.push(`  Disciplina: ${sub.name}`);
+      for (const u of sub.units ?? []) {
+        lines.push(`    Unidade: ${u.name} (${u.contents?.length ?? 0} conteúdos)`);
+      }
+      for (const c of sub.contents ?? []) lines.push(`    Conteúdo: ${c.title}`);
+    }
+  }
+  for (const sub of data.subjects ?? []) {
+    lines.push(`Disciplina: ${sub.name}`);
+    for (const u of sub.units ?? []) {
+      lines.push(`  Unidade: ${u.name} (${u.contents?.length ?? 0} conteúdos)`);
+      for (const c of u.contents ?? []) lines.push(`    Conteúdo: ${c.title}`);
+    }
+    for (const c of sub.contents ?? []) lines.push(`  Conteúdo: ${c.title}`);
+  }
+  for (const c of data.contents ?? []) lines.push(`Conteúdo: ${c.title}`);
+  if (data.exercises?.length) lines.push(`Exercícios: ${data.exercises.length}`);
+  if (data.flashcards?.length) lines.push(`Flashcards: ${data.flashcards.length}`);
+  if (data.tasks?.length) lines.push(`Tarefas: ${data.tasks.length}`);
+  if (data.studyPlan) lines.push(`Plano: ${data.studyPlan.title}`);
+  return lines;
 }

@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.5 — 2026-11-30 — Refinamento e Integração
+
+### Adicionado
+
+- **Contrato centralizado `atlas-ai-v1`**: esquema, validação Zod e geração de prompts a partir da mesma fonte (`atlasContract` + `atlasFormat`)
+- **Modos de geração na Central de IA**: curso, disciplina, unidade, conteúdo, pacote completo, somente exercícios/flashcards/resumos/fórmulas, complementar conteúdo
+- **Prévia de importação em árvore** com seleção de seções e aviso de conflitos por nome
+- **Importação hierárquica**: cursos → períodos → disciplinas → unidades → conteúdos → materiais, com reutilização por nome e criação de `*_ai_md`
+- **Página própria de unidade** (`/units/:id`) com objetivos, conteúdos, progresso e navegação hierárquica
+- **Editor visual TipTap** na Central de Estudos (anotações, resumo, fórmulas, exemplos) com inserção de fórmulas por presets
+- **Comentário da IA** recolhível (preserva original importado; edições do usuário são a fonte principal)
+- **Lixeira** com restauração e exclusão definitiva (conteúdos, unidades, exercícios, flashcards, planos)
+- **Exclusão em massa** no Banco de Exercícios (seleção, filtrados, por disciplina)
+- **Arquivar / exclusão múltipla** de planos de estudo (sem apagar conteúdos)
+- Migração versionada `003_phase35.sql` (soft-delete, unidades enriquecidas, campos de origem IA)
+
+### Alterado
+
+- Widgets do painel: prévia de destino, empurrão de colisões sem compactação forçada (espaços vazios preservados)
+- Tutoriais da Central de Dúvidas alinhados à interface 0.3.5
+- Mensagens de erro com opção de copiar detalhes técnicos (Central de Estudos)
+- Interface acadêmica sem jargão técnico desnecessário
+
+### Preservado
+
+- Compatibilidade com pacotes `atlas-ai-v1` existentes
+- Temas, identidade visual, atualizador, flashcards e histórico de estudos
+
 ## 0.3.1 — 2026-11-30
 
 ### Corrigido

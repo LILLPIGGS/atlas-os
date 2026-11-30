@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ClipboardList, Play, Plus } from "lucide-react";
+import { ClipboardList, Play, Plus, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Exercise, Subject } from "@/types/models";
 import { KIND_LABELS } from "@/types/models";
@@ -10,11 +10,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
+import { HelpTip } from "@/features/help/HelpTip";
 
 export function ExercisesPage() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [filterSubject, setFilterSubject] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [modal, setModal] = useState(false);
   const [sessionModal, setSessionModal] = useState(false);
   const [sessionLimit, setSessionLimit] = useState(5);
@@ -35,22 +37,57 @@ export function ExercisesPage() {
   const load = async () => {
     setSubjects(await api.listSubjects());
     setExercises(await api.listExercises(filterSubject || undefined));
+    setSelected(new Set());
   };
 
   useEffect(() => {
     void load();
   }, [filterSubject]);
 
+  const allSelected = useMemo(
+    () => exercises.length > 0 && exercises.every((e) => selected.has(e.id)),
+    [exercises, selected],
+  );
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(exercises.map((e) => e.id)));
+    }
+  };
+
+  const toggleOne = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const deleteIds = async (ids: string[], label: string) => {
+    if (!ids.length) return;
+    if (!confirm(`Excluir ${ids.length} exercício(s)${label}? Eles irão para a lixeira.`)) {
+      return;
+    }
+    await api.deleteExercisesBulk(ids);
+    toast.push(`${ids.length} exercício(s) enviados à lixeira`);
+    await load();
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">Banco de exercícios</h1>
+          <h1 className="flex items-center gap-2 font-serif text-2xl font-semibold">
+            Banco de exercícios <HelpTip tutorialId="exercises" />
+          </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
             Questões, sessões de prática e registro de tentativas.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={() => setSessionModal(true)}>
             <Play size={14} /> Sessão
           </Button>
@@ -60,43 +97,95 @@ export function ExercisesPage() {
         </div>
       </div>
 
-      <Select
-        className="max-w-xs"
-        value={filterSubject}
-        onChange={(e) => setFilterSubject(e.target.value)}
-      >
-        <option value="">Todas as disciplinas</option>
-        {subjects.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </Select>
+      <div className="flex flex-wrap items-center gap-3">
+        <Select
+          className="max-w-xs"
+          value={filterSubject}
+          onChange={(e) => setFilterSubject(e.target.value)}
+        >
+          <option value="">Todas as disciplinas</option>
+          {subjects.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+
+        {!!exercises.length && (
+          <>
+            <label className="inline-flex items-center gap-1.5 text-sm text-[var(--color-text-muted)]">
+              <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+              Selecionar todos ({exercises.length})
+            </label>
+            {selected.size > 0 && (
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => void deleteIds([...selected], " selecionados")}
+              >
+                <Trash2 size={14} /> Excluir selecionados ({selected.size})
+              </Button>
+            )}
+            {filterSubject && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  void deleteIds(
+                    exercises.map((e) => e.id),
+                    " da disciplina filtrada",
+                  )
+                }
+              >
+                Excluir todos da disciplina
+              </Button>
+            )}
+          </>
+        )}
+      </div>
 
       {!exercises.length ? (
         <EmptyState
           icon={<ClipboardList size={20} />}
           title="Nenhum exercício cadastrado"
-          description="Crie questões manualmente ou importe um pacote JSON da Central de IA."
+          description="Crie questões manualmente ou importe um pacote da Central de IA."
           actionLabel="Criar exercício"
           onAction={() => setModal(true)}
         />
       ) : (
         <div className="space-y-2">
           {exercises.map((e) => (
-            <Link
+            <div
               key={e.id}
-              to={`/exercises/${e.id}`}
-              className="flex items-center justify-between rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 hover:border-[var(--color-border)]"
+              className="flex items-center gap-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 hover:border-[var(--color-border)]"
             >
-              <div>
+              <input
+                type="checkbox"
+                checked={selected.has(e.id)}
+                onChange={() => toggleOne(e.id)}
+                onClick={(ev) => ev.stopPropagation()}
+                aria-label={`Selecionar ${e.title}`}
+              />
+              <Link to={`/exercises/${e.id}`} className="min-w-0 flex-1">
                 <div className="font-medium">{e.title}</div>
                 <div className="text-xs text-[var(--color-text-muted)]">
                   {KIND_LABELS[e.kind] ?? e.kind} · dificuldade {e.difficulty}
                 </div>
-              </div>
+              </Link>
               <Badge>Abrir</Badge>
-            </Link>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Excluir ${e.title}`}
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  void deleteIds([e.id], "");
+                }}
+              >
+                <Trash2 size={14} />
+              </Button>
+            </div>
           ))}
         </div>
       )}

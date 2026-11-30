@@ -77,7 +77,10 @@ export function writeLayout(configJson: string | null | undefined, layout: GridR
 
 type Placed = { id: string; rect: GridRect };
 
-/** Empurra itens para baixo até não haver sobreposição com o retângulo âncora. */
+/**
+ * Empurra itens para baixo até não haver sobreposição com o retângulo âncora.
+ * NÃO compacta gaps vazios — preserve espaços intencionais no layout.
+ */
 export function resolveOverlaps(items: Placed[], movingId: string): Placed[] {
   const next = items.map((i) => ({ id: i.id, rect: { ...i.rect } }));
   const moving = next.find((i) => i.id === movingId);
@@ -108,10 +111,13 @@ export function resolveOverlaps(items: Placed[], movingId: string): Placed[] {
       }
     }
   }
-  return compactVertical(next);
+  return next;
 }
 
-/** Compacta para cima, preservando ordem visual (y, x). */
+/**
+ * Compacta para cima, preservando ordem visual (y, x).
+ * Opcional — use só quando o usuário pedir “organizar” ou ao criar layouts sem posições.
+ */
 export function compactVertical(items: Placed[]): Placed[] {
   const sorted = [...items].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
   const placed: Placed[] = [];

@@ -1,53 +1,170 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Copy, Sparkles, Upload } from "lucide-react";
-import { FORMAT_INSTRUCTIONS, PROMPT_TEMPLATES } from "./promptTemplates";
+import { FORMAT_INSTRUCTIONS } from "./promptTemplates";
+import {
+  GENERATION_MODES,
+  buildAtlasPrompt,
+  type GenerationMode,
+} from "@/domain/atlasContract";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
-import { parseAtlasPayload, summarizeAtlasPayload } from "@/domain/atlasFormat";
+import {
+  buildImportTree,
+  parseAtlasPayload,
+  summarizeAtlasPayload,
+  type AtlasAiPayload,
+} from "@/domain/atlasFormat";
 import { api } from "@/services/api";
 import { HelpTip } from "@/features/help/HelpTip";
 
 const STEPS = [
   "Seleciono o que quero produzir",
-  "Escolho disciplina e conteúdo",
+  "Preencho o contexto acadêmico",
   "O Atlas gera um prompt contextualizado",
   "Copio o prompt",
   "Envio ao Claude ou ChatGPT",
   "Recebo a resposta",
   "Importo a resposta no Atlas",
-  "Confiro os dados",
+  "Confiro a árvore e escolho o que importar",
   "Confirmo a importação",
 ];
 
 const EXAMPLE_JSON = `{
   "format": "atlas-ai-v1",
   "version": 1,
-  "contents": [
-    {
-      "title": "Integrais definidas",
-      "summaryMd": "Área sob a curva...",
-      "formulasMd": "$$\\\\int_a^b f(x)\\\\,dx$$",
-      "mastery": "studying"
-    }
-  ],
+  "subjects": [{
+    "name": "Cálculo II",
+    "units": [{
+      "name": "Integrais",
+      "contents": [{
+        "title": "Integrais definidas",
+        "summaryMd": "Área sob a curva...",
+        "formulasMd": "$$\\\\int_a^b f(x)\\\\,dx$$"
+      }]
+    }]
+  }],
+  "exercises": [{ "title": "Q1", "stemMd": "Calcule…", "kind": "calculation" }],
   "flashcards": [
     { "frontMd": "O que é integral definida?", "backMd": "Limite de somas de Riemann..." }
   ]
 }`;
 
+const VAR_LABELS: Record<string, string> = {
+  curso: "Curso",
+  disciplina: "Disciplina",
+  unidade: "Unidade",
+  titulo: "Título / conteúdo",
+  nivel: "Nível",
+  quantidade: "Quantidade",
+  assuntos: "Assuntos",
+  data_alvo: "Data alvo",
+  lista_conteudos: "Lista de conteúdos",
+  material: "Material de referência",
+};
+
+const SUMMARY_LABELS: Record<string, string> = {
+  courses: "Cursos",
+  subjects: "Disciplinas",
+  units: "Unidades",
+  contents: "Conteúdos",
+  exercises: "Exercícios",
+  flashcards: "Flashcards",
+  tasks: "Tarefas",
+  hasStudyPlan: "Plano de estudos",
+};
+
+type ImportSections = {
+  courses: boolean;
+  subjects: boolean;
+  contents: boolean;
+  exercises: boolean;
+  flashcards: boolean;
+};
+
+function filterPayload(data: AtlasAiPayload, sections: ImportSections): AtlasAiPayload {
+  const next: AtlasAiPayload = {
+    format: data.format,
+    version: data.version,
+    source: data.source,
+    generatedAt: data.generatedAt,
+    deckName: data.deckName,
+  };
+
+  if (sections.courses && data.courses?.length) {
+    next.courses = data.courses.map((course) => ({
+      ...course,
+      subjects: sections.subjects
+        ? course.subjects?.map((sub) => ({
+            ...sub,
+            contents: sections.contents ? sub.contents : undefined,
+            units: sections.contents
+              ? sub.units
+              : sub.units?.map((u) => ({ ...u, contents: undefined })),
+          }))
+        : undefined,
+    }));
+  }
+
+  if (sections.subjects && data.subjects?.length) {
+    next.subjects = data.subjects.map((sub) => ({
+      ...sub,
+      contents: sections.contents ? sub.contents : undefined,
+      units: sections.contents
+        ? sub.units
+        : sub.units?.map((u) => ({ ...u, contents: undefined })),
+    }));
+  } else if (sections.contents && data.subjects?.length) {
+    // Conteúdos avulsos a partir de subjects sem criar disciplinas novas: flatten
+    const flat: NonNullable<AtlasAiPayload["contents"]> = [];
+    for (const sub of data.subjects) {
+      for (const c of sub.contents ?? []) flat.push({ ...c, subjectName: sub.name });
+      for (const u of sub.units ?? []) {
+        for (const c of u.contents ?? []) {
+          flat.push({ ...c, subjectName: sub.name, unitName: u.name });
+        }
+      }
+    }
+    if (flat.length) next.contents = [...(next.contents ?? []), ...flat];
+  }
+
+  if (sections.contents && data.contents?.length) {
+    next.contents = [...(next.contents ?? []), ...data.contents];
+  }
+
+  if (sections.exercises && data.exercises?.length) next.exercises = data.exercises;
+  if (sections.flashcards && data.flashcards?.length) next.flashcards = data.flashcards;
+
+  // tasks / studyPlan seguem com importação completa quando há subjects/contents
+  if (sections.subjects || sections.contents) {
+    next.tasks = data.tasks;
+    next.studyPlan = data.studyPlan;
+  }
+
+  return next;
+}
+
+function collectSubjectNames(data: AtlasAiPayload): string[] {
+  const names = new Set<string>();
+  for (const c of data.courses ?? []) {
+    for (const s of c.subjects ?? []) names.add(s.name.trim().toLowerCase());
+  }
+  for (const s of data.subjects ?? []) names.add(s.name.trim().toLowerCase());
+  return [...names].filter(Boolean);
+}
+
 export function AiHubPage() {
   const toast = useToast();
-  const [templateId, setTemplateId] = useState<string>(PROMPT_TEMPLATES[0].id);
+  const [modeId, setModeId] = useState<GenerationMode>(GENERATION_MODES[0].id);
   const [vars, setVars] = useState({
-    titulo: "",
+    curso: "",
     disciplina: "",
+    unidade: "",
+    titulo: "",
     nivel: "intermediário",
     quantidade: "8",
-    enunciado: "",
-    resposta: "",
     assuntos: "",
     data_alvo: "",
     lista_conteudos: "",
@@ -56,20 +173,43 @@ export function AiHubPage() {
   const [importText, setImportText] = useState("");
   const [source, setSource] = useState("claude");
   const [preview, setPreview] = useState<{
-    summary: Record<string, unknown>;
-    payload: unknown;
+    summary: ReturnType<typeof summarizeAtlasPayload>;
+    payload: AtlasAiPayload;
+    tree: string[];
   } | null>(null);
+  const [sections, setSections] = useState<ImportSections>({
+    courses: true,
+    subjects: true,
+    contents: true,
+    exercises: true,
+    flashcards: true,
+  });
+  const [conflictNames, setConflictNames] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
 
-  const template = PROMPT_TEMPLATES.find((t) => t.id === templateId) ?? PROMPT_TEMPLATES[0];
+  const mode = GENERATION_MODES.find((m) => m.id === modeId) ?? GENERATION_MODES[0];
 
-  const filledPrompt = useMemo(() => {
-    let body: string = template.body;
-    for (const [k, v] of Object.entries(vars)) {
-      body = body.replaceAll(`{{${k}}}`, v || `‹${k}›`);
+  const filledPrompt = useMemo(
+    () => buildAtlasPrompt({ mode: modeId, vars }),
+    [modeId, vars],
+  );
+
+  useEffect(() => {
+    if (!preview) {
+      setConflictNames([]);
+      return;
     }
-    return `${body}\n\n---\n\n${FORMAT_INSTRUCTIONS}`;
-  }, [template, vars]);
+    void (async () => {
+      const existing = await api.listSubjects();
+      const existingNames = new Set(existing.map((s) => s.name.trim().toLowerCase()));
+      const incoming = collectSubjectNames(preview.payload);
+      setConflictNames(
+        incoming
+          .filter((n) => existingNames.has(n))
+          .map((n) => existing.find((s) => s.name.trim().toLowerCase() === n)?.name ?? n),
+      );
+    })();
+  }, [preview]);
 
   const copy = async (text: string) => {
     await navigator.clipboard.writeText(text);
@@ -96,25 +236,34 @@ export function AiHubPage() {
       toast.push(parsed.error, "error");
       return;
     }
-    const result = (await api.importAtlasPayload({
+    await api.importAtlasPayload({
       source,
-      promptTemplate: templateId,
+      promptTemplate: modeId,
       payload: parsed.data,
       apply: false,
-    })) as { summary: Record<string, unknown>; payload: unknown };
+    });
     setPreview({
-      summary: (result.summary as Record<string, unknown>) ?? summarizeAtlasPayload(parsed.data),
+      summary: summarizeAtlasPayload(parsed.data),
       payload: parsed.data,
+      tree: buildImportTree(parsed.data),
+    });
+    setSections({
+      courses: true,
+      subjects: true,
+      contents: true,
+      exercises: true,
+      flashcards: true,
     });
     toast.push("Prévia pronta — revise antes de importar", "info");
   };
 
   const applyImport = async () => {
     if (!preview) return;
+    const payload = filterPayload(preview.payload, sections);
     const result = (await api.importAtlasPayload({
       source,
-      promptTemplate: templateId,
-      payload: preview.payload,
+      promptTemplate: modeId,
+      payload,
       apply: true,
     })) as { created?: Record<string, number> };
     toast.push(
@@ -122,19 +271,6 @@ export function AiHubPage() {
     );
     setPreview(null);
     setImportText("");
-  };
-
-  const VAR_LABELS: Record<string, string> = {
-    titulo: "Título / conteúdo",
-    disciplina: "Disciplina",
-    nivel: "Nível",
-    quantidade: "Quantidade",
-    enunciado: "Enunciado",
-    resposta: "Sua resposta",
-    assuntos: "Assuntos",
-    data_alvo: "Data alvo",
-    lista_conteudos: "Lista de conteúdos",
-    material: "Material / erros",
   };
 
   return (
@@ -153,8 +289,8 @@ export function AiHubPage() {
         <h2 className="text-sm font-semibold">Como funciona</h2>
         <p className="mt-2 text-sm text-[var(--color-text-muted)]">
           O Atlas não chama modelos de IA pela internet. Ele monta um prompt rico com o contexto
-          acadêmico; você cola no Claude ou ChatGPT, traz a resposta no formato{" "}
-          <code className="font-mono text-xs">atlas-ai-v1</code> e importa com prévia.
+          acadêmico; você cola no Claude ou ChatGPT, traz a resposta no formato Atlas e importa com
+          prévia.
         </p>
         <ol className="mt-3 grid gap-1.5 text-sm text-[var(--color-text-muted)] sm:grid-cols-2">
           {STEPS.map((s, i) => (
@@ -186,22 +322,36 @@ export function AiHubPage() {
             <Sparkles size={16} /> Gerador de prompts
           </div>
           <Field label="O que quero produzir">
-            <Select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-              {PROMPT_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
+            <Select
+              value={modeId}
+              onChange={(e) => setModeId(e.target.value as GenerationMode)}
+            >
+              {GENERATION_MODES.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title}
                 </option>
               ))}
             </Select>
           </Field>
-          <p className="text-xs text-[var(--color-text-muted)]">{template.description}</p>
+          <p className="text-xs text-[var(--color-text-muted)]">{mode.description}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {Object.entries(vars).map(([key, value]) => (
-              <Field key={key} label={VAR_LABELS[key] ?? key}>
-                <Input
-                  value={value}
-                  onChange={(e) => setVars({ ...vars, [key]: e.target.value })}
-                />
+              <Field
+                key={key}
+                label={VAR_LABELS[key] ?? key}
+                className={key === "material" || key === "lista_conteudos" ? "sm:col-span-2" : ""}
+              >
+                {key === "material" || key === "lista_conteudos" ? (
+                  <Textarea
+                    value={value}
+                    onChange={(e) => setVars({ ...vars, [key]: e.target.value })}
+                  />
+                ) : (
+                  <Input
+                    value={value}
+                    onChange={(e) => setVars({ ...vars, [key]: e.target.value })}
+                  />
+                )}
               </Field>
             ))}
           </div>
@@ -241,15 +391,75 @@ export function AiHubPage() {
             <div className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
               <div className="text-sm font-medium">Prévia da importação</div>
               <div className="flex flex-wrap gap-2">
-                {Object.entries(preview.summary).map(([k, v]) => (
-                  <Badge key={k} tone="accent">
-                    {k}: {String(v)}
-                  </Badge>
-                ))}
+                {Object.entries(preview.summary).map(([k, v]) => {
+                  if (v === 0 || v === false) return null;
+                  return (
+                    <Badge key={k} tone="accent">
+                      {SUMMARY_LABELS[k] ?? k}: {typeof v === "boolean" ? "sim" : String(v)}
+                    </Badge>
+                  );
+                })}
               </div>
-              <pre className="max-h-48 overflow-auto rounded-md bg-[var(--color-bg-soft)] p-2 text-[11px]">
-                {JSON.stringify(preview.payload, null, 2)}
-              </pre>
+
+              <div>
+                <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
+                  Árvore
+                </div>
+                <ul className="max-h-48 space-y-0.5 overflow-auto rounded-md bg-[var(--color-bg-soft)] p-2 font-mono text-[11px] leading-relaxed">
+                  {preview.tree.map((line) => {
+                    const depth = line.match(/^ */)?.[0].length ?? 0;
+                    const indent = Math.floor(depth / 2);
+                    return (
+                      <li
+                        key={line + String(indent)}
+                        style={{ paddingLeft: indent * 12 }}
+                        className="text-[var(--color-text-muted)]"
+                      >
+                        {indent > 0 && (
+                          <span className="mr-1 text-[var(--color-text-faint)]">└</span>
+                        )}
+                        {line.trim()}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <div>
+                <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
+                  Importar seções
+                </div>
+                <div className="flex flex-wrap gap-3 text-sm">
+                  {(
+                    [
+                      ["courses", "Cursos"],
+                      ["subjects", "Disciplinas"],
+                      ["contents", "Conteúdos"],
+                      ["exercises", "Exercícios"],
+                      ["flashcards", "Flashcards"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label key={key} className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={sections[key]}
+                        onChange={(e) =>
+                          setSections({ ...sections, [key]: e.target.checked })
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {conflictNames.length > 0 && (
+                <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                  Atenção: já existem disciplinas com estes nomes — a importação reutilizará as
+                  existentes: {conflictNames.join(", ")}.
+                </p>
+              )}
+
               <div className="flex gap-2">
                 <Button variant="primary" onClick={() => void applyImport()}>
                   Confirmar importação

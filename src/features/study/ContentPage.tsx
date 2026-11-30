@@ -1,16 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Copy, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Content, Subject } from "@/types/models";
 import { MASTERY_LABELS } from "@/types/models";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select, Textarea } from "@/components/ui/Input";
+import { Field, Input, Select } from "@/components/ui/Input";
 import { Markdown } from "@/components/Markdown";
-import { useToast } from "@/components/ui/Toast";
+import { VisualEditor } from "@/components/VisualEditor";
 import { MasteryBadge } from "@/components/MasteryBadge";
+import { useToast } from "@/components/ui/Toast";
+import { htmlToMd } from "@/lib/mdBridge";
 
-type Tab = "notes" | "summary" | "formulas" | "examples" | "preview";
+type Tab = "notes" | "summary" | "formulas" | "examples";
+
+const TAB_LABELS: Record<Tab, string> = {
+  notes: "Anotações",
+  summary: "Resumo",
+  formulas: "Fórmulas",
+  examples: "Exemplos resolvidos",
+};
 
 export function ContentPage() {
   const { id } = useParams();
@@ -21,17 +30,24 @@ export function ContentPage() {
   const [tab, setTab] = useState<Tab>("notes");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
 
   const load = async () => {
     if (!id) return;
-    const c = await api.getContent(id);
-    if (!c) {
-      navigate("/study");
-      return;
+    try {
+      const c = await api.getContent(id);
+      if (!c) {
+        navigate("/study");
+        return;
+      }
+      setContent(c);
+      setSubject(await api.getSubject(c.subjectId));
+      setErrorDetail(null);
+    } catch (e) {
+      setErrorDetail(e instanceof Error ? e.message : String(e));
     }
-    setContent(c);
-    setSubject(await api.getSubject(c.subjectId));
   };
 
   useEffect(() => {
@@ -51,56 +67,82 @@ export function ContentPage() {
           examplesMd: next.examplesMd,
         });
         setSavedAt(new Date().toLocaleTimeString("pt-BR"));
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setErrorDetail(msg);
+        toast.push("Falha ao salvar", "error");
       } finally {
         setSaving(false);
       }
     }, 700);
   };
 
-  const preview = useMemo(() => {
-    if (!content) return "";
-    if (tab === "notes") return content.notesMd ?? "";
-    if (tab === "summary") return content.summaryMd ?? "";
-    if (tab === "formulas") return content.formulasMd ?? "";
-    if (tab === "examples") return content.examplesMd ?? "";
-    return [
-      content.summaryMd && `## Resumo\n\n${content.summaryMd}`,
-      content.notesMd && `## Anotações\n\n${content.notesMd}`,
-      content.formulasMd && `## Fórmulas\n\n${content.formulasMd}`,
-      content.examplesMd && `## Exemplos\n\n${content.examplesMd}`,
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-  }, [content, tab]);
-
   if (!content) {
-    return <div className="text-sm text-[var(--color-text-muted)]">Carregando…</div>;
+    return (
+      <div className="space-y-3 text-sm text-[var(--color-text-muted)]">
+        Carregando…
+        {errorDetail && (
+          <div className="rounded-lg border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-3 text-[var(--color-danger)]">
+            <div className="mb-2">{errorDetail}</div>
+            <Button
+              size="sm"
+              onClick={() => void navigator.clipboard.writeText(errorDetail)}
+            >
+              <Copy size={12} /> Copiar detalhes
+            </Button>
+          </div>
+        )}
+      </div>
+    );
   }
 
-  const fieldMap: Record<Exclude<Tab, "preview">, keyof Content> = {
+  const fieldMap: Record<Tab, keyof Content> = {
     notes: "notesMd",
     summary: "summaryMd",
     formulas: "formulasMd",
     examples: "examplesMd",
   };
 
+  const aiFieldMap: Record<Tab, string> = {
+    notes: content.notesAiMd ?? "",
+    summary: content.summaryAiMd ?? "",
+    formulas: content.formulasAiMd ?? "",
+    examples: content.examplesAiMd ?? "",
+  };
+
+  const editorValue = (content[fieldMap[tab]] as string) ?? "";
+
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <button
-            className="mb-2 inline-flex items-center gap-1 text-xs text-[var(--color-text-muted)]"
-            onClick={() => navigate("/study")}
-          >
-            <ArrowLeft size={14} /> Central de estudos
-          </button>
+          <nav className="mb-2 flex flex-wrap items-center gap-1 text-xs text-[var(--color-text-muted)]">
+            <button className="inline-flex items-center gap-1 hover:text-[var(--color-accent)]" onClick={() => navigate("/academic")}>
+              Acadêmico
+            </button>
+            <span>/</span>
+            {subject && (
+              <>
+                <Link to={`/academic/subjects/${subject.id}`} className="hover:text-[var(--color-accent)]">
+                  {subject.name}
+                </Link>
+                <span>/</span>
+              </>
+            )}
+            {content.unitId && (
+              <>
+                <Link to={`/units/${content.unitId}`} className="hover:text-[var(--color-accent)]">
+                  Unidade
+                </Link>
+                <span>/</span>
+              </>
+            )}
+            <button className="inline-flex items-center gap-1" onClick={() => navigate("/study")}>
+              <ArrowLeft size={12} /> Estudos
+            </button>
+          </nav>
           <h1 className="font-serif text-2xl font-semibold">{content.title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-muted)]">
-            {subject && (
-              <Link to={`/academic/subjects/${subject.id}`} className="hover:text-[var(--color-accent)]">
-                {subject.name}
-              </Link>
-            )}
             <MasteryBadge mastery={content.mastery} />
             <span className="text-xs">
               {saving ? "Salvando…" : savedAt ? `Salvo às ${savedAt}` : "Salvamento automático"}
@@ -111,9 +153,9 @@ export function ContentPage() {
           <Button
             variant="danger"
             onClick={async () => {
-              if (!confirm("Excluir este conteúdo?")) return;
+              if (!confirm("Mover este conteúdo para a lixeira?")) return;
               await api.deleteContent(content.id);
-              toast.push("Conteúdo excluído");
+              toast.push("Conteúdo enviado para a lixeira");
               navigate("/study");
             }}
           >
@@ -127,13 +169,13 @@ export function ContentPage() {
       )}
 
       <div className="grid gap-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4 md:grid-cols-3">
-        <Field label="Estado de domínio">
+        <Field label="Estado de aprendizado">
           <Select
             value={content.mastery}
             onChange={async (e) => {
               const updated = await api.updateContentMastery(content.id, e.target.value);
               setContent(updated);
-              toast.push("Domínio atualizado");
+              toast.push("Estado atualizado");
             }}
           >
             {Object.entries(MASTERY_LABELS).map(([k, v]) => (
@@ -188,15 +230,7 @@ export function ContentPage() {
       </div>
 
       <div className="flex flex-wrap gap-1 border-b border-[var(--color-border-subtle)] pb-2">
-        {(
-          [
-            ["notes", "Anotações"],
-            ["summary", "Resumo"],
-            ["formulas", "Fórmulas"],
-            ["examples", "Exemplos"],
-            ["preview", "Prévia"],
-          ] as const
-        ).map(([key, label]) => (
+        {(Object.keys(TAB_LABELS) as Tab[]).map((key) => (
           <button
             key={key}
             className={`rounded-md px-3 py-1.5 text-sm ${
@@ -206,39 +240,55 @@ export function ContentPage() {
             }`}
             onClick={() => setTab(key)}
           >
-            {label}
+            {TAB_LABELS[key]}
           </button>
         ))}
       </div>
 
-      {tab === "preview" ? (
-        <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-5">
-          <Markdown content={preview} />
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">{TAB_LABELS[tab]}</h2>
+        <VisualEditor
+          key={`${content.id}-${tab}`}
+          value={editorValue}
+          placeholder={`Escreva em ${TAB_LABELS[tab].toLowerCase()}…`}
+          onChange={(html) =>
+            autosave({
+              ...content,
+              [fieldMap[tab]]: html,
+            })
+          }
+        />
+      </section>
+
+      <details
+        className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
+        open={aiOpen}
+        onToggle={(e) => setAiOpen((e.target as HTMLDetailsElement).open)}
+      >
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+          {aiOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          Comentário da IA
+          <span className="ml-auto text-xs font-normal text-[var(--color-text-faint)]">
+            material original importado (recolhido por padrão)
+          </span>
+        </summary>
+        <div className="space-y-3 border-t border-[var(--color-border-subtle)] p-4">
+          <p className="text-xs text-[var(--color-text-muted)]">
+            Versão técnica recebida da IA. Suas edições no editor acima não são sobrescritas
+            automaticamente por novas importações.
+          </p>
+          <div className="rounded-lg bg-[var(--color-bg-soft)] p-3">
+            <Markdown content={htmlToMd(String(aiFieldMap[tab] || "")) || "_Sem comentário da IA nesta área._"} />
+          </div>
         </div>
-      ) : (
-        <div className="space-y-2">
-          <div className="flex items-center justify-end text-xs text-[var(--color-text-faint)]">
-            <span className="inline-flex items-center gap-1">
-              <Save size={12} /> {saving ? "Salvando…" : savedAt ? `Salvo às ${savedAt}` : "Salvamento automático"}
-            </span>
-          </div>
-          <Textarea
-            className="min-h-[360px] text-[13px] leading-relaxed"
-            value={(content[fieldMap[tab]] as string) ?? ""}
-            onChange={(e) =>
-              autosave({
-                ...content,
-                [fieldMap[tab]]: e.target.value,
-              })
-            }
-            placeholder="Escreva suas anotações aqui…"
-          />
-          <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-              Prévia rápida
-            </div>
-            <Markdown content={(content[fieldMap[tab]] as string) ?? ""} />
-          </div>
+      </details>
+
+      {errorDetail && (
+        <div className="rounded-lg border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-3 text-sm text-[var(--color-danger)]">
+          <div className="mb-2">{errorDetail}</div>
+          <Button size="sm" onClick={() => void navigator.clipboard.writeText(errorDetail)}>
+            <Copy size={12} /> Copiar detalhes técnicos
+          </Button>
         </div>
       )}
     </div>

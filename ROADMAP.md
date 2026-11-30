@@ -33,7 +33,16 @@
 - [x] Caderno de erros (tentativas incorretas + revisão)
 - [x] Simulados cronometrados (primeira versão)
 
-## Fase 3 — Expansão acadêmica
+## Fase 2.75 — Refinamento e Integração ✅ (v0.3.5)
+
+- [x] Contrato/prompts/modos da Central de IA
+- [x] Importação hierárquica com prévia e reutilização
+- [x] Unidades como páginas acadêmicas
+- [x] Editor visual + Comentário da IA
+- [x] Lixeira, exclusão em massa, arquivar planos
+- [x] Widgets sem compactação forçada; tutoriais atualizados
+
+## Fase 3 — Expansão acadêmica (não inicia em 0.3.5)
 
 - [ ] Caderno de erros avançado (anotações por erro, tags, vínculo com conteúdos)
 - [ ] Simulados com relatório detalhado e histórico

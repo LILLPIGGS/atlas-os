@@ -28,18 +28,22 @@ describe("widgetLayout", () => {
     expect(parseLayout(json, "md", 0)).toEqual({ x: 2, y: 1, w: 4, h: 3 });
   });
 
-  it("empacota sem sobreposição", () => {
+  it("empacota sem sobreposição sem colapsar gaps", () => {
     const result = resolveOverlaps(
       [
         { id: "a", rect: { x: 0, y: 0, w: 6, h: 2 } },
         { id: "b", rect: { x: 0, y: 0, w: 6, h: 2 } },
+        { id: "c", rect: { x: 0, y: 8, w: 4, h: 2 } },
       ],
       "a",
     );
-    expect(collide(result[0].rect, result[1].rect)).toBe(false);
+    const byId = Object.fromEntries(result.map((r) => [r.id, r.rect]));
+    expect(collide(byId.a, byId.b)).toBe(false);
+    // Gap intencional em y=8 preservado se não houver colisão
+    expect(byId.c.y).toBe(8);
   });
 
-  it("compacta verticalmente", () => {
+  it("compacta verticalmente (helper opcional)", () => {
     const result = compactVertical([
       { id: "a", rect: { x: 0, y: 5, w: 4, h: 2 } },
       { id: "b", rect: { x: 4, y: 5, w: 4, h: 2 } },

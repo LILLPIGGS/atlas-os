@@ -52,7 +52,10 @@ export interface Unit {
   id: string;
   subjectId: string;
   name: string;
+  description?: string | null;
+  objectivesMd?: string | null;
   position: number;
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -71,7 +74,13 @@ export interface Content {
   summaryMd?: string | null;
   formulasMd?: string | null;
   examplesMd?: string | null;
+  /** Material original importado da IA (comentário da IA). */
+  notesAiMd?: string | null;
+  summaryAiMd?: string | null;
+  formulasAiMd?: string | null;
+  examplesAiMd?: string | null;
   lastReviewedAt?: string | null;
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -109,6 +118,7 @@ export interface Exercise {
   solutionMd?: string | null;
   difficulty: number;
   tags?: string | null;
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -153,8 +163,19 @@ export interface StudyPlan {
   title: string;
   targetDate?: string | null;
   notes?: string | null;
+  archived?: boolean;
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type TrashEntityType = "content" | "exercise" | "unit" | "study_plan";
+
+export interface TrashItem {
+  entityType: TrashEntityType;
+  entityId: string;
+  title: string;
+  deletedAt: string;
 }
 
 export interface StudyPlanItem {

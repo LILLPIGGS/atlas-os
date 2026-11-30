@@ -13,6 +13,8 @@ import type {
   StudyPlanItem,
   Subject,
   Task,
+  TrashEntityType,
+  TrashItem,
   Unit,
 } from "@/types/models";
 
@@ -72,8 +74,26 @@ export const api = {
 
   listUnits: (subjectId: string) =>
     isTauri() ? call<Unit[]>("list_units", { subjectId }) : browserApi.listUnits(subjectId),
-  createUnit: (input: { subjectId: string; name: string; position?: number }) =>
-    isTauri() ? call<Unit>("create_unit", { input }) : browserApi.createUnit(input),
+  getUnit: (id: string) =>
+    isTauri() ? call<Unit | null>("get_unit", { id }) : browserApi.getUnit(id),
+  createUnit: (input: {
+    subjectId: string;
+    name: string;
+    position?: number;
+    description?: string;
+    objectivesMd?: string;
+  }) => (isTauri() ? call<Unit>("create_unit", { input }) : browserApi.createUnit(input)),
+  updateUnit: (
+    id: string,
+    input: {
+      name: string;
+      description?: string | null;
+      objectivesMd?: string | null;
+      position?: number;
+    },
+  ) => (isTauri() ? call<Unit>("update_unit", { id, input }) : browserApi.updateUnit(id, input)),
+  deleteUnit: (id: string) =>
+    isTauri() ? call<void>("delete_unit", { id }) : browserApi.deleteUnit(id),
 
   listContents: (subjectId?: string, mastery?: string) =>
     isTauri()
@@ -181,6 +201,10 @@ export const api = {
       : browserApi.updateExercise(id, input),
   deleteExercise: (id: string) =>
     isTauri() ? call<void>("delete_exercise", { id }) : browserApi.deleteExercise(id),
+  deleteExercisesBulk: (ids: string[]) =>
+    isTauri()
+      ? call<number>("delete_exercises_bulk", { ids })
+      : browserApi.deleteExercisesBulk(ids),
   recordAttempt: (input: {
     exerciseId: string;
     answerGiven?: string;
@@ -273,10 +297,25 @@ export const api = {
       : browserApi.createStudyPlan(input),
   deleteStudyPlan: (id: string) =>
     isTauri() ? call<void>("delete_study_plan", { id }) : browserApi.deleteStudyPlan(id),
+  archiveStudyPlan: (id: string, archived = true) =>
+    isTauri()
+      ? call<void>("archive_study_plan", { id, archived })
+      : browserApi.archiveStudyPlan(id, archived),
   listStudyPlanItems: (planId: string) =>
     isTauri()
       ? call<StudyPlanItem[]>("list_study_plan_items", { planId })
       : browserApi.listStudyPlanItems(planId),
+
+  listTrash: () =>
+    isTauri() ? call<TrashItem[]>("list_trash") : browserApi.listTrash(),
+  restoreTrashItem: (entityType: TrashEntityType, entityId: string) =>
+    isTauri()
+      ? call<void>("restore_trash_item", { entityType, entityId })
+      : browserApi.restoreTrashItem(entityType, entityId),
+  purgeTrashItem: (entityType: TrashEntityType, entityId: string) =>
+    isTauri()
+      ? call<void>("purge_trash_item", { entityType, entityId })
+      : browserApi.purgeTrashItem(entityType, entityId),
   updateStudyPlanItemStatus: (id: string, status: string) =>
     isTauri()
       ? call<void>("update_study_plan_item_status", { id, status })
@@ -432,7 +471,7 @@ export const api = {
       ? call<import("@/types/v2").StatsPayload>("get_stats", { subjectId, days })
       : browserApi.getStats(subjectId, days),
   getAppVersion: () =>
-    isTauri() ? call<string>("get_app_version") : Promise.resolve("0.2.0-web"),
+    isTauri() ? call<string>("get_app_version") : Promise.resolve("0.3.5-web"),
   logUpdateCheck: (input: {
     fromVersion?: string;
     toVersion?: string;

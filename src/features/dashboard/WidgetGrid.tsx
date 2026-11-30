@@ -44,14 +44,33 @@ export function WidgetGrid({
 
   useEffect(() => {
     const map: Record<string, GridRect> = {};
+    let anyPersisted = false;
     items.forEach((item, index) => {
+      try {
+        const cfg = JSON.parse(item.configJson || "{}") as { layout?: GridRect };
+        if (cfg.layout && typeof cfg.layout.x === "number" && typeof cfg.layout.y === "number") {
+          anyPersisted = true;
+        }
+      } catch {
+        /* ignore */
+      }
       map[item.id] = parseLayout(item.configJson, item.size, index);
     });
-    const packed = compactVertical(
-      Object.entries(map).map(([id, rect]) => ({ id, rect })),
-    );
+    // Só compacta na carga inicial se ainda não há posições persistidas.
+    // Com layout salvo, apenas resolve sobreposições sem colapsar gaps vazios.
+    const placedList = Object.entries(map).map(([id, rect]) => ({ id, rect }));
+    const adjusted = anyPersisted
+      ? (() => {
+          // Empurra overlaps sem compactar: usa o primeiro item como âncora iterativa
+          let current = placedList;
+          for (const item of placedList) {
+            current = resolveOverlaps(current, item.id);
+          }
+          return current;
+        })()
+      : compactVertical(placedList);
     const next: Record<string, GridRect> = {};
-    for (const p of packed) next[p.id] = p.rect;
+    for (const p of adjusted) next[p.id] = p.rect;
     setRects(Object.keys(next).length ? next : map);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutKey]);
