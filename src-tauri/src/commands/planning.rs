@@ -286,25 +286,41 @@ pub fn delete_goal(state: State<DbState>, id: String) -> Result<(), String> {
     })
 }
 
+fn map_study_plan(row: &rusqlite::Row<'_>) -> rusqlite::Result<StudyPlan> {
+    Ok(StudyPlan {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        target_date: row.get(2)?,
+        notes: row.get(3)?,
+        created_at: row.get(4)?,
+        updated_at: row.get(5)?,
+        deleted_at: row.get(6)?,
+        archived: row.get::<_, i64>(7)? != 0,
+    })
+}
+
+const STUDY_PLAN_COLS: &str =
+    "id, title, target_date, notes, created_at, updated_at, deleted_at, archived";
+
 #[tauri::command]
-pub fn list_study_plans(state: State<DbState>) -> Result<Vec<StudyPlan>, String> {
+pub fn list_study_plans(
+    state: State<DbState>,
+    include_archived: Option<bool>,
+) -> Result<Vec<StudyPlan>, String> {
     with_db(&state, |conn| {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, title, target_date, notes, created_at, updated_at FROM study_plans ORDER BY created_at DESC",
+        let include = include_archived.unwrap_or(false);
+        let sql = if include {
+            format!(
+                "SELECT {STUDY_PLAN_COLS} FROM study_plans WHERE deleted_at IS NULL ORDER BY created_at DESC"
             )
-            .map_err(|e| e.to_string())?;
+        } else {
+            format!(
+                "SELECT {STUDY_PLAN_COLS} FROM study_plans WHERE deleted_at IS NULL AND archived = 0 ORDER BY created_at DESC"
+            )
+        };
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map([], |r| {
-                Ok(StudyPlan {
-                    id: r.get(0)?,
-                    title: r.get(1)?,
-                    target_date: r.get(2)?,
-                    notes: r.get(3)?,
-                    created_at: r.get(4)?,
-                    updated_at: r.get(5)?,
-                })
-            })
+            .query_map([], map_study_plan)
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
@@ -318,7 +334,8 @@ pub fn create_study_plan(state: State<DbState>, input: StudyPlanInput) -> Result
         let id = new_id();
         let ts = now();
         conn.execute(
-            "INSERT INTO study_plans (id, title, target_date, notes, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO study_plans (id, title, target_date, notes, created_at, updated_at, archived)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
             params![id, input.title, input.target_date, input.notes, ts, ts],
         )
         .map_err(|e| e.to_string())?;
@@ -344,28 +361,32 @@ pub fn create_study_plan(state: State<DbState>, input: StudyPlanInput) -> Result
             None,
         )?;
 
-        conn.query_row(
-            "SELECT id, title, target_date, notes, created_at, updated_at FROM study_plans WHERE id = ?1",
-            params![id],
-            |r| {
-                Ok(StudyPlan {
-                    id: r.get(0)?,
-                    title: r.get(1)?,
-                    target_date: r.get(2)?,
-                    notes: r.get(3)?,
-                    created_at: r.get(4)?,
-                    updated_at: r.get(5)?,
-                })
-            },
+        let sql = format!("SELECT {STUDY_PLAN_COLS} FROM study_plans WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_study_plan)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn archive_study_plan(
+    state: State<DbState>,
+    id: String,
+    archived: bool,
+) -> Result<(), String> {
+    with_db(&state, |conn| {
+        conn.execute(
+            "UPDATE study_plans SET archived = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            params![archived as i64, now(), id],
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        Ok(())
     })
 }
 
 #[tauri::command]
 pub fn delete_study_plan(state: State<DbState>, id: String) -> Result<(), String> {
     with_db(&state, |conn| {
-        // CASCADE remove apenas study_plan_items; conteúdos/tarefas acadêmicas permanecem.
+        // Soft-delete: conteúdos/tarefas acadêmicas permanecem.
         let title: String = conn
             .query_row(
                 "SELECT title FROM study_plans WHERE id = ?1",
@@ -373,8 +394,12 @@ pub fn delete_study_plan(state: State<DbState>, id: String) -> Result<(), String
                 |r| r.get(0),
             )
             .unwrap_or_else(|_| "plano".into());
-        conn.execute("DELETE FROM study_plans WHERE id = ?1", params![id])
-            .map_err(|e| e.to_string())?;
+        let ts = now();
+        conn.execute(
+            "UPDATE study_plans SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            params![ts, id],
+        )
+        .map_err(|e| e.to_string())?;
         log_activity(
             conn,
             "delete",

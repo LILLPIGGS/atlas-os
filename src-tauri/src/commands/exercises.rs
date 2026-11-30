@@ -42,8 +42,12 @@ fn map_exercise(row: &rusqlite::Row<'_>) -> rusqlite::Result<Exercise> {
         tags: row.get(10)?,
         created_at: row.get(11)?,
         updated_at: row.get(12)?,
+        deleted_at: row.get(13)?,
     })
 }
+
+const EXERCISE_COLS: &str = "id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
+                    difficulty, tags, created_at, updated_at, deleted_at";
 
 #[tauri::command]
 pub fn list_exercises(
@@ -53,10 +57,7 @@ pub fn list_exercises(
     difficulty: Option<i64>,
 ) -> Result<Vec<Exercise>, String> {
     with_db(&state, |conn| {
-        let mut sql = String::from(
-            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
-                    difficulty, tags, created_at, updated_at FROM exercises WHERE 1=1",
-        );
+        let mut sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE deleted_at IS NULL");
         let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if let Some(sid) = subject_id {
             sql.push_str(" AND subject_id = ?");
@@ -85,14 +86,10 @@ pub fn list_exercises(
 #[tauri::command]
 pub fn get_exercise(state: State<DbState>, id: String) -> Result<Option<Exercise>, String> {
     with_db(&state, |conn| {
-        conn.query_row(
-            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
-                    difficulty, tags, created_at, updated_at FROM exercises WHERE id = ?1",
-            params![id],
-            map_exercise,
-        )
-        .optional()
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE id = ?1 AND deleted_at IS NULL");
+        conn.query_row(&sql, params![id], map_exercise)
+            .optional()
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -130,13 +127,9 @@ pub fn create_exercise(state: State<DbState>, input: ExerciseInput) -> Result<Ex
             Some(&id),
             None,
         )?;
-        conn.query_row(
-            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
-                    difficulty, tags, created_at, updated_at FROM exercises WHERE id = ?1",
-            params![id],
-            map_exercise,
-        )
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_exercise)
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -151,7 +144,7 @@ pub fn update_exercise(
         conn.execute(
             "UPDATE exercises SET subject_id = ?1, content_id = ?2, title = ?3, stem_md = ?4, kind = ?5,
              options_json = ?6, answer_md = ?7, solution_md = ?8, difficulty = ?9, tags = ?10, updated_at = ?11
-             WHERE id = ?12",
+             WHERE id = ?12 AND deleted_at IS NULL",
             params![
                 input.subject_id,
                 input.content_id,
@@ -168,22 +161,70 @@ pub fn update_exercise(
             ],
         )
         .map_err(|e| e.to_string())?;
-        conn.query_row(
-            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
-                    difficulty, tags, created_at, updated_at FROM exercises WHERE id = ?1",
-            params![id],
-            map_exercise,
-        )
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_exercise)
+            .map_err(|e| e.to_string())
     })
 }
 
 #[tauri::command]
 pub fn delete_exercise(state: State<DbState>, id: String) -> Result<(), String> {
     with_db(&state, |conn| {
-        conn.execute("DELETE FROM exercises WHERE id = ?1", params![id])
-            .map_err(|e| e.to_string())?;
+        let ts = now();
+        conn.execute(
+            "UPDATE exercises SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            params![ts, id],
+        )
+        .map_err(|e| e.to_string())?;
         Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn delete_exercises_bulk(state: State<DbState>, ids: Vec<String>) -> Result<i64, String> {
+    with_db(&state, |conn| {
+        let ts = now();
+        let mut count = 0i64;
+        for id in ids {
+            let n = conn
+                .execute(
+                    "UPDATE exercises SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+                    params![ts, id],
+                )
+                .map_err(|e| e.to_string())?;
+            count += n as i64;
+        }
+        Ok(count)
+    })
+}
+
+#[tauri::command]
+pub fn delete_exercises_by_subject(state: State<DbState>, subject_id: String) -> Result<i64, String> {
+    with_db(&state, |conn| {
+        let ts = now();
+        let n = conn
+            .execute(
+                "UPDATE exercises SET deleted_at = ?1, updated_at = ?1
+                 WHERE subject_id = ?2 AND deleted_at IS NULL",
+                params![ts, subject_id],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(n as i64)
+    })
+}
+
+#[tauri::command]
+pub fn delete_exercises_by_content(state: State<DbState>, content_id: String) -> Result<i64, String> {
+    with_db(&state, |conn| {
+        let ts = now();
+        let n = conn
+            .execute(
+                "UPDATE exercises SET deleted_at = ?1, updated_at = ?1
+                 WHERE content_id = ?2 AND deleted_at IS NULL",
+                params![ts, content_id],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(n as i64)
     })
 }
 
@@ -312,10 +353,7 @@ pub fn create_exercise_session(
 ) -> Result<Vec<Exercise>, String> {
     let lim = limit.unwrap_or(10).clamp(1, 100);
     with_db(&state, |conn| {
-        let mut sql = String::from(
-            "SELECT id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
-                    difficulty, tags, created_at, updated_at FROM exercises WHERE 1=1",
-        );
+        let mut sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE deleted_at IS NULL");
         let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if let Some(sid) = subject_id {
             sql.push_str(" AND subject_id = ?");

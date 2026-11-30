@@ -47,9 +47,12 @@ pub struct Unit {
     pub id: String,
     pub subject_id: String,
     pub name: String,
+    pub description: Option<String>,
+    pub objectives_md: Option<String>,
     pub position: i64,
     pub created_at: String,
     pub updated_at: String,
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,9 +71,14 @@ pub struct Content {
     pub summary_md: Option<String>,
     pub formulas_md: Option<String>,
     pub examples_md: Option<String>,
+    pub notes_ai_md: Option<String>,
+    pub summary_ai_md: Option<String>,
+    pub formulas_ai_md: Option<String>,
+    pub examples_ai_md: Option<String>,
     pub last_reviewed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,6 +113,7 @@ pub struct Exercise {
     pub tags: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,6 +166,9 @@ pub struct StudyPlan {
     pub notes: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub deleted_at: Option<String>,
+    #[serde(default)]
+    pub archived: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

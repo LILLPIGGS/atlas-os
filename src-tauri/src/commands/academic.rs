@@ -3,8 +3,15 @@ use crate::db::{
     Unit,
 };
 use rusqlite::{params, OptionalExtension};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tauri::State;
+
+const UNIT_COLS: &str = "id, subject_id, name, description, objectives_md, position, created_at, updated_at, deleted_at";
+const CONTENT_COLS: &str = "id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
+                    notes_md, summary_md, formulas_md, examples_md,
+                    notes_ai_md, summary_ai_md, formulas_ai_md, examples_ai_md,
+                    last_reviewed_at, created_at, updated_at, deleted_at";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +47,8 @@ pub struct SubjectInput {
 pub struct UnitInput {
     pub subject_id: String,
     pub name: String,
+    pub description: Option<String>,
+    pub objectives_md: Option<String>,
     pub position: Option<i64>,
 }
 
@@ -119,9 +128,12 @@ fn map_unit(row: &rusqlite::Row<'_>) -> rusqlite::Result<Unit> {
         id: row.get(0)?,
         subject_id: row.get(1)?,
         name: row.get(2)?,
-        position: row.get(3)?,
-        created_at: row.get(4)?,
-        updated_at: row.get(5)?,
+        description: row.get(3)?,
+        objectives_md: row.get(4)?,
+        position: row.get(5)?,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
+        deleted_at: row.get(8)?,
     })
 }
 
@@ -140,9 +152,14 @@ fn map_content(row: &rusqlite::Row<'_>) -> rusqlite::Result<Content> {
         summary_md: row.get(10)?,
         formulas_md: row.get(11)?,
         examples_md: row.get(12)?,
-        last_reviewed_at: row.get(13)?,
-        created_at: row.get(14)?,
-        updated_at: row.get(15)?,
+        notes_ai_md: row.get(13)?,
+        summary_ai_md: row.get(14)?,
+        formulas_ai_md: row.get(15)?,
+        examples_ai_md: row.get(16)?,
+        last_reviewed_at: row.get(17)?,
+        created_at: row.get(18)?,
+        updated_at: row.get(19)?,
+        deleted_at: row.get(20)?,
     })
 }
 
@@ -418,11 +435,10 @@ pub fn delete_subject(state: State<DbState>, id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn list_units(state: State<DbState>, subject_id: String) -> Result<Vec<Unit>, String> {
     with_db(&state, |conn| {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, subject_id, name, position, created_at, updated_at FROM units WHERE subject_id = ?1 ORDER BY position, name",
-            )
-            .map_err(|e| e.to_string())?;
+        let sql = format!(
+            "SELECT {UNIT_COLS} FROM units WHERE subject_id = ?1 AND deleted_at IS NULL ORDER BY position, name"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(params![subject_id], map_unit)
             .map_err(|e| e.to_string())?
@@ -433,22 +449,77 @@ pub fn list_units(state: State<DbState>, subject_id: String) -> Result<Vec<Unit>
 }
 
 #[tauri::command]
+pub fn get_unit(state: State<DbState>, id: String) -> Result<Option<Unit>, String> {
+    with_db(&state, |conn| {
+        let sql = format!("SELECT {UNIT_COLS} FROM units WHERE id = ?1 AND deleted_at IS NULL");
+        conn.query_row(&sql, params![id], map_unit)
+            .optional()
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
 pub fn create_unit(state: State<DbState>, input: UnitInput) -> Result<Unit, String> {
     with_db(&state, |conn| {
         let id = new_id();
         let ts = now();
         let position = input.position.unwrap_or(0);
         conn.execute(
-            "INSERT INTO units (id, subject_id, name, position, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![id, input.subject_id, input.name, position, ts, ts],
+            "INSERT INTO units (id, subject_id, name, description, objectives_md, position, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                id,
+                input.subject_id,
+                input.name,
+                input.description,
+                input.objectives_md,
+                position,
+                ts,
+                ts
+            ],
         )
         .map_err(|e| e.to_string())?;
-        conn.query_row(
-            "SELECT id, subject_id, name, position, created_at, updated_at FROM units WHERE id = ?1",
-            params![id],
-            map_unit,
+        let sql = format!("SELECT {UNIT_COLS} FROM units WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_unit)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn update_unit(state: State<DbState>, id: String, input: UnitInput) -> Result<Unit, String> {
+    with_db(&state, |conn| {
+        let ts = now();
+        conn.execute(
+            "UPDATE units SET subject_id = ?1, name = ?2, description = ?3, objectives_md = ?4,
+             position = COALESCE(?5, position), updated_at = ?6
+             WHERE id = ?7 AND deleted_at IS NULL",
+            params![
+                input.subject_id,
+                input.name,
+                input.description,
+                input.objectives_md,
+                input.position,
+                ts,
+                id
+            ],
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        let sql = format!("SELECT {UNIT_COLS} FROM units WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_unit)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn delete_unit(state: State<DbState>, id: String) -> Result<(), String> {
+    with_db(&state, |conn| {
+        let ts = now();
+        conn.execute(
+            "UPDATE units SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            params![ts, id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
     })
 }
 
@@ -459,11 +530,7 @@ pub fn list_contents(
     mastery: Option<String>,
 ) -> Result<Vec<Content>, String> {
     with_db(&state, |conn| {
-        let mut sql = String::from(
-            "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
-                    notes_md, summary_md, formulas_md, examples_md, last_reviewed_at, created_at, updated_at
-             FROM contents WHERE 1=1",
-        );
+        let mut sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE deleted_at IS NULL");
         let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if let Some(sid) = subject_id {
             sql.push_str(" AND subject_id = ?");
@@ -488,15 +555,10 @@ pub fn list_contents(
 #[tauri::command]
 pub fn get_content(state: State<DbState>, id: String) -> Result<Option<Content>, String> {
     with_db(&state, |conn| {
-        conn.query_row(
-            "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
-                    notes_md, summary_md, formulas_md, examples_md, last_reviewed_at, created_at, updated_at
-             FROM contents WHERE id = ?1",
-            params![id],
-            map_content,
-        )
-        .optional()
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE id = ?1 AND deleted_at IS NULL");
+        conn.query_row(&sql, params![id], map_content)
+            .optional()
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -536,14 +598,9 @@ pub fn create_content(state: State<DbState>, input: ContentInput) -> Result<Cont
             Some(&id),
             None,
         )?;
-        conn.query_row(
-            "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
-                    notes_md, summary_md, formulas_md, examples_md, last_reviewed_at, created_at, updated_at
-             FROM contents WHERE id = ?1",
-            params![id],
-            map_content,
-        )
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_content)
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -554,7 +611,7 @@ pub fn update_content(state: State<DbState>, id: String, input: ContentInput) ->
         conn.execute(
             "UPDATE contents SET subject_id = ?1, unit_id = ?2, title = ?3, description = ?4, difficulty = ?5,
              priority = ?6, mastery = ?7, confidence = ?8, notes_md = ?9, summary_md = ?10, formulas_md = ?11,
-             examples_md = ?12, updated_at = ?13 WHERE id = ?14",
+             examples_md = ?12, updated_at = ?13 WHERE id = ?14 AND deleted_at IS NULL",
             params![
                 input.subject_id,
                 input.unit_id,
@@ -573,14 +630,9 @@ pub fn update_content(state: State<DbState>, id: String, input: ContentInput) ->
             ],
         )
         .map_err(|e| e.to_string())?;
-        conn.query_row(
-            "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
-                    notes_md, summary_md, formulas_md, examples_md, last_reviewed_at, created_at, updated_at
-             FROM contents WHERE id = ?1",
-            params![id],
-            map_content,
-        )
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_content)
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -598,18 +650,13 @@ pub fn save_content_notes(
         conn.execute(
             "UPDATE contents SET notes_md = COALESCE(?1, notes_md), summary_md = COALESCE(?2, summary_md),
              formulas_md = COALESCE(?3, formulas_md), examples_md = COALESCE(?4, examples_md), updated_at = ?5
-             WHERE id = ?6",
+             WHERE id = ?6 AND deleted_at IS NULL",
             params![notes_md, summary_md, formulas_md, examples_md, ts, id],
         )
         .map_err(|e| e.to_string())?;
-        conn.query_row(
-            "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
-                    notes_md, summary_md, formulas_md, examples_md, last_reviewed_at, created_at, updated_at
-             FROM contents WHERE id = ?1",
-            params![id],
-            map_content,
-        )
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_content)
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -622,7 +669,11 @@ pub fn update_content_mastery(
 ) -> Result<Content, String> {
     with_db(&state, |conn| {
         let before: String = conn
-            .query_row("SELECT mastery FROM contents WHERE id = ?1", params![id], |r| r.get(0))
+            .query_row(
+                "SELECT mastery FROM contents WHERE id = ?1 AND deleted_at IS NULL",
+                params![id],
+                |r| r.get(0),
+            )
             .map_err(|e| e.to_string())?;
         let ts = now();
         conn.execute(
@@ -644,22 +695,202 @@ pub fn update_content_mastery(
             Some(&id),
             None,
         )?;
-        conn.query_row(
-            "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
-                    notes_md, summary_md, formulas_md, examples_md, last_reviewed_at, created_at, updated_at
-             FROM contents WHERE id = ?1",
-            params![id],
-            map_content,
-        )
-        .map_err(|e| e.to_string())
+        let sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE id = ?1");
+        conn.query_row(&sql, params![id], map_content)
+            .map_err(|e| e.to_string())
     })
 }
 
 #[tauri::command]
 pub fn delete_content(state: State<DbState>, id: String) -> Result<(), String> {
     with_db(&state, |conn| {
-        conn.execute("DELETE FROM contents WHERE id = ?1", params![id])
+        let ts = now();
+        conn.execute(
+            "UPDATE contents SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            params![ts, id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+fn contents_have_position_column(conn: &rusqlite::Connection) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(contents)")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        if row.map_err(|e| e.to_string())? == "position" {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Reorders contents by id list when a `position` column exists; otherwise no-ops.
+#[tauri::command]
+pub fn reorder_contents(state: State<DbState>, content_ids: Vec<String>) -> Result<(), String> {
+    with_db(&state, |conn| {
+        if !contents_have_position_column(conn)? {
+            // No position column on contents — association is via unit_id only.
+            return Ok(());
+        }
+        let ts = now();
+        for (i, cid) in content_ids.iter().enumerate() {
+            conn.execute(
+                "UPDATE contents SET position = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+                params![i as i64, ts, cid],
+            )
             .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItem {
+    pub entity_type: String,
+    pub id: String,
+    pub title: String,
+    pub deleted_at: String,
+    pub subject_id: Option<String>,
+}
+
+#[tauri::command]
+pub fn list_trash(state: State<DbState>) -> Result<serde_json::Value, String> {
+    with_db(&state, |conn| {
+        let mut contents = Vec::new();
+        {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, title, deleted_at, subject_id FROM contents
+                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(TrashItem {
+                        entity_type: "content".into(),
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        deleted_at: r.get(2)?,
+                        subject_id: r.get(3)?,
+                    })
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                contents.push(row.map_err(|e| e.to_string())?);
+            }
+        }
+        let mut units = Vec::new();
+        {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, name, deleted_at, subject_id FROM units
+                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(TrashItem {
+                        entity_type: "unit".into(),
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        deleted_at: r.get(2)?,
+                        subject_id: r.get(3)?,
+                    })
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                units.push(row.map_err(|e| e.to_string())?);
+            }
+        }
+        let mut exercises = Vec::new();
+        {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, title, deleted_at, subject_id FROM exercises
+                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(TrashItem {
+                        entity_type: "exercise".into(),
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        deleted_at: r.get(2)?,
+                        subject_id: r.get(3)?,
+                    })
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                exercises.push(row.map_err(|e| e.to_string())?);
+            }
+        }
+        Ok(json!({
+            "contents": contents,
+            "units": units,
+            "exercises": exercises,
+        }))
+    })
+}
+
+fn normalize_trash_entity(entity_type: &str) -> Result<&'static str, String> {
+    match entity_type {
+        "content" | "contents" => Ok("content"),
+        "unit" | "units" => Ok("unit"),
+        "exercise" | "exercises" => Ok("exercise"),
+        other => Err(format!("Tipo de lixeira não suportado: {other}")),
+    }
+}
+
+#[tauri::command]
+pub fn restore_trash_item(
+    state: State<DbState>,
+    entity_type: String,
+    id: String,
+) -> Result<(), String> {
+    with_db(&state, |conn| {
+        let kind = normalize_trash_entity(&entity_type)?;
+        let ts = now();
+        let sql = match kind {
+            "content" => "UPDATE contents SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2",
+            "unit" => "UPDATE units SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2",
+            "exercise" => "UPDATE exercises SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2",
+            _ => unreachable!(),
+        };
+        let n = conn
+            .execute(sql, params![ts, id])
+            .map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("Item não encontrado na lixeira".into());
+        }
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn purge_trash_item(
+    state: State<DbState>,
+    entity_type: String,
+    id: String,
+) -> Result<(), String> {
+    with_db(&state, |conn| {
+        let kind = normalize_trash_entity(&entity_type)?;
+        let sql = match kind {
+            "content" => "DELETE FROM contents WHERE id = ?1 AND deleted_at IS NOT NULL",
+            "unit" => "DELETE FROM units WHERE id = ?1 AND deleted_at IS NOT NULL",
+            "exercise" => "DELETE FROM exercises WHERE id = ?1 AND deleted_at IS NOT NULL",
+            _ => unreachable!(),
+        };
+        let n = conn.execute(sql, params![id]).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("Item não encontrado na lixeira".into());
+        }
         Ok(())
     })
 }
@@ -802,7 +1033,7 @@ pub fn search_global(state: State<DbState>, query: String) -> Result<serde_json:
         {
             let mut stmt = conn
                 .prepare(
-                    "SELECT id, title FROM contents WHERE title LIKE ?1 OR description LIKE ?1 OR notes_md LIKE ?1 LIMIT 15",
+                    "SELECT id, title FROM contents WHERE deleted_at IS NULL AND (title LIKE ?1 OR description LIKE ?1 OR notes_md LIKE ?1) LIMIT 15",
                 )
                 .map_err(|e| e.to_string())?;
             let rows = stmt
@@ -817,7 +1048,7 @@ pub fn search_global(state: State<DbState>, query: String) -> Result<serde_json:
         let mut exercises = Vec::new();
         {
             let mut stmt = conn
-                .prepare("SELECT id, title FROM exercises WHERE title LIKE ?1 OR stem_md LIKE ?1 LIMIT 10")
+                .prepare("SELECT id, title FROM exercises WHERE deleted_at IS NULL AND (title LIKE ?1 OR stem_md LIKE ?1) LIMIT 10")
                 .map_err(|e| e.to_string())?;
             let rows = stmt
                 .query_map(params![q], |r| {

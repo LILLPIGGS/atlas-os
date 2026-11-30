@@ -21,9 +21,14 @@ fn map_content(row: &rusqlite::Row<'_>) -> rusqlite::Result<Content> {
         summary_md: row.get(10)?,
         formulas_md: row.get(11)?,
         examples_md: row.get(12)?,
-        last_reviewed_at: row.get(13)?,
-        created_at: row.get(14)?,
-        updated_at: row.get(15)?,
+        notes_ai_md: row.get(13)?,
+        summary_ai_md: row.get(14)?,
+        formulas_ai_md: row.get(15)?,
+        examples_ai_md: row.get(16)?,
+        last_reviewed_at: row.get(17)?,
+        created_at: row.get(18)?,
+        updated_at: row.get(19)?,
+        deleted_at: row.get(20)?,
     })
 }
 
@@ -98,14 +103,16 @@ pub fn get_dashboard(state: State<DbState>) -> Result<DashboardData, String> {
         }
 
         let content_sql = "SELECT id, subject_id, unit_id, title, description, difficulty, priority, mastery, confidence,
-                                  notes_md, summary_md, formulas_md, examples_md, last_reviewed_at, created_at, updated_at
+                                  notes_md, summary_md, formulas_md, examples_md,
+                                  notes_ai_md, summary_ai_md, formulas_ai_md, examples_ai_md,
+                                  last_reviewed_at, created_at, updated_at, deleted_at
                            FROM contents";
 
         let mut pending_contents = Vec::new();
         {
             let mut stmt = conn
                 .prepare(&format!(
-                    "{content_sql} WHERE mastery IN ('not_started', 'studying') ORDER BY priority DESC, updated_at DESC LIMIT 8"
+                    "{content_sql} WHERE deleted_at IS NULL AND mastery IN ('not_started', 'studying') ORDER BY priority DESC, updated_at DESC LIMIT 8"
                 ))
                 .map_err(|e| e.to_string())?;
             let rows = stmt
@@ -120,7 +127,7 @@ pub fn get_dashboard(state: State<DbState>) -> Result<DashboardData, String> {
         {
             let mut stmt = conn
                 .prepare(&format!(
-                    "{content_sql} WHERE mastery IN ('needs_review', 'understood')
+                    "{content_sql} WHERE deleted_at IS NULL AND mastery IN ('needs_review', 'understood')
                      ORDER BY CASE WHEN last_reviewed_at IS NULL THEN 0 ELSE 1 END, last_reviewed_at ASC, priority DESC
                      LIMIT 8"
                 ))
@@ -198,7 +205,7 @@ pub fn get_dashboard(state: State<DbState>) -> Result<DashboardData, String> {
                             SUM(CASE WHEN c.mastery = 'needs_review' THEN 1 ELSE 0 END),
                             SUM(CASE WHEN c.mastery = 'not_started' THEN 1 ELSE 0 END)
                      FROM subjects s
-                     LEFT JOIN contents c ON c.subject_id = s.id
+                     LEFT JOIN contents c ON c.subject_id = s.id AND c.deleted_at IS NULL
                      WHERE s.status = 'active'
                      GROUP BY s.id, s.name
                      ORDER BY s.name",
@@ -225,7 +232,7 @@ pub fn get_dashboard(state: State<DbState>) -> Result<DashboardData, String> {
 
         let continue_study = conn
             .query_row(
-                &format!("{content_sql} WHERE mastery = 'studying' ORDER BY updated_at DESC LIMIT 1"),
+                &format!("{content_sql} WHERE deleted_at IS NULL AND mastery = 'studying' ORDER BY updated_at DESC LIMIT 1"),
                 [],
                 map_content,
             )

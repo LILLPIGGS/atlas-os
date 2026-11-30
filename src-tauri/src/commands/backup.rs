@@ -2,6 +2,7 @@ use crate::db::{db_path, new_id, now, with_db, DbState};
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use tauri::{AppHandle, State};
@@ -132,6 +133,7 @@ pub fn export_markdown_notes(state: State<DbState>) -> Result<String, String> {
                 "SELECT c.title, s.name, c.notes_md, c.summary_md, c.formulas_md, c.examples_md
                  FROM contents c
                  JOIN subjects s ON s.id = c.subject_id
+                 WHERE c.deleted_at IS NULL
                  ORDER BY s.name, c.title",
             )
             .map_err(|e| e.to_string())?;
@@ -259,206 +261,247 @@ pub fn import_atlas_payload(
             }));
         }
 
-        let mut created = json!({
-            "subjects": 0,
-            "contents": 0,
-            "exercises": 0,
-            "flashcards": 0,
-            "tasks": 0
-        });
+        conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
+        let applied = (|| {
+            let mut created = json!({
+                "courses": 0,
+                "subjects": 0,
+                "units": 0,
+                "contents": 0,
+                "exercises": 0,
+                "flashcards": 0,
+                "tasks": 0,
+                "studyPlans": 0
+            });
+            let mut subject_by_name: HashMap<String, String> = HashMap::new();
+            let mut content_by_title: HashMap<String, String> = HashMap::new();
 
-        if let Some(subjects) = input.payload.get("subjects").and_then(|v| v.as_array()) {
-            for s in subjects {
-                let sid = new_id();
-                let course_id = ensure_default_course(conn)?;
-                conn.execute(
-                    "INSERT INTO subjects (id, course_id, name, code, professor, syllabus, color, status, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', ?8, ?9)",
-                    params![
-                        sid,
-                        course_id,
-                        s.get("name").and_then(|v| v.as_str()).unwrap_or("Disciplina"),
-                        s.get("code").and_then(|v| v.as_str()),
-                        s.get("professor").and_then(|v| v.as_str()),
-                        s.get("syllabus").and_then(|v| v.as_str()),
-                        s.get("color").and_then(|v| v.as_str()),
-                        ts,
-                        ts
-                    ],
-                )
-                .map_err(|e| e.to_string())?;
-                *created.get_mut("subjects").unwrap() =
-                    json!(created["subjects"].as_i64().unwrap_or(0) + 1);
-
-                if let Some(contents) = s.get("contents").and_then(|v| v.as_array()) {
-                    for c in contents {
-                        let cid = new_id();
-                        conn.execute(
-                            "INSERT INTO contents (id, subject_id, title, description, difficulty, priority, mastery, notes_md, summary_md, formulas_md, examples_md, created_at, updated_at)
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                            params![
-                                cid,
-                                sid,
-                                c.get("title").and_then(|v| v.as_str()).unwrap_or("Conteúdo"),
-                                c.get("description").and_then(|v| v.as_str()),
-                                c.get("difficulty").and_then(|v| v.as_i64()).unwrap_or(3),
-                                c.get("priority").and_then(|v| v.as_i64()).unwrap_or(3),
-                                c.get("mastery").and_then(|v| v.as_str()).unwrap_or("not_started"),
-                                c.get("notesMd").and_then(|v| v.as_str()),
-                                c.get("summaryMd").and_then(|v| v.as_str()),
-                                c.get("formulasMd").and_then(|v| v.as_str()),
-                                c.get("examplesMd").and_then(|v| v.as_str()),
-                                ts,
-                                ts
-                            ],
-                        )
-                        .map_err(|e| e.to_string())?;
-                        *created.get_mut("contents").unwrap() =
-                            json!(created["contents"].as_i64().unwrap_or(0) + 1);
+            if let Some(courses) = input.payload.get("courses").and_then(|v| v.as_array()) {
+                for course in courses {
+                    let course_id = ensure_course_by_name(conn, course, &ts, &mut created)?;
+                    if let Some(semesters) = course.get("semesters").and_then(|v| v.as_array()) {
+                        for sem in semesters {
+                            ensure_semester(conn, &course_id, sem, &ts)?;
+                        }
+                    }
+                    if let Some(subjects) = course.get("subjects").and_then(|v| v.as_array()) {
+                        for s in subjects {
+                            import_subject(
+                                conn,
+                                s,
+                                &course_id,
+                                None,
+                                &ts,
+                                &mut created,
+                                &mut subject_by_name,
+                                &mut content_by_title,
+                            )?;
+                        }
                     }
                 }
             }
-        }
 
-        if let Some(contents) = input.payload.get("contents").and_then(|v| v.as_array()) {
-            let course_id = ensure_default_course(conn)?;
-            let subject_id = ensure_import_subject(conn, &course_id, &ts)?;
-            for c in contents {
-                let cid = new_id();
-                let sid = c
-                    .get("subjectId")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| subject_id.clone());
-                conn.execute(
-                    "INSERT INTO contents (id, subject_id, title, description, difficulty, priority, mastery, notes_md, summary_md, formulas_md, examples_md, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                    params![
-                        cid,
-                        sid,
-                        c.get("title").and_then(|v| v.as_str()).unwrap_or("Conteúdo"),
-                        c.get("description").and_then(|v| v.as_str()),
-                        c.get("difficulty").and_then(|v| v.as_i64()).unwrap_or(3),
-                        c.get("priority").and_then(|v| v.as_i64()).unwrap_or(3),
-                        c.get("mastery").and_then(|v| v.as_str()).unwrap_or("not_started"),
-                        c.get("notesMd").and_then(|v| v.as_str()),
-                        c.get("summaryMd").and_then(|v| v.as_str()),
-                        c.get("formulasMd").and_then(|v| v.as_str()),
-                        c.get("examplesMd").and_then(|v| v.as_str()),
-                        ts,
-                        ts
-                    ],
-                )
-                .map_err(|e| e.to_string())?;
-                *created.get_mut("contents").unwrap() =
-                    json!(created["contents"].as_i64().unwrap_or(0) + 1);
+            if let Some(subjects) = input.payload.get("subjects").and_then(|v| v.as_array()) {
+                let course_id = ensure_default_course(conn)?;
+                for s in subjects {
+                    import_subject(
+                        conn,
+                        s,
+                        &course_id,
+                        None,
+                        &ts,
+                        &mut created,
+                        &mut subject_by_name,
+                        &mut content_by_title,
+                    )?;
+                }
             }
-        }
 
-        if let Some(exercises) = input.payload.get("exercises").and_then(|v| v.as_array()) {
-            for e in exercises {
-                let eid = new_id();
-                let options = e.get("options").map(|v| v.to_string());
-                conn.execute(
-                    "INSERT INTO exercises (id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md, difficulty, tags, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                    params![
-                        eid,
-                        e.get("subjectId").and_then(|v| v.as_str()),
-                        e.get("contentId").and_then(|v| v.as_str()),
-                        e.get("title").and_then(|v| v.as_str()).unwrap_or("Exercício"),
-                        e.get("stemMd").and_then(|v| v.as_str()).unwrap_or(""),
-                        e.get("kind").and_then(|v| v.as_str()).unwrap_or("multiple_choice"),
-                        options,
-                        e.get("answerMd").and_then(|v| v.as_str()),
-                        e.get("solutionMd").and_then(|v| v.as_str()),
-                        e.get("difficulty").and_then(|v| v.as_i64()).unwrap_or(3),
-                        e.get("tags").and_then(|v| v.as_str()),
-                        ts,
-                        ts
-                    ],
-                )
-                .map_err(|e| e.to_string())?;
-                *created.get_mut("exercises").unwrap() =
-                    json!(created["exercises"].as_i64().unwrap_or(0) + 1);
+            if let Some(contents) = input.payload.get("contents").and_then(|v| v.as_array()) {
+                let course_id = ensure_default_course(conn)?;
+                let fallback_subject = ensure_import_subject(conn, &course_id, &ts)?;
+                for c in contents {
+                    let sid = resolve_subject_id(
+                        conn,
+                        c,
+                        &fallback_subject,
+                        &subject_by_name,
+                    )?;
+                    let unit_id = resolve_unit_for_content(conn, c, &sid, &ts, &mut created)?;
+                    insert_content(
+                        conn,
+                        c,
+                        &sid,
+                        unit_id.as_deref(),
+                        &ts,
+                        &mut created,
+                        &mut content_by_title,
+                    )?;
+                }
             }
-        }
 
-        if let Some(tasks) = input.payload.get("tasks").and_then(|v| v.as_array()) {
-            for t in tasks {
-                conn.execute(
-                    "INSERT INTO tasks (id, title, description, due_date, priority, status, subject_id, content_id, position, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, 'todo', ?6, ?7, 0, ?8, ?9)",
-                    params![
-                        new_id(),
-                        t.get("title").and_then(|v| v.as_str()).unwrap_or("Tarefa"),
-                        t.get("description").and_then(|v| v.as_str()),
-                        t.get("dueDate").and_then(|v| v.as_str()),
-                        t.get("priority").and_then(|v| v.as_i64()).unwrap_or(3),
-                        t.get("subjectId").and_then(|v| v.as_str()),
-                        t.get("contentId").and_then(|v| v.as_str()),
-                        ts,
-                        ts
-                    ],
-                )
-                .map_err(|e| e.to_string())?;
-                *created.get_mut("tasks").unwrap() =
-                    json!(created["tasks"].as_i64().unwrap_or(0) + 1);
-            }
-        }
-
-        if let Some(flashcards) = input.payload.get("flashcards").and_then(|v| v.as_array()) {
-            if !flashcards.is_empty() {
-                let deck_id = new_id();
-                let deck_name = input
-                    .payload
-                    .get("deckName")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Importação IA");
-                conn.execute(
-                    "INSERT INTO flashcard_decks (id, name, description, subject_id, content_id, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, NULL, NULL, ?4, ?4)",
-                    params![deck_id, deck_name, "Importado pela Central de IA", ts],
-                )
-                .map_err(|e| e.to_string())?;
-                for fc in flashcards {
-                    let front = fc
-                        .get("frontMd")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("");
-                    let back = fc.get("backMd").and_then(|v| v.as_str()).unwrap_or("");
-                    if front.is_empty() || back.is_empty() {
-                        continue;
-                    }
+            if let Some(exercises) = input.payload.get("exercises").and_then(|v| v.as_array()) {
+                for e in exercises {
+                    let sid = resolve_named_subject(conn, e, &subject_by_name)?;
+                    let cid = resolve_named_content(conn, e, &content_by_title)?;
+                    let eid = new_id();
+                    let options = e.get("options").map(|v| v.to_string());
                     conn.execute(
-                        "INSERT INTO flashcards (id, deck_id, front_md, back_md, extra_md, tags, subject_id, content_id,
-                         ease_factor, interval_days, repetitions, lapses, due_at, last_reviewed_at, created_at, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 2.5, 0, 0, 0, ?8, NULL, ?8, ?8)",
+                        "INSERT INTO exercises (id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md, difficulty, tags, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                         params![
-                            new_id(),
-                            deck_id,
-                            front,
-                            back,
-                            fc.get("tags").and_then(|v| v.as_str()),
-                            fc.get("subjectId").and_then(|v| v.as_str()),
-                            fc.get("contentId").and_then(|v| v.as_str()),
+                            eid,
+                            sid.as_deref().or_else(|| e.get("subjectId").and_then(|v| v.as_str())),
+                            cid.as_deref().or_else(|| e.get("contentId").and_then(|v| v.as_str())),
+                            e.get("title").and_then(|v| v.as_str()).unwrap_or("Exercício"),
+                            e.get("stemMd").and_then(|v| v.as_str()).unwrap_or(""),
+                            e.get("kind").and_then(|v| v.as_str()).unwrap_or("multiple_choice"),
+                            options,
+                            e.get("answerMd").and_then(|v| v.as_str()),
+                            e.get("solutionMd").and_then(|v| v.as_str()),
+                            e.get("difficulty").and_then(|v| v.as_i64()).unwrap_or(3),
+                            e.get("tags").and_then(|v| v.as_str()),
+                            ts,
                             ts
                         ],
                     )
                     .map_err(|e| e.to_string())?;
-                    *created.get_mut("flashcards").unwrap() =
-                        json!(created["flashcards"].as_i64().unwrap_or(0) + 1);
+                    bump(&mut created, "exercises");
                 }
             }
-        }
 
-        Ok(json!({
-            "importId": import_id,
-            "status": "applied",
-            "created": created,
-            "summary": summarize_payload(&input.payload)
-        }))
+            if let Some(tasks) = input.payload.get("tasks").and_then(|v| v.as_array()) {
+                for t in tasks {
+                    conn.execute(
+                        "INSERT INTO tasks (id, title, description, due_date, priority, status, subject_id, content_id, position, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, 'todo', ?6, ?7, 0, ?8, ?9)",
+                        params![
+                            new_id(),
+                            t.get("title").and_then(|v| v.as_str()).unwrap_or("Tarefa"),
+                            t.get("description").and_then(|v| v.as_str()),
+                            t.get("dueDate").and_then(|v| v.as_str()),
+                            t.get("priority").and_then(|v| v.as_i64()).unwrap_or(3),
+                            t.get("subjectId").and_then(|v| v.as_str()),
+                            t.get("contentId").and_then(|v| v.as_str()),
+                            ts,
+                            ts
+                        ],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    bump(&mut created, "tasks");
+                }
+            }
+
+            if let Some(flashcards) = input.payload.get("flashcards").and_then(|v| v.as_array()) {
+                if !flashcards.is_empty() {
+                    let deck_id = new_id();
+                    let deck_name = input
+                        .payload
+                        .get("deckName")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Importação IA");
+                    conn.execute(
+                        "INSERT INTO flashcard_decks (id, name, description, subject_id, content_id, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, NULL, NULL, ?4, ?4)",
+                        params![deck_id, deck_name, "Importado pela Central de IA", ts],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    for fc in flashcards {
+                        let front = fc.get("frontMd").and_then(|v| v.as_str()).unwrap_or("");
+                        let back = fc.get("backMd").and_then(|v| v.as_str()).unwrap_or("");
+                        if front.is_empty() || back.is_empty() {
+                            continue;
+                        }
+                        let sid = resolve_named_subject(conn, fc, &subject_by_name)?;
+                        let cid = resolve_named_content(conn, fc, &content_by_title)?;
+                        conn.execute(
+                            "INSERT INTO flashcards (id, deck_id, front_md, back_md, extra_md, tags, subject_id, content_id,
+                             ease_factor, interval_days, repetitions, lapses, due_at, last_reviewed_at, created_at, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 2.5, 0, 0, 0, ?9, NULL, ?9, ?9)",
+                            params![
+                                new_id(),
+                                deck_id,
+                                front,
+                                back,
+                                fc.get("extraMd").and_then(|v| v.as_str()),
+                                fc.get("tags").and_then(|v| v.as_str()),
+                                sid.as_deref().or_else(|| fc.get("subjectId").and_then(|v| v.as_str())),
+                                cid.as_deref().or_else(|| fc.get("contentId").and_then(|v| v.as_str())),
+                                ts
+                            ],
+                        )
+                        .map_err(|e| e.to_string())?;
+                        bump(&mut created, "flashcards");
+                    }
+                }
+            }
+
+            if let Some(plan) = input.payload.get("studyPlan") {
+                let plan_id = new_id();
+                let title = plan
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Plano de estudos");
+                let target_date = plan.get("targetDate").and_then(|v| v.as_str());
+                let notes = plan.get("notes").and_then(|v| v.as_str());
+                conn.execute(
+                    "INSERT INTO study_plans (id, title, target_date, notes, created_at, updated_at, archived)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
+                    params![plan_id, title, target_date, notes, ts, ts],
+                )
+                .map_err(|e| e.to_string())?;
+
+                if let Some(titles) = plan.get("contentTitles").and_then(|v| v.as_array()) {
+                    let mut content_ids = Vec::new();
+                    for t in titles {
+                        if let Some(title) = t.as_str() {
+                            if let Some(cid) = resolve_content_title(conn, title, &content_by_title) {
+                                content_ids.push(cid);
+                            }
+                        }
+                    }
+                    for (i, cid) in content_ids.iter().enumerate() {
+                        conn.execute(
+                            "INSERT INTO study_plan_items (id, plan_id, content_id, scheduled_date, status, position)
+                             VALUES (?1, ?2, ?3, NULL, 'pending', ?4)",
+                            params![new_id(), plan_id, cid, i as i64],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                }
+                bump(&mut created, "studyPlans");
+            }
+
+            Ok(created)
+        })();
+
+        match applied {
+            Ok(created) => {
+                conn.execute_batch("COMMIT").map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "importId": import_id,
+                    "status": "applied",
+                    "created": created,
+                    "summary": summarize_payload(&input.payload)
+                }))
+            }
+            Err(e) => {
+                let _ = conn.execute_batch("ROLLBACK");
+                let _ = conn.execute(
+                    "UPDATE ai_imports SET status = 'failed' WHERE id = ?1",
+                    params![import_id],
+                );
+                Err(e)
+            }
+        }
     })
+}
+
+fn bump(created: &mut Value, key: &str) {
+    if let Some(obj) = created.as_object_mut() {
+        let n = obj.get(key).and_then(|v| v.as_i64()).unwrap_or(0) + 1;
+        obj.insert(key.to_string(), json!(n));
+    }
 }
 
 fn validate_atlas_format(payload: &Value) -> Result<(), String> {
@@ -481,10 +524,78 @@ fn validate_atlas_format(payload: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn count_nested_units(subjects: &[Value]) -> usize {
+    subjects
+        .iter()
+        .map(|s| s.get("units").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0))
+        .sum()
+}
+
+fn count_nested_contents(subjects: &[Value]) -> usize {
+    subjects
+        .iter()
+        .map(|s| {
+            let direct = s
+                .get("contents")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let in_units = s
+                .get("units")
+                .and_then(|v| v.as_array())
+                .map(|units| {
+                    units
+                        .iter()
+                        .map(|u| {
+                            u.get("contents")
+                                .and_then(|v| v.as_array())
+                                .map(|a| a.len())
+                                .unwrap_or(0)
+                        })
+                        .sum::<usize>()
+                })
+                .unwrap_or(0);
+            direct + in_units
+        })
+        .sum()
+}
+
 fn summarize_payload(payload: &Value) -> Value {
+    let top_subjects = payload
+        .get("subjects")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let courses = payload
+        .get("courses")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let course_subjects: Vec<Value> = courses
+        .iter()
+        .flat_map(|c| {
+            c.get("subjects")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect();
+
+    let subjects_count = top_subjects.len() + course_subjects.len();
+    let units_count = count_nested_units(&top_subjects) + count_nested_units(&course_subjects);
+    let nested_contents =
+        count_nested_contents(&top_subjects) + count_nested_contents(&course_subjects);
+    let top_contents = payload
+        .get("contents")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+
     json!({
-        "subjects": payload.get("subjects").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
-        "contents": payload.get("contents").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
+        "courses": courses.len(),
+        "subjects": subjects_count,
+        "units": units_count,
+        "contents": top_contents + nested_contents,
         "exercises": payload.get("exercises").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
         "flashcards": payload.get("flashcards").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
         "tasks": payload.get("tasks").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
@@ -514,6 +625,83 @@ fn ensure_default_course(conn: &rusqlite::Connection) -> Result<String, String> 
     Ok(id)
 }
 
+fn ensure_course_by_name(
+    conn: &rusqlite::Connection,
+    course: &Value,
+    ts: &str,
+    created: &mut Value,
+) -> Result<String, String> {
+    let name = course
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Curso");
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT id FROM courses WHERE name = ?1 LIMIT 1",
+            params![name],
+            |r| r.get(0),
+        )
+        .ok();
+    if let Some(id) = existing {
+        return Ok(id);
+    }
+    let id = new_id();
+    let kind = course
+        .get("kind")
+        .and_then(|v| v.as_str())
+        .unwrap_or("formal");
+    conn.execute(
+        "INSERT INTO courses (id, name, description, kind, archived, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)",
+        params![
+            id,
+            name,
+            course.get("description").and_then(|v| v.as_str()),
+            kind,
+            ts,
+            ts
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    bump(created, "courses");
+    Ok(id)
+}
+
+fn ensure_semester(
+    conn: &rusqlite::Connection,
+    course_id: &str,
+    sem: &Value,
+    ts: &str,
+) -> Result<String, String> {
+    let name = sem.get("name").and_then(|v| v.as_str()).unwrap_or("Período");
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT id FROM semesters WHERE course_id = ?1 AND name = ?2 LIMIT 1",
+            params![course_id, name],
+            |r| r.get(0),
+        )
+        .ok();
+    if let Some(id) = existing {
+        return Ok(id);
+    }
+    let id = new_id();
+    conn.execute(
+        "INSERT INTO semesters (id, course_id, name, start_date, end_date, archived, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)",
+        params![
+            id,
+            course_id,
+            name,
+            sem.get("startDate").and_then(|v| v.as_str()),
+            sem.get("endDate").and_then(|v| v.as_str()),
+            ts,
+            ts
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
 fn ensure_import_subject(
     conn: &rusqlite::Connection,
     course_id: &str,
@@ -537,6 +725,296 @@ fn ensure_import_subject(
     )
     .map_err(|e| e.to_string())?;
     Ok(id)
+}
+
+fn find_subject_by_name(
+    conn: &rusqlite::Connection,
+    course_id: &str,
+    name: &str,
+) -> Option<String> {
+    conn.query_row(
+        "SELECT id FROM subjects WHERE course_id = ?1 AND name = ?2 LIMIT 1",
+        params![course_id, name],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+fn find_unit_by_name(
+    conn: &rusqlite::Connection,
+    subject_id: &str,
+    name: &str,
+) -> Option<String> {
+    conn.query_row(
+        "SELECT id FROM units WHERE subject_id = ?1 AND name = ?2 AND deleted_at IS NULL LIMIT 1",
+        params![subject_id, name],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn import_subject(
+    conn: &rusqlite::Connection,
+    s: &Value,
+    course_id: &str,
+    semester_id: Option<&str>,
+    ts: &str,
+    created: &mut Value,
+    subject_by_name: &mut HashMap<String, String>,
+    content_by_title: &mut HashMap<String, String>,
+) -> Result<String, String> {
+    let name = s
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Disciplina");
+    let sid = if let Some(existing) = find_subject_by_name(conn, course_id, name) {
+        existing
+    } else {
+        let sid = new_id();
+        conn.execute(
+            "INSERT INTO subjects (id, course_id, semester_id, name, code, professor, syllabus, color, status, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'active', ?9, ?10)",
+            params![
+                sid,
+                course_id,
+                semester_id,
+                name,
+                s.get("code").and_then(|v| v.as_str()),
+                s.get("professor").and_then(|v| v.as_str()),
+                s.get("syllabus").and_then(|v| v.as_str()),
+                s.get("color").and_then(|v| v.as_str()),
+                ts,
+                ts
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        bump(created, "subjects");
+        sid
+    };
+    subject_by_name.insert(name.to_string(), sid.clone());
+
+    let mut unit_by_name: HashMap<String, String> = HashMap::new();
+    if let Some(units) = s.get("units").and_then(|v| v.as_array()) {
+        for (pos, u) in units.iter().enumerate() {
+            let uname = u.get("name").and_then(|v| v.as_str()).unwrap_or("Unidade");
+            let uid = if let Some(existing) = find_unit_by_name(conn, &sid, uname) {
+                existing
+            } else {
+                let uid = new_id();
+                conn.execute(
+                    "INSERT INTO units (id, subject_id, name, description, objectives_md, position, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        uid,
+                        sid,
+                        uname,
+                        u.get("description").and_then(|v| v.as_str()),
+                        u.get("objectivesMd").and_then(|v| v.as_str()),
+                        pos as i64,
+                        ts,
+                        ts
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+                bump(created, "units");
+                uid
+            };
+            unit_by_name.insert(uname.to_string(), uid.clone());
+
+            if let Some(contents) = u.get("contents").and_then(|v| v.as_array()) {
+                for c in contents {
+                    insert_content(
+                        conn,
+                        c,
+                        &sid,
+                        Some(&uid),
+                        ts,
+                        created,
+                        content_by_title,
+                    )?;
+                }
+            }
+        }
+    }
+
+    if let Some(contents) = s.get("contents").and_then(|v| v.as_array()) {
+        for c in contents {
+            let unit_id = c
+                .get("unitId")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .or_else(|| {
+                    c.get("unitName")
+                        .and_then(|v| v.as_str())
+                        .and_then(|n| unit_by_name.get(n).cloned().or_else(|| find_unit_by_name(conn, &sid, n)))
+                });
+            insert_content(
+                conn,
+                c,
+                &sid,
+                unit_id.as_deref(),
+                ts,
+                created,
+                content_by_title,
+            )?;
+        }
+    }
+
+    Ok(sid)
+}
+
+fn insert_content(
+    conn: &rusqlite::Connection,
+    c: &Value,
+    subject_id: &str,
+    unit_id: Option<&str>,
+    ts: &str,
+    created: &mut Value,
+    content_by_title: &mut HashMap<String, String>,
+) -> Result<String, String> {
+    let title = c
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Conteúdo");
+    let notes = c.get("notesMd").and_then(|v| v.as_str());
+    let summary = c.get("summaryMd").and_then(|v| v.as_str());
+    let formulas = c.get("formulasMd").and_then(|v| v.as_str());
+    let examples = c.get("examplesMd").and_then(|v| v.as_str());
+    let cid = new_id();
+    conn.execute(
+        "INSERT INTO contents (
+            id, subject_id, unit_id, title, description, difficulty, priority, mastery,
+            notes_md, summary_md, formulas_md, examples_md,
+            notes_ai_md, summary_ai_md, formulas_ai_md, examples_ai_md,
+            created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+        params![
+            cid,
+            subject_id,
+            unit_id,
+            title,
+            c.get("description").and_then(|v| v.as_str()),
+            c.get("difficulty").and_then(|v| v.as_i64()).unwrap_or(3),
+            c.get("priority").and_then(|v| v.as_i64()).unwrap_or(3),
+            c.get("mastery").and_then(|v| v.as_str()).unwrap_or("not_started"),
+            notes,
+            summary,
+            formulas,
+            examples,
+            notes,
+            summary,
+            formulas,
+            examples,
+            ts,
+            ts
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    content_by_title.insert(title.to_string(), cid.clone());
+    bump(created, "contents");
+    Ok(cid)
+}
+
+fn resolve_subject_id(
+    conn: &rusqlite::Connection,
+    c: &Value,
+    fallback: &str,
+    subject_by_name: &HashMap<String, String>,
+) -> Result<String, String> {
+    if let Some(id) = c.get("subjectId").and_then(|v| v.as_str()) {
+        return Ok(id.to_string());
+    }
+    if let Some(name) = c.get("subjectName").and_then(|v| v.as_str()) {
+        if let Some(id) = subject_by_name.get(name) {
+            return Ok(id.clone());
+        }
+        if let Some(id) = conn
+            .query_row(
+                "SELECT id FROM subjects WHERE name = ?1 LIMIT 1",
+                params![name],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+        {
+            return Ok(id);
+        }
+    }
+    Ok(fallback.to_string())
+}
+
+fn resolve_unit_for_content(
+    conn: &rusqlite::Connection,
+    c: &Value,
+    subject_id: &str,
+    ts: &str,
+    created: &mut Value,
+) -> Result<Option<String>, String> {
+    if let Some(id) = c.get("unitId").and_then(|v| v.as_str()) {
+        return Ok(Some(id.to_string()));
+    }
+    if let Some(name) = c.get("unitName").and_then(|v| v.as_str()) {
+        if let Some(id) = find_unit_by_name(conn, subject_id, name) {
+            return Ok(Some(id));
+        }
+        let uid = new_id();
+        conn.execute(
+            "INSERT INTO units (id, subject_id, name, position, created_at, updated_at)
+             VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+            params![uid, subject_id, name, ts, ts],
+        )
+        .map_err(|e| e.to_string())?;
+        bump(created, "units");
+        return Ok(Some(uid));
+    }
+    Ok(None)
+}
+
+fn resolve_named_subject(
+    conn: &rusqlite::Connection,
+    item: &Value,
+    subject_by_name: &HashMap<String, String>,
+) -> Result<Option<String>, String> {
+    if let Some(name) = item.get("subjectName").and_then(|v| v.as_str()) {
+        if let Some(id) = subject_by_name.get(name) {
+            return Ok(Some(id.clone()));
+        }
+        return Ok(conn
+            .query_row(
+                "SELECT id FROM subjects WHERE name = ?1 LIMIT 1",
+                params![name],
+                |r| r.get(0),
+            )
+            .ok());
+    }
+    Ok(None)
+}
+
+fn resolve_named_content(
+    conn: &rusqlite::Connection,
+    item: &Value,
+    content_by_title: &HashMap<String, String>,
+) -> Result<Option<String>, String> {
+    if let Some(title) = item.get("contentTitle").and_then(|v| v.as_str()) {
+        return Ok(resolve_content_title(conn, title, content_by_title));
+    }
+    Ok(None)
+}
+
+fn resolve_content_title(
+    conn: &rusqlite::Connection,
+    title: &str,
+    content_by_title: &HashMap<String, String>,
+) -> Option<String> {
+    if let Some(id) = content_by_title.get(title) {
+        return Some(id.clone());
+    }
+    conn.query_row(
+        "SELECT id FROM contents WHERE title = ?1 AND deleted_at IS NULL LIMIT 1",
+        params![title],
+        |r| r.get(0),
+    )
+    .ok()
 }
 
 #[tauri::command]
