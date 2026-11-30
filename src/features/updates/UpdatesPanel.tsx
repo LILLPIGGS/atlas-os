@@ -128,14 +128,15 @@ export function UpdatesPanel() {
       }
       let downloaded = 0;
       let total = 0;
-      await update.downloadAndInstall((event) => {
-        if (event.event === "Started") {
-          total = event.data.contentLength ?? 0;
-        } else if (event.event === "Progress") {
-          downloaded += event.data.chunkLength;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await update.downloadAndInstall((event: any) => {
+        if (event?.event === "Started") {
+          total = event.data?.contentLength ?? 0;
+        } else if (event?.event === "Progress") {
+          downloaded += event.data?.chunkLength ?? 0;
           const pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
           setState({ kind: "downloading", progress: pct });
-        } else if (event.event === "Finished") {
+        } else if (event?.event === "Finished") {
           setState({ kind: "downloading", progress: 100 });
         }
       });
