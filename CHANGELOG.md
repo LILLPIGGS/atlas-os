@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — 2026-11-30
+
+### Corrigido
+
+- Build do Release: import `Serialize` em `list_incorrect_attempts`
+
 ## 0.3.0 — 2026-11-30
 
 ### Adicionado

@@ -1,9 +1,16 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.3.0";
+const CURRENT = "0.3.1";
 
 const RELEASES = [
+  {
+    version: "0.3.1",
+    title: "Correção do build de release",
+    items: [
+      "Corrige compilação do Caderno de erros no Windows CI",
+    ],
+  },
   {
     version: "0.3.0",
     title: "Usabilidade & organização",

@@ -1,6 +1,6 @@
 use crate::db::{log_activity, new_id, now, with_db, DbState, Exercise, ExerciseAttempt};
 use rusqlite::{params, OptionalExtension};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 #[derive(Debug, Deserialize)]
