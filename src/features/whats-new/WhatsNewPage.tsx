@@ -1,9 +1,20 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.4.1";
+const CURRENT = "0.4.5";
 
 const RELEASES = [
+  {
+    version: "0.4.5",
+    title: "Mind Map Refinement & Usability",
+    items: [
+      "Menu lateral agrupado: Estudos, Ferramentas e Configurações",
+      "Central de Estudos unificada com abas e filtros acadêmicos",
+      "Mapas mentais profissionais (ortogonal/curva, pontos, grade, auto-layout)",
+      "Calculadora científica, construtor de gráficos e conversor SI",
+      "Roadmap 0.5.x / I Atlas publicado (planejamento)",
+    ],
+  },
   {
     version: "0.4.1",
     title: "Hotfix — mapas mentais e PDF",

@@ -1,30 +1,100 @@
-import { NavLink } from "react-router-dom";
+import { useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import {
   BarChart3,
   BookMarked,
   BookOpen,
-  BookX,
-  Brain,
   Calculator,
-  CalendarDays,
   CalendarRange,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
-  DatabaseBackup,
-  GitBranch,
-  HelpCircle,
   LayoutDashboard,
-  Megaphone,
-  MessageCircleQuestion,
-  NotebookPen,
   Settings,
   Sparkles,
-  Timer,
-  Trash2,
+  Wrench,
+  NotebookPen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { t } from "@/i18n/pt-BR";
+
+type NavItem = { to: string; label: string; end?: boolean };
+type NavGroup = {
+  id: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  to?: string;
+  end?: boolean;
+  children?: NavItem[];
+};
+
+const GROUPS: NavGroup[] = [
+  { id: "panel", label: "Painel", icon: LayoutDashboard, to: "/", end: true },
+  {
+    id: "academic",
+    label: "Acadêmico",
+    icon: BookOpen,
+    children: [
+      { to: "/academic", label: "Cursos e disciplinas", end: true },
+      { to: "/planning", label: "Planejamento" },
+    ],
+  },
+  {
+    id: "semester",
+    label: "Semestre",
+    icon: CalendarRange,
+    to: "/academic/semesters",
+  },
+  {
+    id: "study",
+    label: "Central de Estudos",
+    icon: NotebookPen,
+    children: [
+      { to: "/study/notes", label: "Anotações" },
+      { to: "/study/doubts", label: "Dúvidas" },
+      { to: "/study/exercises", label: "Exercícios" },
+      { to: "/study/errors", label: "Caderno de erros" },
+      { to: "/study/simulados", label: "Simulados" },
+      { to: "/study/flashcards", label: "Flashcards" },
+    ],
+  },
+  { id: "library", label: "Biblioteca", icon: BookMarked, to: "/library" },
+  {
+    id: "tools",
+    label: "Ferramentas",
+    icon: Wrench,
+    children: [
+      { to: "/tools/mindmaps", label: "Mapas mentais" },
+      { to: "/tools/calculator", label: "Calculadora" },
+      { to: "/tools/graphs", label: "Gráficos" },
+      { to: "/tools/converter", label: "Conversor" },
+      { to: "/tools/extras", label: "Bases e constantes" },
+    ],
+  },
+  { id: "stats", label: "Estatísticas", icon: BarChart3, to: "/stats" },
+  { id: "ai", label: "Central de IA", icon: Sparkles, to: "/ai" },
+  {
+    id: "settings",
+    label: "Configurações",
+    icon: Settings,
+    children: [
+      { to: "/settings", label: "Preferências", end: true },
+      { to: "/settings/backup", label: "Backup" },
+      { to: "/settings/trash", label: "Lixeira" },
+      { to: "/settings/help", label: "Ajuda" },
+      { to: "/settings/whats-new", label: "Novidades" },
+    ],
+  },
+];
+
+function pathInGroup(pathname: string, group: NavGroup): boolean {
+  if (group.to) {
+    if (group.end) return pathname === group.to || pathname === `${group.to}/`;
+    return pathname === group.to || pathname.startsWith(`${group.to}/`);
+  }
+  return (group.children ?? []).some(
+    (c) => pathname === c.to || pathname.startsWith(`${c.to}/`) || (c.end && pathname === c.to),
+  );
+}
 
 export function Sidebar({
   collapsed,
@@ -33,29 +103,22 @@ export function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
 }) {
-  const nav = t().nav;
-  const links = [
-    { to: "/", label: nav.dashboard, icon: LayoutDashboard },
-    { to: "/academic", label: nav.academic, icon: BookOpen },
-    { to: "/academic/semesters", label: "Semestres", icon: CalendarRange },
-    { to: "/study", label: nav.study, icon: NotebookPen },
-    { to: "/doubts", label: "Caderno de dúvidas", icon: MessageCircleQuestion },
-    { to: "/exercises", label: nav.exercises, icon: ClipboardList },
-    { to: "/errors", label: nav.errors, icon: BookX },
-    { to: "/simulados", label: nav.simulados, icon: Timer },
-    { to: "/flashcards", label: nav.flashcards, icon: Brain },
-    { to: "/library", label: "Biblioteca", icon: BookMarked },
-    { to: "/mindmaps", label: "Mapas mentais", icon: GitBranch },
-    { to: "/tools", label: "Ferramentas", icon: Calculator },
-    { to: "/planning", label: nav.planning, icon: CalendarDays },
-    { to: "/stats", label: nav.stats, icon: BarChart3 },
-    { to: "/ai", label: nav.ai, icon: Sparkles },
-    { to: "/trash", label: nav.trash, icon: Trash2 },
-    { to: "/help", label: nav.help, icon: HelpCircle },
-    { to: "/whats-new", label: nav.whatsNew, icon: Megaphone },
-    { to: "/backup", label: nav.backup, icon: DatabaseBackup },
-    { to: "/settings", label: nav.settings, icon: Settings },
-  ];
+  const location = useLocation();
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    for (const g of GROUPS) {
+      if (g.children) init[g.id] = pathInGroup(location.pathname, g);
+    }
+    return init;
+  });
+
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+      isActive
+        ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+        : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-soft)] hover:text-[var(--color-text)]",
+    );
 
   return (
     <aside
@@ -88,27 +151,88 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
-        {links.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
-                isActive
-                  ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
-                  : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-soft)] hover:text-[var(--color-text)]",
-              )
-            }
-            title={label}
-          >
-            <Icon size={18} className="shrink-0" />
-            {!collapsed && <span className="truncate">{label}</span>}
-          </NavLink>
-        ))}
+      <nav className="flex-1 space-y-1 overflow-y-auto p-2">
+        {GROUPS.map((group) => {
+          const Icon = group.icon;
+          const active = pathInGroup(location.pathname, group);
+
+          if (!group.children) {
+            return (
+              <NavLink
+                key={group.id}
+                to={group.to!}
+                end={group.end}
+                className={linkClass}
+                title={group.label}
+              >
+                <Icon size={18} className="shrink-0" />
+                {!collapsed && <span className="truncate">{group.label}</span>}
+              </NavLink>
+            );
+          }
+
+          if (collapsed) {
+            const first = group.children[0];
+            return (
+              <NavLink key={group.id} to={first.to} className={linkClass} title={group.label}>
+                <Icon size={18} className="shrink-0" />
+              </NavLink>
+            );
+          }
+
+          const expanded = open[group.id] ?? active;
+          return (
+            <div key={group.id} className="space-y-0.5">
+              <button
+                type="button"
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+                  active
+                    ? "text-[var(--color-text)]"
+                    : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-soft)] hover:text-[var(--color-text)]",
+                )}
+                onClick={() => setOpen((s) => ({ ...s, [group.id]: !expanded }))}
+              >
+                <Icon size={18} className="shrink-0" />
+                <span className="flex-1 truncate text-left font-medium">{group.label}</span>
+                <ChevronDown
+                  size={14}
+                  className={cn("shrink-0 transition-transform", expanded ? "rotate-0" : "-rotate-90")}
+                />
+              </button>
+              {expanded && (
+                <div className="ml-3 space-y-0.5 border-l border-[var(--color-border-subtle)] pl-2">
+                  {group.children.map((child) => (
+                    <NavLink
+                      key={child.to}
+                      to={child.to}
+                      end={child.end}
+                      className={({ isActive }) =>
+                        cn(
+                          "block rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
+                          isActive
+                            ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                            : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-soft)] hover:text-[var(--color-text)]",
+                        )
+                      }
+                    >
+                      {child.label}
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
+
+      {!collapsed && (
+        <div className="border-t border-[var(--color-border-subtle)] px-3 py-2 text-[10px] text-[var(--color-text-faint)]">
+          <span className="inline-flex items-center gap-1">
+            <Calculator size={10} /> 0.4.5
+          </span>
+        </div>
+      )}
     </aside>
   );
 }

@@ -1,4 +1,4 @@
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ThemeProvider } from "@/app/ThemeProvider";
@@ -6,6 +6,7 @@ import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { AcademicPage } from "@/features/academic/AcademicPage";
 import { SubjectDetailPage } from "@/features/academic/SubjectDetailPage";
 import { UnitDetailPage } from "@/features/academic/UnitDetailPage";
+import { StudyCenterLayout } from "@/features/study/StudyCenterLayout";
 import { StudyHubPage } from "@/features/study/StudyHubPage";
 import { ContentPage } from "@/features/study/ContentPage";
 import { ExercisesPage } from "@/features/exercises/ExercisesPage";
@@ -13,6 +14,7 @@ import { ExerciseDetailPage } from "@/features/exercises/ExerciseDetailPage";
 import { PlanningPage } from "@/features/planning/PlanningPage";
 import { AiHubPage } from "@/features/ai-hub/AiHubPage";
 import { BackupPage } from "@/features/backup/BackupPage";
+import { SettingsLayout } from "@/features/settings/SettingsLayout";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { FlashcardsPage } from "@/features/flashcards/FlashcardsPage";
 import { StatsPage } from "@/features/stats/StatsPage";
@@ -23,7 +25,11 @@ import { SimuladosPage } from "@/features/simulados/SimuladosPage";
 import { TrashPage } from "@/features/trash/TrashPage";
 import { DoubtsPage } from "@/features/doubts/DoubtsPage";
 import { LibraryPage } from "@/features/library/LibraryPage";
-import { EngineeringToolsPage } from "@/features/tools/EngineeringToolsPage";
+import { ToolsLayout } from "@/features/tools/ToolsLayout";
+import { EngineeringExtrasPage } from "@/features/tools/EngineeringExtrasPage";
+import { ScientificCalculatorPage } from "@/features/tools/ScientificCalculatorPage";
+import { UnitConverterPage } from "@/features/tools/UnitConverterPage";
+import { GraphBuilderPage } from "@/features/tools/GraphBuilderPage";
 import { MindMapsPage } from "@/features/mindmaps/MindMapsPage";
 import { SemestersPage } from "@/features/academic/SemestersPage";
 
@@ -39,26 +45,57 @@ export default function App() {
               <Route path="academic/subjects/:id" element={<SubjectDetailPage />} />
               <Route path="academic/semesters" element={<SemestersPage />} />
               <Route path="units/:id" element={<UnitDetailPage />} />
-              <Route path="study" element={<StudyHubPage />} />
-              <Route path="study/:id" element={<ContentPage />} />
-              <Route path="doubts" element={<DoubtsPage />} />
-              <Route path="exercises" element={<ExercisesPage />} />
-              <Route path="exercises/:id" element={<ExerciseDetailPage />} />
-              <Route path="errors" element={<ErrorNotebookPage />} />
-              <Route path="simulados" element={<SimuladosPage />} />
-              <Route path="flashcards" element={<FlashcardsPage />} />
+
+              <Route path="study" element={<StudyCenterLayout />}>
+                <Route index element={<Navigate to="notes" replace />} />
+                <Route path="notes" element={<StudyHubPage />} />
+                <Route path="doubts" element={<DoubtsPage />} />
+                <Route path="exercises" element={<ExercisesPage />} />
+                <Route path="exercises/:id" element={<ExerciseDetailPage />} />
+                <Route path="errors" element={<ErrorNotebookPage />} />
+                <Route path="simulados" element={<SimuladosPage />} />
+                <Route path="flashcards" element={<FlashcardsPage />} />
+                <Route path=":id" element={<ContentPage />} />
+              </Route>
+
               <Route path="library" element={<LibraryPage />} />
-              <Route path="mindmaps" element={<MindMapsPage />} />
-              <Route path="tools" element={<EngineeringToolsPage />} />
+
+              <Route path="tools" element={<ToolsLayout />}>
+                <Route index element={<Navigate to="mindmaps" replace />} />
+                <Route path="mindmaps" element={<MindMapsPage />} />
+                <Route path="calculator" element={<ScientificCalculatorPage />} />
+                <Route path="graphs" element={<GraphBuilderPage />} />
+                <Route path="converter" element={<UnitConverterPage />} />
+                <Route path="extras" element={<EngineeringExtrasPage />} />
+              </Route>
+
               <Route path="planning" element={<PlanningPage />} />
               <Route path="stats" element={<StatsPage />} />
               <Route path="ai" element={<AiHubPage />} />
-              <Route path="trash" element={<TrashPage />} />
-              <Route path="help" element={<HelpPage />} />
-              <Route path="help/:tutorialId" element={<HelpPage />} />
-              <Route path="whats-new" element={<WhatsNewPage />} />
-              <Route path="backup" element={<BackupPage />} />
-              <Route path="settings" element={<SettingsPage />} />
+
+              <Route path="settings" element={<SettingsLayout />}>
+                <Route index element={<SettingsPage />} />
+                <Route path="backup" element={<BackupPage />} />
+                <Route path="trash" element={<TrashPage />} />
+                <Route path="help" element={<HelpPage />} />
+                <Route path="help/:tutorialId" element={<HelpPage />} />
+                <Route path="whats-new" element={<WhatsNewPage />} />
+              </Route>
+
+              {/* Compatibilidade com rotas antigas */}
+              <Route path="doubts" element={<Navigate to="/study/doubts" replace />} />
+              <Route path="exercises" element={<Navigate to="/study/exercises" replace />} />
+              <Route path="exercises/:id" element={<ExerciseDetailRedirect />} />
+              <Route path="errors" element={<Navigate to="/study/errors" replace />} />
+              <Route path="simulados" element={<Navigate to="/study/simulados" replace />} />
+              <Route path="flashcards" element={<Navigate to="/study/flashcards" replace />} />
+              <Route path="mindmaps" element={<Navigate to="/tools/mindmaps" replace />} />
+              <Route path="backup" element={<Navigate to="/settings/backup" replace />} />
+              <Route path="trash" element={<Navigate to="/settings/trash" replace />} />
+              <Route path="help" element={<Navigate to="/settings/help" replace />} />
+              <Route path="help/:tutorialId" element={<HelpRedirect />} />
+              <Route path="whats-new" element={<Navigate to="/settings/whats-new" replace />} />
+
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
@@ -66,4 +103,14 @@ export default function App() {
       </ToastProvider>
     </ThemeProvider>
   );
+}
+
+function ExerciseDetailRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/study/exercises/${id}`} replace />;
+}
+
+function HelpRedirect() {
+  const { tutorialId } = useParams();
+  return <Navigate to={`/settings/help/${tutorialId}`} replace />;
 }

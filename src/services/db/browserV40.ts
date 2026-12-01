@@ -34,6 +34,19 @@ export interface MindMap {
   updatedAt: string;
 }
 
+export interface SavedGraph {
+  id: string;
+  title: string;
+  kind: string;
+  payloadJson: string;
+  subjectId?: string | null;
+  unitId?: string | null;
+  contentId?: string | null;
+  deletedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ErrorEntry {
   id: string;
   exerciseId?: string | null;
@@ -86,6 +99,7 @@ interface V40Store {
   doubts: StudyDoubt[];
   library: LibraryItem[];
   mindMaps: MindMap[];
+  savedGraphs: SavedGraph[];
   errorEntries: ErrorEntry[];
   simuladoRuns: SimuladoRun[];
   grades: GradeEntry[];
@@ -97,6 +111,7 @@ function empty(): V40Store {
     doubts: [],
     library: [],
     mindMaps: [],
+    savedGraphs: [],
     errorEntries: [],
     simuladoRuns: [],
     grades: [],
@@ -250,6 +265,54 @@ export const browserV40 = {
   deleteMindMap(id: string) {
     const s = load();
     const row = s.mindMaps.find((x) => x.id === id);
+    if (row) {
+      row.deletedAt = nowIso();
+      save(s);
+    }
+  },
+
+  listSavedGraphs() {
+    return (load().savedGraphs ?? []).filter((g) => !g.deletedAt);
+  },
+
+  createSavedGraph(input: {
+    title: string;
+    kind?: string;
+    payloadJson?: string;
+    subjectId?: string;
+    unitId?: string;
+    contentId?: string;
+  }) {
+    const s = load();
+    if (!s.savedGraphs) s.savedGraphs = [];
+    const row: SavedGraph = {
+      id: uid(),
+      title: input.title,
+      kind: input.kind ?? "functions",
+      payloadJson: input.payloadJson ?? "{}",
+      subjectId: input.subjectId,
+      unitId: input.unitId,
+      contentId: input.contentId,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.savedGraphs.unshift(row);
+    save(s);
+    return row;
+  },
+
+  updateSavedGraph(id: string, patch: Partial<SavedGraph>) {
+    const s = load();
+    const row = (s.savedGraphs ?? []).find((x) => x.id === id);
+    if (!row) throw new Error("Gráfico não encontrado");
+    Object.assign(row, patch, { updatedAt: nowIso() });
+    save(s);
+    return row;
+  },
+
+  deleteSavedGraph(id: string) {
+    const s = load();
+    const row = (s.savedGraphs ?? []).find((x) => x.id === id);
     if (row) {
       row.deletedAt = nowIso();
       save(s);

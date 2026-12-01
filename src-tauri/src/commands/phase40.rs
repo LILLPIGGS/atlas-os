@@ -558,6 +558,81 @@ pub fn delete_mind_map(state: State<DbState>, id: String) -> Result<(), String> 
 }
 
 #[tauri::command]
+pub fn list_saved_graphs(state: State<DbState>) -> Result<Value, String> {
+    with_db(&state, |conn| query_table_json(conn, "saved_graphs", "deleted_at IS NULL"))
+}
+
+#[tauri::command]
+pub fn create_saved_graph(state: State<DbState>, input: Value) -> Result<Value, String> {
+    with_db(&state, |conn| {
+        let id = new_id();
+        let ts = now();
+        let payload = input
+            .get("payloadJson")
+            .and_then(|v| v.as_str())
+            .unwrap_or("{}");
+        conn.execute(
+            "INSERT INTO saved_graphs (id, title, kind, payload_json, subject_id, unit_id, content_id, created_at, updated_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![
+                id,
+                input.get("title").and_then(|v| v.as_str()).unwrap_or("Gráfico"),
+                input.get("kind").and_then(|v| v.as_str()).unwrap_or("functions"),
+                payload,
+                input.get("subjectId").and_then(|v| v.as_str()),
+                input.get("unitId").and_then(|v| v.as_str()),
+                input.get("contentId").and_then(|v| v.as_str()),
+                ts,
+                ts
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(json!({
+            "id": id,
+            "title": input.get("title"),
+            "kind": input.get("kind"),
+            "payloadJson": payload,
+            "createdAt": ts,
+            "updatedAt": ts
+        }))
+    })
+}
+
+#[tauri::command]
+pub fn update_saved_graph(state: State<DbState>, id: String, patch: Value) -> Result<Value, String> {
+    with_db(&state, |conn| {
+        let ts = now();
+        if let Some(t) = patch.get("title").and_then(|v| v.as_str()) {
+            conn.execute(
+                "UPDATE saved_graphs SET title = ?1, updated_at = ?2 WHERE id = ?3",
+                params![t, ts, id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if let Some(p) = patch.get("payloadJson").and_then(|v| v.as_str()) {
+            conn.execute(
+                "UPDATE saved_graphs SET payload_json = ?1, updated_at = ?2 WHERE id = ?3",
+                params![p, ts, id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if let Some(k) = patch.get("kind").and_then(|v| v.as_str()) {
+            conn.execute(
+                "UPDATE saved_graphs SET kind = ?1, updated_at = ?2 WHERE id = ?3",
+                params![k, ts, id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "id": id, "updatedAt": ts }))
+    })
+}
+
+#[tauri::command]
+pub fn delete_saved_graph(state: State<DbState>, id: String) -> Result<(), String> {
+    soft_delete(&state, "saved_graphs", &id)
+}
+
+#[tauri::command]
 pub fn list_error_entries(state: State<DbState>) -> Result<Value, String> {
     with_db(&state, |conn| query_table_json(conn, "error_entries", "deleted_at IS NULL"))
 }

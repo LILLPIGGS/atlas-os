@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.5 — 2026-12-01 — Mind Map Refinement & Usability Improvements
+
+### Alterado
+- Menu lateral reorganizado: Painel, Acadêmico, Semestre, Central de Estudos, Biblioteca, Ferramentas, Estatísticas, Central de IA, Configurações
+- Central de Estudos unificada (anotações, dúvidas, exercícios, erros, simulados, flashcards) com filtros acadêmicos
+- Mapas mentais: conexões reta/curva/ortogonal, waypoints, portas, grade/snap, alinhamento, distribuição, auto-layout com desfazer, zoom/pan
+- Calculadora científica com teclado, histórico, Ans/memória, DEG/RAD (mathjs)
+- Conversor de unidades ampliado (SI + elétricas + temperatura)
+- Roadmap oficial da família 0.5.x / I Atlas (somente planejamento)
+
+### Adicionado
+- Construtor de gráficos (funções, tabela, dispersão, barras, salvar/exportar)
+- Migração `006_phase045.sql` (`saved_graphs`)
+
+### Preservado
+- Dados, atlas-ai-v1, biblioteca PDF, identidade visual
+
 ## 0.4.1 — 2026-12-01 — Hotfix mapas mentais e PDF
 
 ### Corrigido

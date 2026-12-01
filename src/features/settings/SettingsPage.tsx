@@ -25,7 +25,7 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div>
-        <h1 className="font-serif text-2xl font-semibold">Configurações</h1>
+        <h2 className="text-lg font-semibold">Preferências</h2>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
           Preferências locais do Atlas · versão {version || "…"}
         </p>
@@ -62,11 +62,11 @@ export function SettingsPage() {
         </div>
         <p className="text-xs text-[var(--color-text-muted)]">
           Veja também{" "}
-          <Link className="text-[var(--color-accent)]" to="/whats-new">
+          <Link className="text-[var(--color-accent)]" to="/settings/whats-new">
             Novidades
           </Link>{" "}
           e a{" "}
-          <Link className="text-[var(--color-accent)]" to="/help/updates">
+          <Link className="text-[var(--color-accent)]" to="/settings/help/updates">
             ajuda de atualização
           </Link>
           .

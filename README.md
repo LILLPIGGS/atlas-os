@@ -2,7 +2,7 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.4.1 — Hotfix mapas mentais e PDF
+## Versão atual: 0.4.5 — Mind Map Refinement & Usability Improvements
 
 - Símbolo oficial do Atlas no app e no instalador
 - Navegação contínua entre aulas + Caderno de Dúvidas

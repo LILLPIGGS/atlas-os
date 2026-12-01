@@ -615,6 +615,30 @@ export const api = {
       ? call<void>("delete_mind_map", { id })
       : Promise.resolve(browserV40.deleteMindMap(id)),
 
+  listSavedGraphs: () =>
+    isTauri()
+      ? call<import("@/services/db/browserV40").SavedGraph[]>("list_saved_graphs")
+      : Promise.resolve(browserV40.listSavedGraphs()),
+  createSavedGraph: (input: {
+    title: string;
+    kind?: string;
+    payloadJson?: string;
+    subjectId?: string;
+    unitId?: string;
+    contentId?: string;
+  }) =>
+    isTauri()
+      ? call("create_saved_graph", { input })
+      : Promise.resolve(browserV40.createSavedGraph(input)),
+  updateSavedGraph: (id: string, patch: Partial<import("@/services/db/browserV40").SavedGraph>) =>
+    isTauri()
+      ? call("update_saved_graph", { id, patch })
+      : Promise.resolve(browserV40.updateSavedGraph(id, patch)),
+  deleteSavedGraph: (id: string) =>
+    isTauri()
+      ? call<void>("delete_saved_graph", { id })
+      : Promise.resolve(browserV40.deleteSavedGraph(id)),
+
   listErrorEntries: () =>
     isTauri()
       ? call<import("@/services/db/browserV40").ErrorEntry[]>("list_error_entries")
