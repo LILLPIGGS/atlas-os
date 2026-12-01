@@ -9,7 +9,12 @@
 - [x] IATLAS Core Alpha — conhecimento fechado + recuperação local
 - [x] Credenciais fora de backups acadêmicos / listagens mascaradas
 
-## Família 0.5.x (planejado — não implementado além de 0.5.0)
+## ATLAS 0.5.0.1 — Security Patch ✅ (local; sem publicação remota neste ciclo)
+
+- [x] Cofre de API keys + proxy Rust + hardening backup/biblioteca/CSP
+- [x] `SECURITY_AUDIT.md` + comandos Gitleaks para o usuário
+
+## Família 0.5.x (planejado — não iniciar 0.5.1 sem autorização)
 
 ### 0.5.1 — Document Intelligence
 PDFs, OCR, capítulos, indexação documental

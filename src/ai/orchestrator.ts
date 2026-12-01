@@ -5,9 +5,7 @@ import {
   retrieveAcademicKnowledge,
   validateSources,
 } from "@/ai/iatlas";
-import { getAiSecrets } from "@/ai/credentials";
-import { openaiChatStream } from "@/ai/providers/openai";
-import { anthropicChatStream } from "@/ai/providers/anthropic";
+import { getAiSecrets, streamAnthropicViaHost, streamOpenAiViaHost } from "@/ai/credentials";
 import type { AiContextScope, AiSource, AssistantId, StreamHandlers } from "@/ai/types";
 
 const IATLAS_SYSTEM = `Você é o IATLAS, assistente acadêmico do aplicativo ATLAS.
@@ -63,15 +61,19 @@ export async function runAssistantTurn(opts: {
 
     const contextBlock = buildReasoningContext(bundle);
     const validatedBundleSources = validateSources(bundle.sources, bundle).sources;
+    const handlers = {
+      onToken: opts.handlers?.onToken,
+      onDone: opts.handlers?.onDone,
+      signal: opts.handlers?.signal,
+    };
 
     if (secrets.iatlasEngine === "openai") {
-      if (!secrets.openaiApiKey) {
+      if (!secrets.openaiConfigured) {
         throw new Error(
           "Chave da API OpenAI não configurada. Configure em Configurações → Diagnóstico / IA, ou use o motor local.",
         );
       }
-      const content = await openaiChatStream({
-        apiKey: secrets.openaiApiKey,
+      const content = await streamOpenAiViaHost({
         model: secrets.openaiModel || "gpt-4o-mini",
         messages: [
           {
@@ -81,7 +83,7 @@ export async function runAssistantTurn(opts: {
           ...opts.history.slice(-8).map((m) => ({ role: m.role, content: m.content })),
           { role: "user", content: opts.userMessage },
         ],
-        handlers: opts.handlers || {},
+        ...handlers,
       });
       return {
         content,
@@ -92,20 +94,19 @@ export async function runAssistantTurn(opts: {
     }
 
     if (secrets.iatlasEngine === "anthropic") {
-      if (!secrets.anthropicApiKey) {
+      if (!secrets.anthropicConfigured) {
         throw new Error(
           "Chave da API Anthropic não configurada. Configure em Configurações → Diagnóstico / IA, ou use o motor local.",
         );
       }
-      const content = await anthropicChatStream({
-        apiKey: secrets.anthropicApiKey,
+      const content = await streamAnthropicViaHost({
         model: secrets.anthropicModel || "claude-sonnet-4-20250514",
         system: `${IATLAS_SYSTEM}\n\nCONTEXTO ACADEMICO:\n${contextBlock}`,
         messages: [
           ...opts.history.slice(-8),
           { role: "user", content: opts.userMessage },
         ],
-        handlers: opts.handlers || {},
+        ...handlers,
       });
       return {
         content,
@@ -115,7 +116,6 @@ export async function runAssistantTurn(opts: {
       };
     }
 
-    // Fallback se engine desconhecida
     const local = reasonLocally(bundle);
     opts.handlers?.onToken?.(local.content);
     opts.handlers?.onDone?.(local.content);
@@ -128,13 +128,12 @@ export async function runAssistantTurn(opts: {
   }
 
   if (opts.assistant === "openai") {
-    if (!secrets.openaiApiKey) {
+    if (!secrets.openaiConfigured) {
       throw new Error(
         "GPT requer chave da API OpenAI. Assinatura ChatGPT web não inclui automaticamente créditos de API. Configure em Diagnóstico / IA.",
       );
     }
-    const content = await openaiChatStream({
-      apiKey: secrets.openaiApiKey,
+    const content = await streamOpenAiViaHost({
       model: secrets.openaiModel || "gpt-4o-mini",
       messages: [
         {
@@ -145,8 +144,10 @@ export async function runAssistantTurn(opts: {
         ...opts.history.slice(-12),
         { role: "user", content: opts.userMessage },
       ],
-      handlers: opts.handlers || {},
+      onToken: opts.handlers?.onToken,
+      signal: opts.handlers?.signal,
     });
+    opts.handlers?.onDone?.(content);
     return {
       content,
       sources: [],
@@ -156,13 +157,12 @@ export async function runAssistantTurn(opts: {
   }
 
   if (opts.assistant === "anthropic") {
-    if (!secrets.anthropicApiKey) {
+    if (!secrets.anthropicConfigured) {
       throw new Error(
         "Claude requer chave da API Anthropic. Configure em Diagnóstico / IA. Não use sessões de navegador não oficiais.",
       );
     }
-    const content = await anthropicChatStream({
-      apiKey: secrets.anthropicApiKey,
+    const content = await streamAnthropicViaHost({
       model: secrets.anthropicModel || "claude-sonnet-4-20250514",
       system:
         "Você é o assistente Claude integrado ao ATLAS. Você NÃO recebe automaticamente os materiais acadêmicos do usuário.",
@@ -170,8 +170,10 @@ export async function runAssistantTurn(opts: {
         ...opts.history.slice(-12),
         { role: "user", content: opts.userMessage },
       ],
-      handlers: opts.handlers || {},
+      onToken: opts.handlers?.onToken,
+      signal: opts.handlers?.signal,
     });
+    opts.handlers?.onDone?.(content);
     return {
       content,
       sources: [],

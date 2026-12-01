@@ -1,19 +1,8 @@
 use crate::db::{with_db, DbState};
+use crate::security::is_secret_setting_key;
 use rusqlite::params;
 use serde_json::{json, Value};
 use tauri::State;
-
-#[tauri::command]
-pub fn get_setting(state: State<DbState>, key: String) -> Result<Option<String>, String> {
-    with_db(&state, |conn| {
-        conn.query_row(
-            "SELECT value FROM settings WHERE key = ?1",
-            params![key],
-            |r| r.get(0),
-        )
-        .optional_result()
-    })
-}
 
 trait OptionalResult<T> {
     fn optional_result(self) -> Result<Option<T>, String>;
@@ -30,7 +19,28 @@ impl<T> OptionalResult<T> for Result<T, rusqlite::Error> {
 }
 
 #[tauri::command]
+pub fn get_setting(state: State<DbState>, key: String) -> Result<Option<String>, String> {
+    if is_secret_setting_key(&key) {
+        // Credenciais não saem mais via settings — use ai_api_key_status / cofre OS.
+        return Ok(None);
+    }
+    with_db(&state, |conn| {
+        conn.query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![key],
+            |r| r.get(0),
+        )
+        .optional_result()
+    })
+}
+
+#[tauri::command]
 pub fn set_setting(state: State<DbState>, key: String, value: String) -> Result<(), String> {
+    if is_secret_setting_key(&key) {
+        return Err(
+            "Credenciais de API não podem ser gravadas em settings. Use set_ai_api_key.".into(),
+        );
+    }
     with_db(&state, |conn| {
         conn.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
@@ -40,11 +50,6 @@ pub fn set_setting(state: State<DbState>, key: String, value: String) -> Result<
         .map_err(|e| e.to_string())?;
         Ok(())
     })
-}
-
-fn is_secret_setting(key: &str) -> bool {
-    let k = key.to_ascii_lowercase();
-    k.contains("api_key") || k.contains("apikey") || k.contains("secret") || k.contains("token")
 }
 
 #[tauri::command]
@@ -59,18 +64,11 @@ pub fn list_settings(state: State<DbState>) -> Result<Value, String> {
         let mut map = serde_json::Map::new();
         for row in rows {
             let (k, v) = row.map_err(|e| e.to_string())?;
-            if is_secret_setting(&k) {
-                map.insert(
-                    k,
-                    json!(if v.is_empty() {
-                        ""
-                    } else {
-                        "••••••••"
-                    }),
-                );
-            } else {
-                map.insert(k, json!(v));
+            if is_secret_setting_key(&k) {
+                // Não vazar nem confirmar valor residual em settings
+                continue;
             }
+            map.insert(k, json!(v));
         }
         Ok(Value::Object(map))
     })

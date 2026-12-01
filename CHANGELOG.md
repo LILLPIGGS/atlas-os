@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0.1 — 2026-12-01 — Security Patch
+
+### Segurança
+- Credenciais de API no cofre do SO (Credential Manager / Keychain) ou fallback AES-GCM em `app_data/secure/`
+- Migração automática de chaves em texto puro fora do SQLite
+- Chamadas OpenAI/Anthropic no host Tauri (URLs fixas); chave fora do webview no desktop
+- `read_library_file` restrito à pasta da biblioteca; restore de backup valida SQLite
+- Redação de secrets em logs/erros; CSP `connect-src` com allowlist
+- `mathjs` 15.3.0; import atlas-ai-v1 com limite de tamanho e bloqueio de campos de secret
+- `SECURITY_AUDIT.md` + roteiro Gitleaks local
+
+### Não incluído
+- Sem push/release GitHub; sem avanço 0.5.1; sem mudanças de UX do IATLAS
+
 ## 0.5.0 — 2026-12-01 — Intelligent Foundation
 
 ### Adicionado

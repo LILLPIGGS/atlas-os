@@ -1,5 +1,6 @@
 mod commands;
 mod db;
+mod security;
 
 use db::{db_path, open_db, DbState};
 use std::sync::Mutex;
@@ -16,6 +17,8 @@ pub fn run() {
         .setup(|app| {
             let path = db_path(app.handle())?;
             let conn = open_db(&path)?;
+            // Migra chaves em texto puro (0.5.0) para cofre do SO / fallback cifrado
+            let _ = security::secrets::migrate_plaintext_from_db(app.handle(), &conn);
             app.manage(DbState(Mutex::new(conn)));
             Ok(())
         })
@@ -165,6 +168,12 @@ pub fn run() {
             commands::log_ai_error,
             commands::list_ai_errors,
             commands::get_diagnostics,
+            // secrets / AI providers 0.5.0.1
+            commands::set_ai_api_key,
+            commands::clear_ai_api_key,
+            commands::ai_api_key_status,
+            commands::openai_chat_stream,
+            commands::anthropic_chat_stream,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas");

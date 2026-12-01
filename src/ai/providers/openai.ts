@@ -32,7 +32,17 @@ export async function openaiChatStream(opts: {
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`OpenAI HTTP ${res.status}: ${body.slice(0, 200)}`);
+    const safe = body
+      .replace(/sk-[a-zA-Z0-9\-_]{8,}/g, "[REDACTED]")
+      .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
+      .slice(0, 200);
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("Credencial OpenAI inválida ou revogada.");
+    }
+    if (res.status === 429) {
+      throw new Error("Limite de utilização ou ausência de créditos na API OpenAI.");
+    }
+    throw new Error(`OpenAI HTTP ${res.status}: ${safe}`);
   }
 
   const reader = res.body?.getReader();

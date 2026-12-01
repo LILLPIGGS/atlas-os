@@ -738,7 +738,7 @@ export const api = {
           providers: Record<string, unknown>;
         }>("get_diagnostics")
       : Promise.resolve({
-          version: "browser",
+          version: "0.5.0.1-browser",
           dbPath: "localStorage",
           dbSizeBytes: 0,
           counts: {},
@@ -753,6 +753,7 @@ export const api = {
             iatlasEngine:
               JSON.parse(localStorage.getItem("atlas.ai.secrets.v1") || "{}").iatlasEngine ||
               "local",
+            credentialStorage: "browser-localStorage-insecure-preview",
           },
         }),
 };

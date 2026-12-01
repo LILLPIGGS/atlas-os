@@ -140,6 +140,8 @@ export const atlasAiPayloadSchema = z.object({
 
 export type AtlasAiPayload = z.infer<typeof atlasAiPayloadSchema>;
 
+const MAX_ATLAS_JSON_CHARS = 2_000_000;
+
 export function parseAtlasPayload(raw: unknown): {
   ok: true;
   data: AtlasAiPayload;
@@ -147,6 +149,27 @@ export function parseAtlasPayload(raw: unknown): {
   ok: false;
   error: string;
 } {
+  try {
+    const approx = JSON.stringify(raw);
+    if (approx.length > MAX_ATLAS_JSON_CHARS) {
+      return { ok: false, error: "Payload atlas-ai-v1 excede o tamanho máximo permitido." };
+    }
+  } catch {
+    return { ok: false, error: "Payload atlas-ai-v1 inválido." };
+  }
+  if (raw && typeof raw === "object") {
+    const keys = Object.keys(raw as object).map((k) => k.toLowerCase());
+    if (
+      keys.some((k) =>
+        ["settings", "apikeys", "api_keys", "secrets", "credentials", "tokens"].includes(k),
+      )
+    ) {
+      return {
+        ok: false,
+        error: "Payload contém campos de configuração/credenciais — importação bloqueada.",
+      };
+    }
+  }
   const result = atlasAiPayloadSchema.safeParse(raw);
   if (!result.success) {
     return {

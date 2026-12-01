@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/services/api";
-import { getAiSecrets, maskSecret, setAiSecret } from "@/ai/credentials";
+import { getAiSecrets, maskConfigured, setAiSecret } from "@/ai/credentials";
+import { APP_FULL_LABEL } from "@/lib/appVersion";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
@@ -24,8 +25,8 @@ export function DiagnosticsPanel() {
     setErrors((await api.listAiErrors(10)) as typeof errors);
     const s = await getAiSecrets();
     setMasked({
-      openai: maskSecret(s.openaiApiKey),
-      anthropic: maskSecret(s.anthropicApiKey),
+      openai: maskConfigured(s.openaiConfigured),
+      anthropic: maskConfigured(s.anthropicConfigured),
     });
     setOpenaiModel(s.openaiModel || "gpt-4o-mini");
     setAnthropicModel(s.anthropicModel || "claude-sonnet-4-20250514");
@@ -42,7 +43,8 @@ export function DiagnosticsPanel() {
       <div>
         <h2 className="text-lg font-semibold">Diagnóstico</h2>
         <p className="text-sm text-[var(--color-text-muted)]">
-          Manutenção local — credenciais nunca aparecem em texto completo aqui após salvar.
+          {APP_FULL_LABEL}. Credenciais ficam no cofre do SO (não no SQLite); nunca em texto
+          completo após salvar.
         </p>
       </div>
 
@@ -79,8 +81,10 @@ export function DiagnosticsPanel() {
       <section className="space-y-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
         <h3 className="font-semibold">Credenciais de IA (API)</h3>
         <p className="text-xs text-[var(--color-text-muted)]">
-          Assinatura ChatGPT/Claude no site não inclui automaticamente créditos de API. Chaves não
-          entram em backups acadêmicos.
+          Assinatura ChatGPT/Claude no site não inclui automaticamente créditos de API. No desktop,
+          as chaves usam Windows Credential Manager / Keychain (ou cofre cifrado local). Não entram
+          em backups acadêmicos nem em exportações. Se uma chave antiga ficou em texto puro, ela é
+          migrada na abertura e deve ser revogada se houve exposição.
         </p>
         <Field label={`OpenAI API key ${masked.openai ? `(salva: ${masked.openai})` : ""}`}>
           <Input

@@ -38,3 +38,15 @@ Thumbs.db
 .secrets/
 *.key
 *.key.pub
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+backups/
+**/app_data/
+**/secure/
+atlas.ai.secrets*.json
+gitleaks-report*.json
+**/atlas-secrets.json
+**/atlas-git-secrets.json

@@ -360,7 +360,8 @@ pub fn get_stats(
 
 #[tauri::command]
 pub fn get_app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+    // Identidade do patch de segurança (semver Cargo permanece 0.5.0)
+    "0.5.0.1".to_string()
 }
 
 #[tauri::command]

@@ -38,7 +38,17 @@ export async function anthropicChatStream(opts: {
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`Anthropic HTTP ${res.status}: ${body.slice(0, 200)}`);
+    const safe = body
+      .replace(/sk-ant-[a-zA-Z0-9\-_]{8,}/g, "[REDACTED]")
+      .replace(/sk-[a-zA-Z0-9\-_]{8,}/g, "[REDACTED]")
+      .slice(0, 200);
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("Credencial Anthropic inválida ou revogada.");
+    }
+    if (res.status === 429) {
+      throw new Error("Limite de utilização ou ausência de créditos na API Anthropic.");
+    }
+    throw new Error(`Anthropic HTTP ${res.status}: ${safe}`);
   }
 
   const reader = res.body?.getReader();

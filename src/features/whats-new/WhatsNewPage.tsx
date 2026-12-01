@@ -1,9 +1,19 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.5.0";
+const CURRENT = "0.5.0.1";
 
 const RELEASES = [
+  {
+    version: "0.5.0.1",
+    title: "Security Patch",
+    items: [
+      "Credenciais de API no cofre do SO (não mais em texto puro no SQLite)",
+      "Chamadas OpenAI/Anthropic via host Tauri (chave fora do webview)",
+      "Hardening de backup, biblioteca, logs e CSP",
+      "Documento SECURITY_AUDIT.md e roteiro Gitleaks local",
+    ],
+  },
   {
     version: "0.5.0",
     title: "Intelligent Foundation",

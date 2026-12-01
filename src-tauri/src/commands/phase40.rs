@@ -473,18 +473,25 @@ pub fn import_library_pdf(
     })
 }
 
-/// Lê bytes de um arquivo da biblioteca (caminho absoluto sob o app data ou outro path local).
+/// Lê bytes de um arquivo da biblioteca — apenas sob `app_data/library`.
 #[tauri::command]
-pub fn read_library_file(path: String) -> Result<Vec<u8>, String> {
+pub fn read_library_file(app: AppHandle, path: String) -> Result<Vec<u8>, String> {
     let cleaned = normalize_windows_path(&path);
     let p = Path::new(&cleaned);
-    if !p.is_file() {
+    let lib = library_dir(&app)?;
+    let allowed = crate::security::ensure_under_dir(&lib, p)?;
+    if !allowed.is_file() {
         return Err(format!(
-            "Arquivo local não encontrado: {cleaned}. \
+            "Arquivo local não encontrado sob a biblioteca do Atlas: {cleaned}. \
              Se o PDF original foi movido, use Importar PDF de novo."
         ));
     }
-    fs::read(p).map_err(|e| {
+    // Limite defensivo 100 MiB
+    let meta = fs::metadata(&allowed).map_err(|e| e.to_string())?;
+    if meta.len() > 100 * 1024 * 1024 {
+        return Err("Arquivo da biblioteca excede 100 MiB.".into());
+    }
+    fs::read(&allowed).map_err(|e| {
         format!(
             "Sem permissão para ler o arquivo ({e}). \
              Verifique se o antivirus ou outro app está bloqueando o PDF."

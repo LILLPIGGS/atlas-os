@@ -186,8 +186,7 @@ pub fn append_ai_message(state: State<DbState>, input: Value) -> Result<Value, S
 
 #[tauri::command]
 pub fn log_ai_error(state: State<DbState>, source: String, message: String) -> Result<(), String> {
-    // Never accept secrets in message — truncate aggressively
-    let safe = message.chars().take(500).collect::<String>();
+    let safe = crate::security::redact_secrets(&message);
     with_db(&state, |conn| {
         conn.execute(
             "INSERT INTO ai_error_log (id, source, message, created_at) VALUES (?1,?2,?3,?4)",
@@ -300,20 +299,6 @@ pub fn get_diagnostics(app: AppHandle, state: State<DbState>) -> Result<Value, S
             }
         }
 
-        let openai = conn
-            .query_row(
-                "SELECT value FROM settings WHERE key = 'ai.openai.api_key'",
-                [],
-                |r| r.get::<_, String>(0),
-            )
-            .ok();
-        let anthropic = conn
-            .query_row(
-                "SELECT value FROM settings WHERE key = 'ai.anthropic.api_key'",
-                [],
-                |r| r.get::<_, String>(0),
-            )
-            .ok();
         let iatlas_engine = conn
             .query_row(
                 "SELECT value FROM settings WHERE key = 'ai.iatlas.engine'",
@@ -322,8 +307,15 @@ pub fn get_diagnostics(app: AppHandle, state: State<DbState>) -> Result<Value, S
             )
             .unwrap_or_else(|_| "local".into());
 
+        let openai_ok =
+            crate::security::secrets::has_secret(&app, crate::security::secrets::OPENAI_ACCOUNT);
+        let anthropic_ok = crate::security::secrets::has_secret(
+            &app,
+            crate::security::secrets::ANTHROPIC_ACCOUNT,
+        );
+
         Ok(json!({
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": "0.5.0.1",
             "dbPath": path.to_string_lossy(),
             "dbSizeBytes": db_size,
             "counts": {
@@ -336,9 +328,10 @@ pub fn get_diagnostics(app: AppHandle, state: State<DbState>) -> Result<Value, S
             },
             "brokenLibraryPaths": broken,
             "providers": {
-                "openaiConfigured": openai.as_ref().map(|s| !s.is_empty()).unwrap_or(false),
-                "anthropicConfigured": anthropic.as_ref().map(|s| !s.is_empty()).unwrap_or(false),
+                "openaiConfigured": openai_ok,
+                "anthropicConfigured": anthropic_ok,
                 "iatlasEngine": iatlas_engine,
+                "credentialStorage": "os-keyring-or-encrypted-fallback",
             }
         }))
     })

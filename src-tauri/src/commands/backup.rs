@@ -216,12 +216,20 @@ pub fn create_backup(app: AppHandle, state: State<DbState>) -> Result<String, St
 #[tauri::command]
 pub fn restore_backup(app: AppHandle, state: State<DbState>, path: String) -> Result<(), String> {
     let dest = db_path(&app)?;
+    let src = std::path::Path::new(&path);
+    crate::security::looks_like_sqlite_file(src)?;
     // Close is not possible while held; copy over after checkpoint
     with_db(&state, |conn| {
         conn.execute_batch("PRAGMA wal_checkpoint(FULL);")
             .map_err(|e| e.to_string())
     })?;
-    fs::copy(&path, &dest).map_err(|e| format!("Falha ao restaurar backup: {e}"))?;
+    // Cópia atômica aproximada: escreve em arquivo temporário e renomeia
+    let tmp = dest.with_extension("db.restore-tmp");
+    fs::copy(src, &tmp).map_err(|e| format!("Falha ao restaurar backup: {e}"))?;
+    fs::rename(&tmp, &dest).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Falha ao aplicar backup restaurado: {e}")
+    })?;
     Ok(())
 }
 
