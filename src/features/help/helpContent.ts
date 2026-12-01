@@ -375,8 +375,12 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     route: "/ai",
     sections: [
       {
+        heading: "Produção e destino",
+        body: "Escolha independentemente o que produzir (disciplina, unidade, fórmulas, exercícios…) e onde adicionar na hierarquia Curso → Disciplina → Unidade → Conteúdo. O caminho do destino aparece abaixo dos seletores.",
+      },
+      {
         heading: "Fluxo",
-        body: "1) Escolha o modo (curso, disciplina, unidade, conteúdo, pacote, exercícios, flashcards…). 2) Preencha o contexto. 3) Copie o prompt. 4) Envie ao Claude/ChatGPT. 5) Cole a resposta. 6) Pré-visualize a árvore. 7) Escolha as seções. 8) Confirme.",
+        body: "1) Modalidade. 2) Destino hierárquico (e materiais do pacote, se aplicável). 3) Contexto e copiar prompt. 4) Enviar à IA. 5) Colar JSON. 6) Pré-visualizar e, se preciso, corrigir o destino. 7) Confirmar — o Atlas prioriza IDs reais, não nomes inventados pela IA.",
       },
       {
         heading: "Limitações",
@@ -388,20 +392,20 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "import",
     title: "Como importar materiais",
     category: "Central de IA",
-    summary: "Prévia em árvore e seleção de seções.",
+    summary: "Prévia com destino editável e IDs reais.",
     route: "/ai",
     sections: [
       {
         heading: "Passo a passo",
-        body: "Cole a resposta da IA → Validar e pré-visualizar → confira badges e árvore → marque cursos/disciplinas/conteúdos/exercícios/flashcards → Confirmar. Flashcards criam um baralho “Importação IA”.",
+        body: "Cole a resposta da IA → Validar e pré-visualizar → confira o destino final e a árvore → corrija curso/disciplina na prévia se necessário → marque seções → Confirmar. Materiais existentes são acrescidos, não sobrescritos automaticamente.",
       },
       {
-        heading: "Conflitos",
-        body: "Se já existir disciplina com o mesmo nome, o Atlas avisa e reutiliza a existente em vez de duplicar.",
+        heading: "Destino e conflitos",
+        body: "O destino selecionado na Central de IA tem prioridade sobre nomes do JSON. Disciplinas com o mesmo nome em cursos diferentes não se misturam: a associação usa courseId/subjectId/contentId.",
       },
       {
         heading: "Nota técnica (formato)",
-        body: "A resposta deve ser um objeto atlas-ai-v1 válido. Use “Copiar instruções do formato” na Central de IA quando for orientar o modelo.",
+        body: "Resposta atlas-ai-v1; campo opcional destination e IDs (subjectId, contentId…). Pacotes antigos sem destination continuam válidos. Use “Copiar instruções do formato” na Central de IA.",
       },
       {
         heading: "Erros comuns",

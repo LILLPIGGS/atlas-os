@@ -2,14 +2,13 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.3.5 — Refinamento e Integração
+## Versão atual: 0.3.6 — Destino hierárquico na Central de IA
 
-- Central de IA com modos de geração e contrato `atlas-ai-v1` unificado
-- Importação hierárquica (curso → disciplina → unidade → conteúdo) com prévia
-- Editor visual na Central de Estudos + Comentário da IA
-- Unidades com página própria, lixeira, exclusão em massa de exercícios
-- Dashboard com widgets fluidos e cores de domínio
-- Flashcards, estatísticas, tutoriais, atualizador (ver `docs/UPDATES.md`)
+- Produção e destino separados na Central de IA (o que gerar × onde adicionar)
+- Seletores hierárquicos e pacote de estudo com checkboxes de materiais
+- Importador prioriza IDs reais; prévia com correção de destino; merge append
+- Contrato `atlas-ai-v1` com `destination` opcional (compatível com JSONs antigos)
+- Editor visual, unidades, lixeira, flashcards, widgets, atualizador
 - Backup / exportação, temas escuro/claro, pesquisa (`Ctrl+K`), pt-BR
 
 ## Stack

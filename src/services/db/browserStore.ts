@@ -933,13 +933,36 @@ export const browserApi = {
     promptTemplate?: string;
     payload: unknown;
     apply: boolean;
+    destination?: {
+      courseId?: string;
+      courseName?: string;
+      subjectId?: string;
+      subjectName?: string;
+      unitId?: string;
+      unitName?: string;
+      contentId?: string;
+      contentTitle?: string;
+      placement?: string;
+    };
+    mergeMode?: "append" | "skip_existing" | "replace";
   }) {
     const parsed = parseAtlasPayload(input.payload);
     if (!parsed.ok) throw new Error(parsed.error);
     const data = parsed.data;
+    const dest = {
+      ...data.destination,
+      ...input.destination,
+    };
+    const mergeMode = input.mergeMode ?? "append";
     const summary = summarizeAtlasPayload(data);
     if (!input.apply) {
-      return { importId: uid(), status: "preview", summary, payload: data };
+      return {
+        importId: uid(),
+        status: "preview",
+        summary,
+        payload: data,
+        destination: dest,
+      };
     }
 
     const created = {
@@ -951,10 +974,20 @@ export const browserApi = {
       flashcards: 0,
       tasks: 0,
       studyPlans: 0,
+      materialsMerged: 0,
     };
 
     const contentIdByTitle = new Map<string, string>();
     const subjectIdByName = new Map<string, string>();
+    const courseScope = dest.courseId;
+
+    const mergeText = (existing?: string | null, incoming?: string | null) => {
+      if (!incoming?.trim()) return existing ?? undefined;
+      if (!existing?.trim()) return incoming;
+      if (mergeMode === "replace") return incoming;
+      if (mergeMode === "skip_existing") return existing;
+      return `${existing.trim()}\n\n---\n\n${incoming.trim()}`;
+    };
 
     const ensureDefaultCourse = async () => {
       const s = load();
@@ -969,7 +1002,28 @@ export const browserApi = {
       return course;
     };
 
+    const resolveTargetCourseId = async (): Promise<string> => {
+      if (dest.courseId) {
+        const found = load().courses.find((c) => c.id === dest.courseId);
+        if (found) return found.id;
+      }
+      if (dest.placement === "independent_subject") {
+        return (await ensureDefaultCourse()).id;
+      }
+      if (dest.courseName) {
+        const byName = load().courses.find(
+          (c) => c.name.toLowerCase() === dest.courseName!.toLowerCase() && !c.archived,
+        );
+        if (byName) return byName.id;
+      }
+      return (await ensureDefaultCourse()).id;
+    };
+
     const reuseOrCreateCourse = async (name: string, description?: string, kind?: string) => {
+      if (dest.courseId && dest.placement !== "new_course") {
+        const pinned = load().courses.find((c) => c.id === dest.courseId);
+        if (pinned) return pinned;
+      }
       const existing = load().courses.find(
         (c) => c.name.toLowerCase() === name.toLowerCase() && !c.archived,
       );
@@ -982,6 +1036,20 @@ export const browserApi = {
       courseId: string,
       sub: NonNullable<AtlasAiPayload["subjects"]>[number],
     ) => {
+      if (sub.subjectId) {
+        const byId = load().subjects.find((x) => x.id === sub.subjectId);
+        if (byId) {
+          subjectIdByName.set(sub.name.toLowerCase(), byId.id);
+          return byId;
+        }
+      }
+      if (dest.subjectId && dest.placement !== "existing_course" && dest.placement !== "new_course") {
+        const pinned = load().subjects.find((x) => x.id === dest.subjectId);
+        if (pinned) {
+          subjectIdByName.set(sub.name.toLowerCase(), pinned.id);
+          return pinned;
+        }
+      }
       const existing = load().subjects.find(
         (x) =>
           x.courseId === courseId &&
@@ -1009,10 +1077,19 @@ export const browserApi = {
       subjectId: string,
       unit: {
         name: string;
+        unitId?: string;
         description?: string;
         objectivesMd?: string;
       },
     ) => {
+      if (unit.unitId) {
+        const byId = load().units.find((u) => u.id === unit.unitId && isActive(u));
+        if (byId) return byId;
+      }
+      if (dest.unitId) {
+        const pinned = load().units.find((u) => u.id === dest.unitId && isActive(u));
+        if (pinned && pinned.subjectId === subjectId) return pinned;
+      }
       const existing = load().units.find(
         (u) =>
           u.subjectId === subjectId &&
@@ -1030,16 +1107,80 @@ export const browserApi = {
       return createdUnit;
     };
 
+    const findSubjectInScope = (name: string) => {
+      const lower = name.toLowerCase();
+      const mapped = subjectIdByName.get(lower);
+      if (mapped) return mapped;
+      const subjects = load().subjects.filter((x) => x.status !== "archived");
+      const scoped = courseScope
+        ? subjects.filter((x) => x.courseId === courseScope)
+        : subjects;
+      return scoped.find((x) => x.name.toLowerCase() === lower)?.id;
+    };
+
+    const findContentInScope = (title: string, subjectId?: string) => {
+      const lower = title.toLowerCase();
+      const mapped = contentIdByTitle.get(lower);
+      if (mapped) return mapped;
+      const contents = load().contents.filter(isActive);
+      let pool = contents;
+      if (subjectId) pool = pool.filter((c) => c.subjectId === subjectId);
+      else if (dest.subjectId) pool = pool.filter((c) => c.subjectId === dest.subjectId);
+      else if (courseScope) {
+        const subjectIds = new Set(
+          load()
+            .subjects.filter((s) => s.courseId === courseScope)
+            .map((s) => s.id),
+        );
+        pool = pool.filter((c) => subjectIds.has(c.subjectId));
+      }
+      return pool.find((c) => c.title.toLowerCase() === lower)?.id;
+    };
+
+    const mergeIntoExistingContent = async (
+      contentId: string,
+      c: NonNullable<AtlasAiPayload["contents"]>[number],
+    ) => {
+      const existing = load().contents.find((x) => x.id === contentId);
+      if (!existing) throw new Error(`Conteúdo destino ${contentId} não encontrado`);
+      const notesMd = mergeText(existing.notesMd, c.notesMd);
+      const summaryMd = mergeText(existing.summaryMd, c.summaryMd);
+      const formulasMd = mergeText(existing.formulasMd, c.formulasMd);
+      const examplesMd = mergeText(existing.examplesMd, c.examplesMd);
+      await this.updateContent(contentId, {
+        subjectId: existing.subjectId,
+        title: existing.title,
+        notesMd,
+        summaryMd,
+        formulasMd,
+        examplesMd,
+        notesAiMd: mergeText(existing.notesAiMd, c.notesMd),
+        summaryAiMd: mergeText(existing.summaryAiMd, c.summaryMd),
+        formulasAiMd: mergeText(existing.formulasAiMd, c.formulasMd),
+        examplesAiMd: mergeText(existing.examplesAiMd, c.examplesMd),
+      });
+      contentIdByTitle.set(existing.title.toLowerCase(), contentId);
+      if (c.title) contentIdByTitle.set(c.title.toLowerCase(), contentId);
+      created.materialsMerged++;
+      return existing;
+    };
+
     const importContent = async (
       subjectId: string,
       c: NonNullable<AtlasAiPayload["contents"]>[number],
       unitId?: string | null,
     ) => {
+      const targetContentId = c.contentId || dest.contentId;
+      if (targetContentId && load().contents.some((x) => x.id === targetContentId)) {
+        return mergeIntoExistingContent(targetContentId, c);
+      }
       const resolvedUnitId =
         unitId ??
+        dest.unitId ??
+        (c.unitId && load().units.some((u) => u.id === c.unitId) ? c.unitId : undefined) ??
         (c.unitName
           ? (await reuseOrCreateUnit(subjectId, { name: c.unitName })).id
-          : c.unitId);
+          : undefined);
       const content = await this.createContent({
         subjectId,
         unitId: resolvedUnitId,
@@ -1068,73 +1209,118 @@ export const browserApi = {
     ) => {
       const subject = await reuseOrCreateSubject(courseId, sub);
       for (const u of sub.units ?? []) {
-        const unit = await reuseOrCreateUnit(subject.id, u);
+        const unit =
+          dest.unitId && dest.placement === "existing_unit"
+            ? (load().units.find((x) => x.id === dest.unitId) ??
+              (await reuseOrCreateUnit(subject.id, u)))
+            : await reuseOrCreateUnit(subject.id, u);
         for (const c of u.contents ?? []) {
           await importContent(subject.id, c, unit.id);
         }
       }
       for (const c of sub.contents ?? []) {
-        await importContent(subject.id, c);
+        await importContent(subject.id, c, dest.unitId);
       }
     };
 
-    for (const courseIn of data.courses ?? []) {
-      const course = await reuseOrCreateCourse(courseIn.name, courseIn.description, courseIn.kind);
-      for (const sub of courseIn.subjects ?? []) {
-        await importSubjectTree(course.id, sub);
+    // Cursos no payload: só cria se destino permitir new_course / full course
+    if (data.courses?.length) {
+      if (dest.courseId && dest.placement !== "new_course") {
+        // Força destino: importa subjects do payload no curso selecionado
+        for (const courseIn of data.courses) {
+          for (const sub of courseIn.subjects ?? []) {
+            await importSubjectTree(dest.courseId, sub);
+          }
+        }
+      } else {
+        for (const courseIn of data.courses ?? []) {
+          const course = await reuseOrCreateCourse(
+            courseIn.name,
+            courseIn.description,
+            courseIn.kind,
+          );
+          for (const sub of courseIn.subjects ?? []) {
+            await importSubjectTree(course.id, sub);
+          }
+        }
       }
     }
 
-    const defaultCourse = await ensureDefaultCourse();
-    for (const sub of data.subjects ?? []) {
-      await importSubjectTree(defaultCourse.id, sub);
+    const targetCourseId = await resolveTargetCourseId();
+
+    // Disciplinas top-level → curso de destino (nunca inventa curso paralelo)
+    if (data.subjects?.length) {
+      for (const sub of data.subjects) {
+        if (dest.subjectId && dest.placement === "existing_subject") {
+          // Unidade/conteúdo dentro de disciplina existente
+          const subject = load().subjects.find((x) => x.id === dest.subjectId);
+          if (!subject) throw new Error("Disciplina de destino não encontrada");
+          subjectIdByName.set(subject.name.toLowerCase(), subject.id);
+          for (const u of sub.units ?? []) {
+            const unit = await reuseOrCreateUnit(subject.id, {
+              ...u,
+              unitId: dest.unitId,
+            });
+            for (const c of u.contents ?? []) {
+              await importContent(subject.id, c, unit.id);
+            }
+          }
+          for (const c of sub.contents ?? []) {
+            await importContent(subject.id, c, dest.unitId);
+          }
+          // Se o JSON trouxe só o nome da disciplina (sem units/contents), cria a disciplina
+          // apenas quando placement pede nova disciplina no curso
+        } else if (dest.subjectId && !sub.units?.length && !sub.contents?.length) {
+          subjectIdByName.set(sub.name.toLowerCase(), dest.subjectId);
+        } else {
+          await importSubjectTree(targetCourseId, {
+            ...sub,
+            subjectId: dest.subjectId && dest.placement !== "existing_course" ? dest.subjectId : sub.subjectId,
+          });
+        }
+      }
     }
 
-    let importSubject = load().subjects.find((x) => x.name === "Importação IA");
+    let importSubject = load().subjects.find(
+      (x) => x.name === "Importação IA" && x.courseId === targetCourseId,
+    );
     const needsFallbackSubject =
       (data.contents?.length ?? 0) > 0 ||
       (data.exercises?.length ?? 0) > 0 ||
       (data.flashcards?.length ?? 0) > 0;
-    if (!importSubject && needsFallbackSubject) {
+    if (!importSubject && needsFallbackSubject && !dest.subjectId) {
       importSubject = await this.createSubject({
-        courseId: defaultCourse.id,
+        courseId: targetCourseId,
         name: "Importação IA",
       });
       created.subjects++;
     }
 
+    const defaultSubjectId = dest.subjectId ?? importSubject?.id;
+
     for (const c of data.contents ?? []) {
-      let subjectId = c.subjectId;
-      if (!subjectId && c.subjectName) {
-        subjectId = subjectIdByName.get(c.subjectName.toLowerCase());
-        if (!subjectId) {
-          const found = load().subjects.find(
-            (x) => x.name.toLowerCase() === c.subjectName!.toLowerCase(),
-          );
-          subjectId = found?.id;
-        }
+      if (dest.contentId) {
+        await mergeIntoExistingContent(dest.contentId, c);
+        continue;
       }
-      await importContent(subjectId ?? importSubject!.id, c);
+      let subjectId = dest.subjectId ?? c.subjectId;
+      if (!subjectId && c.subjectName) {
+        subjectId = findSubjectInScope(c.subjectName);
+      }
+      await importContent(subjectId ?? defaultSubjectId!, c, dest.unitId ?? c.unitId);
     }
 
     for (const e of data.exercises ?? []) {
-      let subjectId = e.subjectId;
+      let subjectId = dest.subjectId ?? e.subjectId;
       if (!subjectId && e.subjectName) {
-        subjectId =
-          subjectIdByName.get(e.subjectName.toLowerCase()) ??
-          load().subjects.find((x) => x.name.toLowerCase() === e.subjectName!.toLowerCase())?.id;
+        subjectId = findSubjectInScope(e.subjectName);
       }
-      let contentId = e.contentId;
+      let contentId = dest.contentId ?? e.contentId;
       if (!contentId && e.contentTitle) {
-        contentId = contentIdByTitle.get(e.contentTitle.toLowerCase());
-        if (!contentId) {
-          contentId = load().contents.find(
-            (c) => isActive(c) && c.title.toLowerCase() === e.contentTitle!.toLowerCase(),
-          )?.id;
-        }
+        contentId = findContentInScope(e.contentTitle, subjectId);
       }
       await this.createExercise({
-        subjectId: subjectId ?? importSubject?.id,
+        subjectId: subjectId ?? defaultSubjectId,
         contentId,
         title: e.title,
         stemMd: e.stemMd,
@@ -1149,13 +1335,17 @@ export const browserApi = {
     }
 
     for (const t of data.tasks ?? []) {
-      await this.createTask(t);
+      await this.createTask({
+        ...t,
+        subjectId: dest.subjectId ?? t.subjectId,
+        contentId: dest.contentId ?? t.contentId,
+      });
       created.tasks++;
     }
 
     if (data.studyPlan) {
       const contentIds = (data.studyPlan.contentTitles ?? [])
-        .map((title) => contentIdByTitle.get(title.toLowerCase()))
+        .map((title) => findContentInScope(title, dest.subjectId))
         .filter((id): id is string => Boolean(id));
       await this.createStudyPlan({
         title: data.studyPlan.title,
@@ -1173,20 +1363,13 @@ export const browserApi = {
         description: "Importado pela Central de IA",
       });
       for (const fc of flashcards) {
-        let subjectId = fc.subjectId;
+        let subjectId = dest.subjectId ?? fc.subjectId;
         if (!subjectId && fc.subjectName) {
-          subjectId =
-            subjectIdByName.get(fc.subjectName.toLowerCase()) ??
-            load().subjects.find((x) => x.name.toLowerCase() === fc.subjectName!.toLowerCase())
-              ?.id;
+          subjectId = findSubjectInScope(fc.subjectName);
         }
-        let contentId = fc.contentId;
+        let contentId = dest.contentId ?? fc.contentId;
         if (!contentId && fc.contentTitle) {
-          contentId =
-            contentIdByTitle.get(fc.contentTitle.toLowerCase()) ??
-            load().contents.find(
-              (c) => isActive(c) && c.title.toLowerCase() === fc.contentTitle!.toLowerCase(),
-            )?.id;
+          contentId = findContentInScope(fc.contentTitle, subjectId);
         }
         await browserV2.createFlashcard({
           deckId: deck.id,
@@ -1199,7 +1382,7 @@ export const browserApi = {
         created.flashcards++;
       }
     }
-    return { importId: uid(), status: "applied", created, summary };
+    return { importId: uid(), status: "applied", created, summary, destination: dest };
   },
 
   async listTrash(): Promise<TrashItem[]> {

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.6 — 2026-11-30 — Destino hierárquico na Central de IA
+
+### Adicionado
+
+- Separação **O que produzir** × **Onde adicionar** na Central de IA
+- Seletores hierárquicos Curso → Disciplina → Unidade → Conteúdo, dinâmicos por modalidade
+- Personalização do **pacote completo de estudo** com checkboxes de materiais
+- Prompt gerado com destino, IDs reais, materiais selecionados e instruções anti-duplicação
+- Campo opcional `destination` (e IDs em subject/content) no contrato `atlas-ai-v1`
+- Prévia de importação com **correção de destino** sem regenerar o JSON
+- Importador (browser + Rust) prioriza IDs do destino; merge append sem sobrescrever materiais
+
+### Alterado
+
+- Modalidades ampliadas (anotações, resumos, fórmulas, exemplos, tarefas, plano, complementação…)
+- Associação por nome passa a respeitar o curso/disciplina de destino (homônimos em cursos distintos)
+
+### Preservado
+
+- Compatibilidade com JSONs `atlas-ai-v1` anteriores sem `destination`
+- Progresso, anotações e exercícios existentes
+
 ## 0.3.5 — 2026-11-30 — Refinamento e Integração
 
 ### Corrigido / aprofundado (pós-lançamento na mesma versão)

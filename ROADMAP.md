@@ -42,7 +42,15 @@
 - [x] Lixeira, exclusão em massa, arquivar planos
 - [x] Widgets sem compactação forçada; tutoriais atualizados
 
-## Fase 3 — Expansão acadêmica (não inicia em 0.3.5)
+## Fase 2.8 — Destino hierárquico ✅ (v0.3.6)
+
+- [x] Separar produção e destino na Central de IA
+- [x] Seletores hierárquicos dinâmicos + pacote com materiais
+- [x] Prompts com IDs e destino obrigatório
+- [x] Importador browser/Rust respeitando destino; merge append
+- [x] Prévia com correção de destino; testes de cenários
+
+## Fase 3 — Expansão acadêmica (não inicia em 0.3.6)
 
 - [ ] Caderno de erros avançado (anotações por erro, tags, vínculo com conteúdos)
 - [ ] Simulados com relatório detalhado e histórico

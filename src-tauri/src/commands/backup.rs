@@ -218,6 +218,22 @@ pub fn get_data_path(app: AppHandle) -> Result<String, String> {
     Ok(db_path(&app)?.to_string_lossy().into_owned())
 }
 
+#[derive(Debug, Deserialize, Default, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AiImportDestination {
+    pub course_id: Option<String>,
+    pub course_name: Option<String>,
+    pub subject_id: Option<String>,
+    pub subject_name: Option<String>,
+    pub unit_id: Option<String>,
+    #[allow(dead_code)]
+    pub unit_name: Option<String>,
+    pub content_id: Option<String>,
+    #[allow(dead_code)]
+    pub content_title: Option<String>,
+    pub placement: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiImportPayload {
@@ -225,6 +241,57 @@ pub struct AiImportPayload {
     pub prompt_template: Option<String>,
     pub payload: Value,
     pub apply: bool,
+    pub destination: Option<AiImportDestination>,
+    pub merge_mode: Option<String>,
+}
+
+fn resolve_import_destination(input: &AiImportPayload) -> AiImportDestination {
+    let mut dest = input.destination.clone().unwrap_or_default();
+    if let Some(payload_dest) = input.payload.get("destination") {
+        if dest.course_id.is_none() {
+            dest.course_id = payload_dest
+                .get("courseId")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+        }
+        if dest.subject_id.is_none() {
+            dest.subject_id = payload_dest
+                .get("subjectId")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+        }
+        if dest.unit_id.is_none() {
+            dest.unit_id = payload_dest
+                .get("unitId")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+        }
+        if dest.content_id.is_none() {
+            dest.content_id = payload_dest
+                .get("contentId")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+        }
+        if dest.placement.is_none() {
+            dest.placement = payload_dest
+                .get("placement")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+        }
+        if dest.course_name.is_none() {
+            dest.course_name = payload_dest
+                .get("courseName")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+        }
+        if dest.subject_name.is_none() {
+            dest.subject_name = payload_dest
+                .get("subjectName")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+        }
+    }
+    dest
 }
 
 #[tauri::command]
@@ -233,6 +300,11 @@ pub fn import_atlas_payload(
     input: AiImportPayload,
 ) -> Result<Value, String> {
     validate_atlas_format(&input.payload)?;
+    let dest = resolve_import_destination(&input);
+    let merge_mode = input
+        .merge_mode
+        .clone()
+        .unwrap_or_else(|| "append".to_string());
 
     with_db(&state, |conn| {
         let import_id = new_id();
@@ -257,7 +329,14 @@ pub fn import_atlas_payload(
                 "importId": import_id,
                 "status": "preview",
                 "summary": summarize_payload(&input.payload),
-                "payload": input.payload
+                "payload": input.payload,
+                "destination": {
+                    "courseId": dest.course_id,
+                    "subjectId": dest.subject_id,
+                    "unitId": dest.unit_id,
+                    "contentId": dest.content_id,
+                    "placement": dest.placement,
+                }
             }));
         }
 
@@ -271,14 +350,43 @@ pub fn import_atlas_payload(
                 "exercises": 0,
                 "flashcards": 0,
                 "tasks": 0,
-                "studyPlans": 0
+                "studyPlans": 0,
+                "materialsMerged": 0
             });
             let mut subject_by_name: HashMap<String, String> = HashMap::new();
             let mut content_by_title: HashMap<String, String> = HashMap::new();
 
+            let target_course_id = if let Some(ref cid) = dest.course_id {
+                cid.clone()
+            } else if dest.placement.as_deref() == Some("independent_subject") {
+                ensure_default_course(conn)?
+            } else if let Some(ref name) = dest.course_name {
+                find_course_by_name(conn, name).unwrap_or(ensure_default_course(conn)?)
+            } else {
+                ensure_default_course(conn)?
+            };
+
+            if let Some(ref sid) = dest.subject_id {
+                if let Some(name) = subject_name_by_id(conn, sid) {
+                    subject_by_name.insert(name, sid.clone());
+                }
+            }
+            if let Some(ref cid) = dest.content_id {
+                if let Some(title) = content_title_by_id(conn, cid) {
+                    content_by_title.insert(title, cid.clone());
+                }
+            }
+
+            let pin_existing_course = dest.course_id.is_some()
+                && dest.placement.as_deref() != Some("new_course");
+
             if let Some(courses) = input.payload.get("courses").and_then(|v| v.as_array()) {
                 for course in courses {
-                    let course_id = ensure_course_by_name(conn, course, &ts, &mut created)?;
+                    let course_id = if pin_existing_course {
+                        target_course_id.clone()
+                    } else {
+                        ensure_course_by_name(conn, course, &ts, &mut created)?
+                    };
                     if let Some(semesters) = course.get("semesters").and_then(|v| v.as_array()) {
                         for sem in semesters {
                             ensure_semester(conn, &course_id, sem, &ts)?;
@@ -295,6 +403,8 @@ pub fn import_atlas_payload(
                                 &mut created,
                                 &mut subject_by_name,
                                 &mut content_by_title,
+                                &dest,
+                                &merge_mode,
                             )?;
                         }
                     }
@@ -302,32 +412,87 @@ pub fn import_atlas_payload(
             }
 
             if let Some(subjects) = input.payload.get("subjects").and_then(|v| v.as_array()) {
-                let course_id = ensure_default_course(conn)?;
                 for s in subjects {
+                    if let Some(ref pinned_sid) = dest.subject_id {
+                        if dest.placement.as_deref() == Some("existing_subject")
+                            || dest.placement.as_deref() == Some("existing_unit")
+                        {
+                            import_into_existing_subject(
+                                conn,
+                                s,
+                                pinned_sid,
+                                &ts,
+                                &mut created,
+                                &mut subject_by_name,
+                                &mut content_by_title,
+                                &dest,
+                                &merge_mode,
+                            )?;
+                            continue;
+                        }
+                    }
                     import_subject(
                         conn,
                         s,
-                        &course_id,
+                        &target_course_id,
                         None,
                         &ts,
                         &mut created,
                         &mut subject_by_name,
                         &mut content_by_title,
+                        &dest,
+                        &merge_mode,
                     )?;
                 }
             }
 
             if let Some(contents) = input.payload.get("contents").and_then(|v| v.as_array()) {
-                let course_id = ensure_default_course(conn)?;
-                let fallback_subject = ensure_import_subject(conn, &course_id, &ts)?;
+                let fallback_subject = if let Some(ref sid) = dest.subject_id {
+                    sid.clone()
+                } else {
+                    ensure_import_subject(conn, &target_course_id, &ts)?
+                };
                 for c in contents {
-                    let sid = resolve_subject_id(
-                        conn,
-                        c,
-                        &fallback_subject,
-                        &subject_by_name,
-                    )?;
-                    let unit_id = resolve_unit_for_content(conn, c, &sid, &ts, &mut created)?;
+                    if let Some(ref pinned_cid) = dest.content_id {
+                        merge_content_materials(
+                            conn,
+                            pinned_cid,
+                            c,
+                            &ts,
+                            &mut created,
+                            &mut content_by_title,
+                            &merge_mode,
+                        )?;
+                        continue;
+                    }
+                    if let Some(cid) = c.get("contentId").and_then(|v| v.as_str()) {
+                        if content_exists(conn, cid) {
+                            merge_content_materials(
+                                conn,
+                                cid,
+                                c,
+                                &ts,
+                                &mut created,
+                                &mut content_by_title,
+                                &merge_mode,
+                            )?;
+                            continue;
+                        }
+                    }
+                    let sid = dest
+                        .subject_id
+                        .clone()
+                        .unwrap_or(resolve_subject_id_scoped(
+                            conn,
+                            c,
+                            &fallback_subject,
+                            &subject_by_name,
+                            Some(&target_course_id),
+                        )?);
+                    let unit_id = dest
+                        .unit_id
+                        .clone()
+                        .or(resolve_unit_for_content(conn, c, &sid, &ts, &mut created)?);
                     insert_content(
                         conn,
                         c,
@@ -342,8 +507,18 @@ pub fn import_atlas_payload(
 
             if let Some(exercises) = input.payload.get("exercises").and_then(|v| v.as_array()) {
                 for e in exercises {
-                    let sid = resolve_named_subject(conn, e, &subject_by_name)?;
-                    let cid = resolve_named_content(conn, e, &content_by_title)?;
+                    let sid = dest.subject_id.clone().or(resolve_named_subject_scoped(
+                        conn,
+                        e,
+                        &subject_by_name,
+                        Some(&target_course_id),
+                    )?);
+                    let cid = dest.content_id.clone().or(resolve_named_content_scoped(
+                        conn,
+                        e,
+                        &content_by_title,
+                        dest.subject_id.as_deref(),
+                    )?);
                     let eid = new_id();
                     let options = e.get("options").map(|v| v.to_string());
                     conn.execute(
@@ -381,8 +556,12 @@ pub fn import_atlas_payload(
                             t.get("description").and_then(|v| v.as_str()),
                             t.get("dueDate").and_then(|v| v.as_str()),
                             t.get("priority").and_then(|v| v.as_i64()).unwrap_or(3),
-                            t.get("subjectId").and_then(|v| v.as_str()),
-                            t.get("contentId").and_then(|v| v.as_str()),
+                            dest.subject_id
+                                .as_deref()
+                                .or_else(|| t.get("subjectId").and_then(|v| v.as_str())),
+                            dest.content_id
+                                .as_deref()
+                                .or_else(|| t.get("contentId").and_then(|v| v.as_str())),
                             ts,
                             ts
                         ],
@@ -412,8 +591,18 @@ pub fn import_atlas_payload(
                         if front.is_empty() || back.is_empty() {
                             continue;
                         }
-                        let sid = resolve_named_subject(conn, fc, &subject_by_name)?;
-                        let cid = resolve_named_content(conn, fc, &content_by_title)?;
+                        let sid = dest.subject_id.clone().or(resolve_named_subject_scoped(
+                            conn,
+                            fc,
+                            &subject_by_name,
+                            Some(&target_course_id),
+                        )?);
+                        let cid = dest.content_id.clone().or(resolve_named_content_scoped(
+                            conn,
+                            fc,
+                            &content_by_title,
+                            dest.subject_id.as_deref(),
+                        )?);
                         conn.execute(
                             "INSERT INTO flashcards (id, deck_id, front_md, back_md, extra_md, tags, subject_id, content_id,
                              ease_factor, interval_days, repetitions, lapses, due_at, last_reviewed_at, created_at, updated_at)
@@ -455,7 +644,12 @@ pub fn import_atlas_payload(
                     let mut content_ids = Vec::new();
                     for t in titles {
                         if let Some(title) = t.as_str() {
-                            if let Some(cid) = resolve_content_title(conn, title, &content_by_title) {
+                            if let Some(cid) = resolve_content_title_scoped(
+                                conn,
+                                title,
+                                &content_by_title,
+                                dest.subject_id.as_deref(),
+                            ) {
                                 content_ids.push(cid);
                             }
                         }
@@ -482,7 +676,14 @@ pub fn import_atlas_payload(
                     "importId": import_id,
                     "status": "applied",
                     "created": created,
-                    "summary": summarize_payload(&input.payload)
+                    "summary": summarize_payload(&input.payload),
+                    "destination": {
+                        "courseId": dest.course_id,
+                        "subjectId": dest.subject_id,
+                        "unitId": dest.unit_id,
+                        "contentId": dest.content_id,
+                        "placement": dest.placement,
+                    }
                 }))
             }
             Err(e) => {
@@ -753,6 +954,227 @@ fn find_unit_by_name(
     .ok()
 }
 
+fn find_course_by_name(conn: &rusqlite::Connection, name: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT id FROM courses WHERE lower(name) = lower(?1) AND archived = 0 LIMIT 1",
+        params![name],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+fn subject_name_by_id(conn: &rusqlite::Connection, id: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT name FROM subjects WHERE id = ?1",
+        params![id],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+fn content_title_by_id(conn: &rusqlite::Connection, id: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT title FROM contents WHERE id = ?1",
+        params![id],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+fn content_exists(conn: &rusqlite::Connection, id: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM contents WHERE id = ?1 AND deleted_at IS NULL",
+        params![id],
+        |_| Ok(()),
+    )
+    .ok()
+    .is_some()
+}
+
+fn merge_md_field(existing: Option<String>, incoming: Option<&str>, merge_mode: &str) -> Option<String> {
+    match (existing, incoming) {
+        (e, None) | (e, Some("")) => e,
+        (None, Some(i)) => Some(i.to_string()),
+        (Some(e), Some(i)) if e.trim().is_empty() => Some(i.to_string()),
+        (Some(e), Some(_)) if merge_mode == "skip_existing" => Some(e),
+        (_, Some(i)) if merge_mode == "replace" => Some(i.to_string()),
+        (Some(e), Some(i)) => Some(format!("{}\n\n---\n\n{}", e.trim(), i.trim())),
+    }
+}
+
+fn merge_content_materials(
+    conn: &rusqlite::Connection,
+    content_id: &str,
+    c: &Value,
+    ts: &str,
+    created: &mut Value,
+    content_by_title: &mut HashMap<String, String>,
+    merge_mode: &str,
+) -> Result<(), String> {
+    let row: Result<(Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, String), _> =
+        conn.query_row(
+            "SELECT notes_md, summary_md, formulas_md, examples_md,
+                    notes_ai_md, summary_ai_md, formulas_ai_md, examples_ai_md, title
+             FROM contents WHERE id = ?1",
+            params![content_id],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                ))
+            },
+        );
+    let (notes, summary, formulas, examples, notes_ai, summary_ai, formulas_ai, examples_ai, title) =
+        row.map_err(|_| format!("Conteúdo destino {content_id} não encontrado"))?;
+
+    let incoming_notes = c.get("notesMd").and_then(|v| v.as_str());
+    let incoming_summary = c.get("summaryMd").and_then(|v| v.as_str());
+    let incoming_formulas = c.get("formulasMd").and_then(|v| v.as_str());
+    let incoming_examples = c.get("examplesMd").and_then(|v| v.as_str());
+
+    conn.execute(
+        "UPDATE contents SET
+            notes_md = ?1, summary_md = ?2, formulas_md = ?3, examples_md = ?4,
+            notes_ai_md = ?5, summary_ai_md = ?6, formulas_ai_md = ?7, examples_ai_md = ?8,
+            updated_at = ?9
+         WHERE id = ?10",
+        params![
+            merge_md_field(notes, incoming_notes, merge_mode),
+            merge_md_field(summary, incoming_summary, merge_mode),
+            merge_md_field(formulas, incoming_formulas, merge_mode),
+            merge_md_field(examples, incoming_examples, merge_mode),
+            merge_md_field(notes_ai, incoming_notes, merge_mode),
+            merge_md_field(summary_ai, incoming_summary, merge_mode),
+            merge_md_field(formulas_ai, incoming_formulas, merge_mode),
+            merge_md_field(examples_ai, incoming_examples, merge_mode),
+            ts,
+            content_id
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    content_by_title.insert(title, content_id.to_string());
+    if let Some(t) = c.get("title").and_then(|v| v.as_str()) {
+        content_by_title.insert(t.to_string(), content_id.to_string());
+    }
+    bump(created, "materialsMerged");
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn import_into_existing_subject(
+    conn: &rusqlite::Connection,
+    s: &Value,
+    subject_id: &str,
+    ts: &str,
+    created: &mut Value,
+    subject_by_name: &mut HashMap<String, String>,
+    content_by_title: &mut HashMap<String, String>,
+    dest: &AiImportDestination,
+    merge_mode: &str,
+) -> Result<(), String> {
+    if let Some(name) = subject_name_by_id(conn, subject_id) {
+        subject_by_name.insert(name, subject_id.to_string());
+    }
+    let mut unit_by_name: HashMap<String, String> = HashMap::new();
+    if let Some(units) = s.get("units").and_then(|v| v.as_array()) {
+        for (pos, u) in units.iter().enumerate() {
+            let uname = u.get("name").and_then(|v| v.as_str()).unwrap_or("Unidade");
+            let uid = if let Some(ref pinned) = dest.unit_id {
+                pinned.clone()
+            } else if let Some(existing) = find_unit_by_name(conn, subject_id, uname) {
+                existing
+            } else {
+                let uid = new_id();
+                conn.execute(
+                    "INSERT INTO units (id, subject_id, name, description, objectives_md, position, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        uid,
+                        subject_id,
+                        uname,
+                        u.get("description").and_then(|v| v.as_str()),
+                        u.get("objectivesMd").and_then(|v| v.as_str()),
+                        pos as i64,
+                        ts,
+                        ts
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+                bump(created, "units");
+                uid
+            };
+            unit_by_name.insert(uname.to_string(), uid.clone());
+            if let Some(contents) = u.get("contents").and_then(|v| v.as_array()) {
+                for c in contents {
+                    if let Some(ref cid) = dest.content_id {
+                        merge_content_materials(
+                            conn,
+                            cid,
+                            c,
+                            ts,
+                            created,
+                            content_by_title,
+                            merge_mode,
+                        )?;
+                    } else {
+                        insert_content(
+                            conn,
+                            c,
+                            subject_id,
+                            Some(&uid),
+                            ts,
+                            created,
+                            content_by_title,
+                        )?;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(contents) = s.get("contents").and_then(|v| v.as_array()) {
+        for c in contents {
+            if let Some(ref cid) = dest.content_id {
+                merge_content_materials(conn, cid, c, ts, created, content_by_title, merge_mode)?;
+                continue;
+            }
+            let unit_id = dest
+                .unit_id
+                .clone()
+                .or_else(|| {
+                    c.get("unitId")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                })
+                .or_else(|| {
+                    c.get("unitName").and_then(|v| v.as_str()).and_then(|n| {
+                        unit_by_name
+                            .get(n)
+                            .cloned()
+                            .or_else(|| find_unit_by_name(conn, subject_id, n))
+                    })
+                });
+            insert_content(
+                conn,
+                c,
+                subject_id,
+                unit_id.as_deref(),
+                ts,
+                created,
+                content_by_title,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn import_subject(
     conn: &rusqlite::Connection,
@@ -763,12 +1185,17 @@ fn import_subject(
     created: &mut Value,
     subject_by_name: &mut HashMap<String, String>,
     content_by_title: &mut HashMap<String, String>,
+    dest: &AiImportDestination,
+    merge_mode: &str,
 ) -> Result<String, String> {
     let name = s
         .get("name")
         .and_then(|v| v.as_str())
         .unwrap_or("Disciplina");
-    let sid = if let Some(existing) = find_subject_by_name(conn, course_id, name) {
+
+    let sid = if let Some(id) = s.get("subjectId").and_then(|v| v.as_str()) {
+        id.to_string()
+    } else if let Some(existing) = find_subject_by_name(conn, course_id, name) {
         existing
     } else {
         let sid = new_id();
@@ -798,41 +1225,44 @@ fn import_subject(
     if let Some(units) = s.get("units").and_then(|v| v.as_array()) {
         for (pos, u) in units.iter().enumerate() {
             let uname = u.get("name").and_then(|v| v.as_str()).unwrap_or("Unidade");
-            let uid = if let Some(existing) = find_unit_by_name(conn, &sid, uname) {
+            let uid = if let Some(ref pinned) = dest.unit_id {
+                if dest.placement.as_deref() == Some("existing_unit") {
+                    pinned.clone()
+                } else if let Some(existing) = find_unit_by_name(conn, &sid, uname) {
+                    existing
+                } else {
+                    create_unit_row(conn, &sid, u, uname, pos, ts, created)?
+                }
+            } else if let Some(existing) = find_unit_by_name(conn, &sid, uname) {
                 existing
             } else {
-                let uid = new_id();
-                conn.execute(
-                    "INSERT INTO units (id, subject_id, name, description, objectives_md, position, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        uid,
-                        sid,
-                        uname,
-                        u.get("description").and_then(|v| v.as_str()),
-                        u.get("objectivesMd").and_then(|v| v.as_str()),
-                        pos as i64,
-                        ts,
-                        ts
-                    ],
-                )
-                .map_err(|e| e.to_string())?;
-                bump(created, "units");
-                uid
+                create_unit_row(conn, &sid, u, uname, pos, ts, created)?
             };
             unit_by_name.insert(uname.to_string(), uid.clone());
 
             if let Some(contents) = u.get("contents").and_then(|v| v.as_array()) {
                 for c in contents {
-                    insert_content(
-                        conn,
-                        c,
-                        &sid,
-                        Some(&uid),
-                        ts,
-                        created,
-                        content_by_title,
-                    )?;
+                    if let Some(ref cid) = dest.content_id {
+                        merge_content_materials(
+                            conn,
+                            cid,
+                            c,
+                            ts,
+                            created,
+                            content_by_title,
+                            merge_mode,
+                        )?;
+                    } else {
+                        insert_content(
+                            conn,
+                            c,
+                            &sid,
+                            Some(&uid),
+                            ts,
+                            created,
+                            content_by_title,
+                        )?;
+                    }
                 }
             }
         }
@@ -840,14 +1270,25 @@ fn import_subject(
 
     if let Some(contents) = s.get("contents").and_then(|v| v.as_array()) {
         for c in contents {
-            let unit_id = c
-                .get("unitId")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string())
+            if let Some(ref cid) = dest.content_id {
+                merge_content_materials(conn, cid, c, ts, created, content_by_title, merge_mode)?;
+                continue;
+            }
+            let unit_id = dest
+                .unit_id
+                .clone()
                 .or_else(|| {
-                    c.get("unitName")
+                    c.get("unitId")
                         .and_then(|v| v.as_str())
-                        .and_then(|n| unit_by_name.get(n).cloned().or_else(|| find_unit_by_name(conn, &sid, n)))
+                        .map(|s| s.to_string())
+                })
+                .or_else(|| {
+                    c.get("unitName").and_then(|v| v.as_str()).and_then(|n| {
+                        unit_by_name
+                            .get(n)
+                            .cloned()
+                            .or_else(|| find_unit_by_name(conn, &sid, n))
+                    })
                 });
             insert_content(
                 conn,
@@ -862,6 +1303,35 @@ fn import_subject(
     }
 
     Ok(sid)
+}
+
+fn create_unit_row(
+    conn: &rusqlite::Connection,
+    subject_id: &str,
+    u: &Value,
+    uname: &str,
+    pos: usize,
+    ts: &str,
+    created: &mut Value,
+) -> Result<String, String> {
+    let uid = new_id();
+    conn.execute(
+        "INSERT INTO units (id, subject_id, name, description, objectives_md, position, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            uid,
+            subject_id,
+            uname,
+            u.get("description").and_then(|v| v.as_str()),
+            u.get("objectivesMd").and_then(|v| v.as_str()),
+            pos as i64,
+            ts,
+            ts
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    bump(created, "units");
+    Ok(uid)
 }
 
 fn insert_content(
@@ -916,11 +1386,12 @@ fn insert_content(
     Ok(cid)
 }
 
-fn resolve_subject_id(
+fn resolve_subject_id_scoped(
     conn: &rusqlite::Connection,
     c: &Value,
     fallback: &str,
     subject_by_name: &HashMap<String, String>,
+    course_id: Option<&str>,
 ) -> Result<String, String> {
     if let Some(id) = c.get("subjectId").and_then(|v| v.as_str()) {
         return Ok(id.to_string());
@@ -929,7 +1400,11 @@ fn resolve_subject_id(
         if let Some(id) = subject_by_name.get(name) {
             return Ok(id.clone());
         }
-        if let Some(id) = conn
+        if let Some(cid) = course_id {
+            if let Some(id) = find_subject_by_name(conn, cid, name) {
+                return Ok(id);
+            }
+        } else if let Some(id) = conn
             .query_row(
                 "SELECT id FROM subjects WHERE name = ?1 LIMIT 1",
                 params![name],
@@ -970,14 +1445,21 @@ fn resolve_unit_for_content(
     Ok(None)
 }
 
-fn resolve_named_subject(
+fn resolve_named_subject_scoped(
     conn: &rusqlite::Connection,
     item: &Value,
     subject_by_name: &HashMap<String, String>,
+    course_id: Option<&str>,
 ) -> Result<Option<String>, String> {
+    if let Some(id) = item.get("subjectId").and_then(|v| v.as_str()) {
+        return Ok(Some(id.to_string()));
+    }
     if let Some(name) = item.get("subjectName").and_then(|v| v.as_str()) {
         if let Some(id) = subject_by_name.get(name) {
             return Ok(Some(id.clone()));
+        }
+        if let Some(cid) = course_id {
+            return Ok(find_subject_by_name(conn, cid, name));
         }
         return Ok(conn
             .query_row(
@@ -990,24 +1472,43 @@ fn resolve_named_subject(
     Ok(None)
 }
 
-fn resolve_named_content(
+fn resolve_named_content_scoped(
     conn: &rusqlite::Connection,
     item: &Value,
     content_by_title: &HashMap<String, String>,
+    subject_id: Option<&str>,
 ) -> Result<Option<String>, String> {
+    if let Some(id) = item.get("contentId").and_then(|v| v.as_str()) {
+        return Ok(Some(id.to_string()));
+    }
     if let Some(title) = item.get("contentTitle").and_then(|v| v.as_str()) {
-        return Ok(resolve_content_title(conn, title, content_by_title));
+        return Ok(resolve_content_title_scoped(
+            conn,
+            title,
+            content_by_title,
+            subject_id,
+        ));
     }
     Ok(None)
 }
 
-fn resolve_content_title(
+fn resolve_content_title_scoped(
     conn: &rusqlite::Connection,
     title: &str,
     content_by_title: &HashMap<String, String>,
+    subject_id: Option<&str>,
 ) -> Option<String> {
     if let Some(id) = content_by_title.get(title) {
         return Some(id.clone());
+    }
+    if let Some(sid) = subject_id {
+        return conn
+            .query_row(
+                "SELECT id FROM contents WHERE title = ?1 AND subject_id = ?2 AND deleted_at IS NULL LIMIT 1",
+                params![title, sid],
+                |r| r.get(0),
+            )
+            .ok();
     }
     conn.query_row(
         "SELECT id FROM contents WHERE title = ?1 AND deleted_at IS NULL LIMIT 1",

@@ -355,11 +355,28 @@ export const api = {
   createBackup: () =>
     isTauri() ? call<string>("create_backup") : browserApi.createBackup(),
   getDataPath: () => (isTauri() ? call<string>("get_data_path") : browserApi.getDataPath()),
+  listSemesters: (courseId: string) =>
+    isTauri()
+      ? call<import("@/types/models").Semester[]>("list_semesters", { courseId })
+      : Promise.resolve([]),
+
   importAtlasPayload: (input: {
     source: string;
     promptTemplate?: string;
     payload: unknown;
     apply: boolean;
+    destination?: {
+      courseId?: string;
+      courseName?: string;
+      subjectId?: string;
+      subjectName?: string;
+      unitId?: string;
+      unitName?: string;
+      contentId?: string;
+      contentTitle?: string;
+      placement?: string;
+    };
+    mergeMode?: "append" | "skip_existing" | "replace";
   }) =>
     isTauri()
       ? call<unknown>("import_atlas_payload", { input })
@@ -475,7 +492,7 @@ export const api = {
       ? call<import("@/types/v2").StatsPayload>("get_stats", { subjectId, days })
       : browserApi.getStats(subjectId, days),
   getAppVersion: () =>
-    isTauri() ? call<string>("get_app_version") : Promise.resolve("0.3.5-web"),
+    isTauri() ? call<string>("get_app_version") : Promise.resolve("0.3.6-web"),
   logUpdateCheck: (input: {
     fromVersion?: string;
     toVersion?: string;

@@ -1,9 +1,19 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.3.5";
+const CURRENT = "0.3.6";
 
 const RELEASES = [
+  {
+    version: "0.3.6",
+    title: "Destino hierárquico na Central de IA",
+    items: [
+      "Produção e destino separados: escolha o que gerar e onde adicionar",
+      "Seletores Curso → Disciplina → Unidade → Conteúdo + pacote com checkboxes",
+      "Prompts e importador respeitam IDs reais; prévia com correção de destino",
+      "Merge append — não sobrescreve anotações/progresso existentes",
+    ],
+  },
   {
     version: "0.3.5",
     title: "Refinamento e Integração",

@@ -11,6 +11,7 @@ const exerciseOptionSchema = z.object({
 
 const contentSchema = z.object({
   title: z.string(),
+  contentId: z.string().optional(),
   subjectId: z.string().optional(),
   subjectName: z.string().optional(),
   unitName: z.string().optional(),
@@ -28,6 +29,7 @@ const contentSchema = z.object({
 
 const unitSchema = z.object({
   name: z.string(),
+  unitId: z.string().optional(),
   description: z.string().optional(),
   objectivesMd: z.string().optional(),
   contents: z.array(contentSchema).optional(),
@@ -35,6 +37,7 @@ const unitSchema = z.object({
 
 const subjectSchema = z.object({
   name: z.string(),
+  subjectId: z.string().optional(),
   code: z.string().optional(),
   professor: z.string().optional(),
   syllabus: z.string().optional(),
@@ -42,6 +45,20 @@ const subjectSchema = z.object({
   units: z.array(unitSchema).optional(),
   contents: z.array(contentSchema).optional(),
 });
+
+const destinationSchema = z
+  .object({
+    placement: z.string().optional(),
+    courseId: z.string().optional(),
+    courseName: z.string().optional(),
+    subjectId: z.string().optional(),
+    subjectName: z.string().optional(),
+    unitId: z.string().optional(),
+    unitName: z.string().optional(),
+    contentId: z.string().optional(),
+    contentTitle: z.string().optional(),
+  })
+  .optional();
 
 const semesterSchema = z.object({
   name: z.string(),
@@ -63,6 +80,7 @@ export const atlasAiPayloadSchema = z.object({
   source: z.string().optional(),
   generatedAt: z.string().optional(),
   deckName: z.string().optional(),
+  destination: destinationSchema,
   courses: z.array(courseSchema).optional(),
   subjects: z.array(subjectSchema).optional(),
   contents: z.array(contentSchema).optional(),
