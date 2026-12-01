@@ -68,6 +68,18 @@ pub fn export_json(state: State<DbState>) -> Result<String, String> {
                     };
                     obj.insert(name.clone(), value);
                 }
+                // Nunca exportar credenciais de IA em backups acadêmicos
+                if table == "settings" {
+                    let key = obj.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                    let kl = key.to_ascii_lowercase();
+                    if kl.contains("api_key")
+                        || kl.contains("apikey")
+                        || kl.contains("secret")
+                        || kl.contains("token")
+                    {
+                        continue;
+                    }
+                }
                 rows_json.push(Value::Object(obj));
             }
             data.insert(table.to_string(), Value::Array(rows_json));

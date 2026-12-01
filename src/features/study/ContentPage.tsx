@@ -249,9 +249,16 @@ export function ContentPage() {
           <h1 className="font-serif text-2xl font-semibold">{content.title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-muted)]">
             <MasteryBadge mastery={content.mastery} />
+            <Link
+              to="/ai"
+              className="text-xs text-[var(--color-accent)] hover:underline"
+              title="Abrir IATLAS na Central de IA"
+            >
+              Consultar IATLAS
+            </Link>
             {pendingDoubts > 0 && (
               <Link
-                to={`/doubts?contentId=${content.id}`}
+                to={`/study/doubts?contentId=${content.id}`}
                 className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"
               >
                 <HelpCircle size={12} /> {pendingDoubts} dúvida(s)

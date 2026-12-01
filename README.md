@@ -2,7 +2,7 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.4.5 — Mind Map Refinement & Usability Improvements
+## Versão atual: 0.5.0 — Intelligent Foundation (IATLAS Alpha)
 
 - Símbolo oficial do Atlas no app e no instalador
 - Navegação contínua entre aulas + Caderno de Dúvidas
@@ -76,6 +76,13 @@ Os dados **não** ficam junto do executável: usam o diretório de dados do app 
 1. Abra **Backup** no app → **Criar backup agora** (copia `atlas.db` para `backups/`).
 2. Exporte JSON/Markdown/CSV quando quiser uma cópia legível.
 3. Antes de restaurar um `.db`, feche o Atlas e substitua o arquivo do banco (ou use a pasta de backups).
+
+## Inteligência Artificial (0.5.0)
+
+- **IATLAS Alpha** — conhecimento fechado no seu acervo (motor local por padrão)
+- **GPT / Claude** — APIs oficiais OpenAI e Anthropic (chave em Configurações → Diagnóstico / IA)
+- Assinatura ChatGPT/Claude web **não** implica créditos de API
+- Credenciais mascaradas e excluídas de backups acadêmicos
 
 ## Importação IA
 

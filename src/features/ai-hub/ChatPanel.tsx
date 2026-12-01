@@ -1,0 +1,526 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import ReactMarkdown from "react-markdown";
+import remarkMath from "remark-math";
+import remarkGfm from "remark-gfm";
+import rehypeKatex from "rehype-katex";
+import {
+  Copy,
+  Loader2,
+  Plus,
+  Sparkles,
+  Square,
+  Trash2,
+  Bot,
+} from "lucide-react";
+import { api } from "@/services/api";
+import { runAssistantTurn } from "@/ai/orchestrator";
+import type {
+  AiContextScope,
+  AiSource,
+  AssistantId,
+  ChatConversation,
+  ChatMessage,
+} from "@/ai/types";
+import { Button } from "@/components/ui/Button";
+import { Field, Select, Textarea } from "@/components/ui/Input";
+import { useToast } from "@/components/ui/Toast";
+import type { Course, Subject, Unit } from "@/types/models";
+import "katex/dist/katex.min.css";
+
+const ASSISTANTS: {
+  id: AssistantId;
+  label: string;
+  blurb: string;
+  badge?: string;
+}[] = [
+  {
+    id: "iatlas",
+    label: "IATLAS",
+    blurb: "Conhecimento fechado — só o seu acervo acadêmico.",
+    badge: "Alpha",
+  },
+  {
+    id: "openai",
+    label: "GPT",
+    blurb: "OpenAI — conversas gerais (API oficial).",
+  },
+  {
+    id: "anthropic",
+    label: "Claude",
+    blurb: "Anthropic — conversas gerais (API oficial).",
+  },
+];
+
+const SUGGESTIONS = [
+  "Quais disciplinas estou estudando?",
+  "Quais conteúdos estão cadastrados?",
+  "Resuma minhas anotações relevantes",
+  "Quais unidades existem no escopo atual?",
+];
+
+export function ChatPanel() {
+  const toast = useToast();
+  const [assistant, setAssistant] = useState<AssistantId>("iatlas");
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [streaming, setStreaming] = useState("");
+  const [busy, setBusy] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [scope, setScope] = useState<AiContextScope>({ mode: "all" });
+
+  const reloadConversations = async (a = assistant) => {
+    const rows = (await api.listAiConversations(a)) as ChatConversation[];
+    setConversations(rows);
+    return rows;
+  };
+
+  useEffect(() => {
+    void api.listCourses().then(setCourses);
+    void api.listSubjects().then(setSubjects);
+  }, []);
+
+  useEffect(() => {
+    if (!scope.subjectId) {
+      setUnits([]);
+      return;
+    }
+    void api.listUnits(scope.subjectId).then(setUnits);
+  }, [scope.subjectId]);
+
+  useEffect(() => {
+    void (async () => {
+      const rows = await reloadConversations(assistant);
+      if (rows[0]) {
+        setActiveId(rows[0].id);
+      } else {
+        setActiveId(null);
+        setMessages([]);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assistant]);
+
+  useEffect(() => {
+    if (!activeId) {
+      setMessages([]);
+      return;
+    }
+    void api.listAiMessages(activeId).then((rows) => setMessages(rows as ChatMessage[]));
+  }, [activeId]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, streaming]);
+
+  const subjectsFiltered = useMemo(() => {
+    if (!scope.courseId) return subjects;
+    return subjects.filter((s) => s.courseId === scope.courseId);
+  }, [subjects, scope.courseId]);
+
+  const ensureConversation = async () => {
+    if (activeId) return activeId;
+    const created = (await api.createAiConversation({
+      assistant,
+      title: "Nova conversa",
+      contextJson: JSON.stringify(scope),
+    })) as ChatConversation;
+    await reloadConversations();
+    setActiveId(created.id);
+    return created.id;
+  };
+
+  const send = async (text?: string) => {
+    const content = (text ?? input).trim();
+    if (!content || busy) return;
+    setInput("");
+    setBusy(true);
+    setStreaming("");
+    const convId = await ensureConversation();
+    await api.appendAiMessage({ conversationId: convId, role: "user", content });
+    const history = [
+      ...messages.map((m) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      })),
+      { role: "user" as const, content },
+    ].filter((m) => m.role === "user" || m.role === "assistant");
+
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    let assembled = "";
+    try {
+      const result = await runAssistantTurn({
+        assistant,
+        userMessage: content,
+        history: history.slice(0, -1),
+        scope,
+        handlers: {
+          signal: ctrl.signal,
+          onToken: (t) => {
+            assembled += t;
+            setStreaming(assembled);
+          },
+        },
+      });
+      const finalText = result.content || assembled;
+      await api.appendAiMessage({
+        conversationId: convId,
+        role: "assistant",
+        content: finalText,
+        sourcesJson: JSON.stringify(result.sources),
+        model: result.model,
+      });
+      if (messages.length === 0) {
+        await api.updateAiConversation(convId, {
+          title: content.slice(0, 48) || "Conversa",
+          contextJson: JSON.stringify(scope),
+        });
+        await reloadConversations();
+      }
+      const msgs = (await api.listAiMessages(convId)) as ChatMessage[];
+      setMessages(msgs);
+      setStreaming("");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if ((e as { name?: string })?.name === "AbortError" || /abort/i.test(msg)) {
+        toast.push("Resposta interrompida");
+      } else {
+        toast.push(msg, "error");
+        void api.logAiError(assistant, msg);
+      }
+      setStreaming("");
+    } finally {
+      setBusy(false);
+      abortRef.current = null;
+    }
+  };
+
+  const activeSources: AiSource[] = useMemo(() => {
+    const last = [...messages].reverse().find((m) => m.role === "assistant" && m.sourcesJson);
+    if (!last?.sourcesJson) return [];
+    try {
+      return JSON.parse(last.sourcesJson) as AiSource[];
+    } catch {
+      return [];
+    }
+  }, [messages]);
+
+  return (
+    <div className="grid gap-3 lg:grid-cols-[220px_1fr_220px]">
+      <aside className="space-y-2">
+        <div className="space-y-1">
+          {ASSISTANTS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setAssistant(a.id)}
+              className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                assistant === a.id
+                  ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]"
+                  : "border-[var(--color-border-subtle)] hover:bg-[var(--color-bg-soft)]"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-medium">
+                {a.id === "iatlas" ? <Sparkles size={14} /> : <Bot size={14} />}
+                {a.label}
+                {a.badge && (
+                  <span className="rounded bg-[var(--color-bg-soft)] px-1.5 text-[10px]">
+                    {a.badge}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">{a.blurb}</div>
+            </button>
+          ))}
+        </div>
+        <Button
+          className="w-full"
+          size="sm"
+          onClick={async () => {
+            const c = (await api.createAiConversation({
+              assistant,
+              title: "Nova conversa",
+              contextJson: JSON.stringify(scope),
+            })) as ChatConversation;
+            await reloadConversations();
+            setActiveId(c.id);
+            setMessages([]);
+          }}
+        >
+          <Plus size={14} /> Nova conversa
+        </Button>
+        <ul className="max-h-[360px] space-y-1 overflow-auto text-sm">
+          {conversations.map((c) => (
+            <li key={c.id} className="flex gap-1">
+              <button
+                type="button"
+                className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left ${
+                  activeId === c.id
+                    ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                    : "hover:bg-[var(--color-bg-soft)]"
+                }`}
+                onClick={() => setActiveId(c.id)}
+              >
+                {c.title}
+              </button>
+              <button
+                type="button"
+                className="rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-danger)]"
+                onClick={async () => {
+                  await api.deleteAiConversation(c.id);
+                  const rows = await reloadConversations();
+                  setActiveId(rows[0]?.id ?? null);
+                }}
+              >
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <section className="flex min-h-[520px] flex-col rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]">
+        <div className="border-b border-[var(--color-border-subtle)] px-4 py-2 text-sm">
+          <span className="font-medium">
+            {ASSISTANTS.find((a) => a.id === assistant)?.label}
+          </span>
+          <span className="text-[var(--color-text-muted)]">
+            {" "}
+            ·{" "}
+            {assistant === "iatlas"
+              ? "conhecimento fechado"
+              : "provedor externo (sem acervo automático)"}
+          </span>
+        </div>
+
+        {assistant === "iatlas" && messages.length === 0 && !streaming && (
+          <div className="space-y-3 p-4">
+            <p className="text-sm text-[var(--color-text-muted)]">
+              IATLAS Alpha consulta apenas o que está no Atlas. Experimente:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {SUGGESTIONS.map((s) => (
+                <Button key={s} size="sm" onClick={() => void send(s)}>
+                  {s}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 space-y-3 overflow-auto p-4">
+          {messages.map((m) => (
+            <div
+              key={m.id}
+              className={`rounded-lg px-3 py-2 text-sm ${
+                m.role === "user"
+                  ? "ml-8 bg-[var(--color-accent-soft)]"
+                  : "mr-4 bg-[var(--color-bg-soft)]"
+              }`}
+            >
+              <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wide text-[var(--color-text-faint)]">
+                <span>{m.role === "user" ? "Você" : assistant.toUpperCase()}</span>
+                {m.role === "assistant" && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 normal-case"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(m.content);
+                      toast.push("Copiado");
+                    }}
+                  >
+                    <Copy size={12} /> Copiar
+                  </button>
+                )}
+              </div>
+              <div className="prose prose-sm max-w-none dark:prose-invert">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm, remarkMath]}
+                  rehypePlugins={[rehypeKatex]}
+                >
+                  {m.content}
+                </ReactMarkdown>
+              </div>
+              {m.model && (
+                <div className="mt-1 text-[10px] text-[var(--color-text-faint)]">
+                  modelo: {m.model}
+                </div>
+              )}
+            </div>
+          ))}
+          {streaming && (
+            <div className="mr-4 rounded-lg bg-[var(--color-bg-soft)] px-3 py-2 text-sm">
+              <Loader2 className="mb-1 inline animate-spin" size={14} />{" "}
+              <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                {streaming}
+              </ReactMarkdown>
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        <div className="border-t border-[var(--color-border-subtle)] p-3">
+          <Textarea
+            rows={3}
+            value={input}
+            disabled={busy}
+            placeholder={
+              assistant === "iatlas"
+                ? "Pergunte sobre seus materiais…"
+                : "Mensagem para o assistente externo…"
+            }
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+          />
+          <div className="mt-2 flex gap-2">
+            <Button variant="primary" disabled={busy || !input.trim()} onClick={() => void send()}>
+              Enviar
+            </Button>
+            {busy && (
+              <Button
+                variant="danger"
+                onClick={() => {
+                  abortRef.current?.abort();
+                }}
+              >
+                <Square size={14} /> Interromper
+              </Button>
+            )}
+            {messages.length > 0 && !busy && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+                  if (lastUser) void send(lastUser.content);
+                }}
+              >
+                Regenerar
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <aside className="space-y-3 text-sm">
+        {assistant === "iatlas" && (
+          <div className="space-y-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-3">
+            <div className="font-semibold">Contexto IATLAS</div>
+            <Field label="Curso">
+              <Select
+                value={scope.courseId ?? ""}
+                onChange={(e) =>
+                  setScope({
+                    mode: e.target.value ? "course" : "all",
+                    courseId: e.target.value || null,
+                    subjectId: null,
+                    unitId: null,
+                    contentId: null,
+                  })
+                }
+              >
+                <option value="">Todo o acervo autorizado</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Disciplina">
+              <Select
+                value={scope.subjectId ?? ""}
+                onChange={(e) =>
+                  setScope({
+                    ...scope,
+                    mode: e.target.value ? "subject" : scope.courseId ? "course" : "all",
+                    subjectId: e.target.value || null,
+                    unitId: null,
+                    contentId: null,
+                  })
+                }
+              >
+                <option value="">—</option>
+                {subjectsFiltered.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Unidade">
+              <Select
+                value={scope.unitId ?? ""}
+                disabled={!scope.subjectId}
+                onChange={(e) =>
+                  setScope({
+                    ...scope,
+                    mode: e.target.value ? "unit" : "subject",
+                    unitId: e.target.value || null,
+                    contentId: null,
+                  })
+                }
+              >
+                <option value="">—</option>
+                {units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        )}
+
+        <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-3">
+          <div className="mb-2 font-semibold">Fontes da última resposta</div>
+          {!activeSources.length ? (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {assistant === "iatlas"
+                ? "As referências verificáveis aparecem aqui."
+                : "GPT/Claude não usam o acervo automaticamente."}
+            </p>
+          ) : (
+            <ul className="space-y-2 text-xs">
+              {activeSources.map((s) => (
+                <li key={`${s.type}-${s.id}`}>
+                  <div className="font-medium">
+                    {s.type}: {s.title}
+                  </div>
+                  {s.excerpt && (
+                    <div className="text-[var(--color-text-muted)]">{s.excerpt.slice(0, 120)}…</div>
+                  )}
+                  {s.href && (
+                    <Link
+                      className="text-[var(--color-accent)]"
+                      to={s.href.replace(/^#\/?/, "/")}
+                    >
+                      Abrir material
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <p className="text-[11px] text-[var(--color-text-faint)]">
+          Configure chaves de API em Configurações → Preferências / diagnóstico. Sem chave, IATLAS
+          local continua consultando o acervo; GPT/Claude pedem configuração.
+        </p>
+      </aside>
+    </div>
+  );
+}

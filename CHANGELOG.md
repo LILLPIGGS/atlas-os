@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 — 2026-12-01 — Intelligent Foundation
+
+### Adicionado
+- **IATLAS Alpha** — IA acadêmica de conhecimento fechado com recuperação estruturada/textual e fontes verificáveis
+- Central de IA com chat real: IATLAS · GPT (OpenAI) · Claude (Anthropic), histórico, streaming, Markdown/LaTeX
+- Camada modular de provedores + motor local sem API
+- Diagnóstico em Configurações (versão, DB, biblioteca, provedores, erros)
+- Migração `007_phase50.sql` (conversas/mensagens/log de erros de IA)
+- Proteção de credenciais (mascaramento, exclusão de backups acadêmicos)
+
+### Preservado
+- Importação atlas-ai-v1, biblioteca PDF, mapas, ferramentas 0.4.5, dados existentes
+
+### Limitações
+- GPT/Claude exigem chave de API (assinatura web ≠ API)
+- IATLAS Alpha sem OCR/embeddings/grafo (0.5.1+)
+- Motor externo do IATLAS só envia contexto recuperado se o usuário autorizar
+
 ## 0.4.5 — 2026-12-01 — Mind Map Refinement & Usability Improvements
 
 ### Alterado

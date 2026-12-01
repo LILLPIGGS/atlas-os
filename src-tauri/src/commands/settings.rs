@@ -42,6 +42,11 @@ pub fn set_setting(state: State<DbState>, key: String, value: String) -> Result<
     })
 }
 
+fn is_secret_setting(key: &str) -> bool {
+    let k = key.to_ascii_lowercase();
+    k.contains("api_key") || k.contains("apikey") || k.contains("secret") || k.contains("token")
+}
+
 #[tauri::command]
 pub fn list_settings(state: State<DbState>) -> Result<Value, String> {
     with_db(&state, |conn| {
@@ -54,7 +59,18 @@ pub fn list_settings(state: State<DbState>) -> Result<Value, String> {
         let mut map = serde_json::Map::new();
         for row in rows {
             let (k, v) = row.map_err(|e| e.to_string())?;
-            map.insert(k, json!(v));
+            if is_secret_setting(&k) {
+                map.insert(
+                    k,
+                    json!(if v.is_empty() {
+                        ""
+                    } else {
+                        "••••••••"
+                    }),
+                );
+            } else {
+                map.insert(k, json!(v));
+            }
         }
         Ok(Value::Object(map))
     })

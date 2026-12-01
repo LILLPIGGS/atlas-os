@@ -1,9 +1,20 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.4.5";
+const CURRENT = "0.5.0";
 
 const RELEASES = [
+  {
+    version: "0.5.0",
+    title: "Intelligent Foundation",
+    items: [
+      "IATLAS Alpha — IA de conhecimento fechado com fontes do seu acervo",
+      "Chat com GPT (OpenAI) e Claude (Anthropic) via API oficial",
+      "Histórico de conversas, streaming, Markdown e fórmulas",
+      "Diagnóstico e configuração segura de chaves de API",
+      "Importação atlas-ai-v1 preservada na Central de IA",
+    ],
+  },
   {
     version: "0.4.5",
     title: "Mind Map Refinement & Usability",

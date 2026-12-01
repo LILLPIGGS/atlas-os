@@ -16,6 +16,7 @@ import { AiHubPage } from "@/features/ai-hub/AiHubPage";
 import { BackupPage } from "@/features/backup/BackupPage";
 import { SettingsLayout } from "@/features/settings/SettingsLayout";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { DiagnosticsPanel } from "@/features/settings/DiagnosticsPanel";
 import { FlashcardsPage } from "@/features/flashcards/FlashcardsPage";
 import { StatsPage } from "@/features/stats/StatsPage";
 import { HelpPage } from "@/features/help/HelpPage";
@@ -75,6 +76,7 @@ export default function App() {
 
               <Route path="settings" element={<SettingsLayout />}>
                 <Route index element={<SettingsPage />} />
+                <Route path="diagnostics" element={<DiagnosticsPanel />} />
                 <Route path="backup" element={<BackupPage />} />
                 <Route path="trash" element={<TrashPage />} />
                 <Route path="help" element={<HelpPage />} />

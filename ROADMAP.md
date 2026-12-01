@@ -1,57 +1,38 @@
 # Roadmap — Atlas
 
-## Entregue até 0.4.5
+## ATLAS 0.5.0 — Intelligent Foundation ✅
 
-- [x] Núcleo desktop Tauri 2 + SQLite (0.1–0.3)
-- [x] Aprendizado ativo, biblioteca PDF, mapas mentais (0.4.0–0.4.1)
-- [x] Navegação reorganizada, Central de Estudos unificada (0.4.5)
-- [x] Mapas mentais avançados (estilos, waypoints, alinhamento, auto-layout) (0.4.5)
-- [x] Calculadora científica, construtor de gráficos, conversor SI (0.4.5)
-- [ ] Gerenciamento de projetos acadêmicos (adiado)
+- [x] Auditoria / diagnóstico nas Configurações
+- [x] Central de IA com IATLAS · GPT · Claude
+- [x] Chat com histórico, streaming, Markdown/LaTeX
+- [x] Integrações oficiais OpenAI / Anthropic (API, configuráveis)
+- [x] IATLAS Core Alpha — conhecimento fechado + recuperação local
+- [x] Credenciais fora de backups acadêmicos / listagens mascaradas
 
----
-
-## ATLAS 0.5.0 — Intelligent Foundation (próxima grande atualização)
-
-A inteligência artificial própria do aplicativo terá o nome oficial **I Atlas**.
-
-Planejamento da família 0.5.x (ainda **não implementado**):
-
-### 0.5.0 — AI Foundation
-- Central de IA com integrações oficiais GPT e Claude
-- Infraestrutura inicial do **I Atlas**
+## Família 0.5.x (planejado — não implementado além de 0.5.0)
 
 ### 0.5.1 — Document Intelligence
-- Leitura de PDFs, OCR, extração de texto e indexação automática
+PDFs, OCR, capítulos, indexação documental
 
 ### 0.5.2 — Knowledge Engine
-- Busca semântica, recuperação de informações e respostas fundamentadas nos materiais
+Busca semântica, embeddings, vetores
 
 ### 0.5.3 — Knowledge Graph
-- Grafo acadêmico, relações automáticas e mapas mentais gerados da hierarquia
+Relações acadêmicas, mapas gerados
 
 ### 0.5.4 — Academic Memory
-- Memória persistente, caderno de erros inteligente, histórico e análise de dificuldades
+Memória avançada, erros inteligentes
 
 ### 0.5.5 — Academic Tools
-- Geração inteligente de questões, simulados, flashcards e materiais
+Geração de exercícios/simulados/flashcards
 
 ### 0.5.6 — Foundation Refinement
-- Anotações avançadas em PDFs, projetos acadêmicos avançados, desempenho, segurança e acessibilidade
+PDF avançado, projetos, desempenho, segurança, acessibilidade
 
-### Diretrizes fundamentais do I Atlas (planejamento)
+## IATLAS — diretrizes (permanentes)
 
-O I Atlas será uma IA acadêmica de **conhecimento fechado**, fundamentada exclusivamente nos materiais e informações disponíveis no Atlas e autorizados pelo usuário.
+Conhecimento fechado no acervo do usuário. Sem internet. Sem inventar fontes. GPT/Claude separados e sem acervo automático.
 
-- Não pesquisará na internet nem usará navegação externa
-- Consultará PDFs, anotações, conteúdos e materiais locais
-- Identificará fontes e informará quando não houver informação suficiente
-- Não inventará informações ausentes nos materiais
-- Manterá memória acadêmica própria e base independente do LLM usado como motor
-- Não enviará automaticamente materiais pessoais a provedores externos
+## Entregue até 0.4.5
 
-Integrações oficiais com GPT e Claude permanecerão independentes na Central de IA (podem usar conhecimento externo quando autorizadas).
-
-Sincronização entre dispositivos e anotações manuscritas em tablets permanecem adiadas.
-
-Itens marcados como **Em breve** na interface são planejados e ainda não disponíveis.
+Núcleo desktop, aprendizado ativo, biblioteca PDF, mapas, calculadora, gráficos, conversor, navegação reorganizada.

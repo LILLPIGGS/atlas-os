@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "@/lib/utils";
 import { browserApi } from "@/services/db/browserStore";
 import { browserV40 } from "@/services/db/browserV40";
+import { browserAi } from "@/services/db/browserAi";
+import type { AssistantId } from "@/ai/types";
 import type {
   Assessment,
   Content,
@@ -681,4 +683,76 @@ export const api = {
       : Promise.resolve(browserV40.updateGrade(id, patch)),
   deleteGrade: (id: string) =>
     isTauri() ? call<void>("delete_grade", { id }) : Promise.resolve(browserV40.deleteGrade(id)),
+
+  listAiConversations: (assistant?: AssistantId) =>
+    isTauri()
+      ? call("list_ai_conversations", { assistant: assistant ?? null })
+      : Promise.resolve(browserAi.listConversations(assistant)),
+  createAiConversation: (input: {
+    assistant: AssistantId;
+    title?: string;
+    contextJson?: string;
+  }) =>
+    isTauri()
+      ? call("create_ai_conversation", { input })
+      : Promise.resolve(browserAi.createConversation(input)),
+  updateAiConversation: (
+    id: string,
+    patch: { title?: string; contextJson?: string | null },
+  ) =>
+    isTauri()
+      ? call("update_ai_conversation", { id, patch })
+      : Promise.resolve(browserAi.updateConversation(id, patch)),
+  deleteAiConversation: (id: string) =>
+    isTauri()
+      ? call<void>("delete_ai_conversation", { id })
+      : Promise.resolve(browserAi.deleteConversation(id)),
+  listAiMessages: (conversationId: string) =>
+    isTauri()
+      ? call("list_ai_messages", { conversationId })
+      : Promise.resolve(browserAi.listMessages(conversationId)),
+  appendAiMessage: (input: {
+    conversationId: string;
+    role: "user" | "assistant" | "system";
+    content: string;
+    sourcesJson?: string;
+    model?: string;
+  }) =>
+    isTauri()
+      ? call("append_ai_message", { input })
+      : Promise.resolve(browserAi.appendMessage(input)),
+  logAiError: (source: string, message: string) =>
+    isTauri()
+      ? call<void>("log_ai_error", { source, message })
+      : Promise.resolve(),
+  listAiErrors: (limit?: number) =>
+    isTauri() ? call("list_ai_errors", { limit: limit ?? 20 }) : Promise.resolve([]),
+  getDiagnostics: () =>
+    isTauri()
+      ? call<{
+          version: string;
+          dbPath: string;
+          dbSizeBytes: number;
+          counts: Record<string, number>;
+          brokenLibraryPaths: { id: string; title: string; path: string }[];
+          providers: Record<string, unknown>;
+        }>("get_diagnostics")
+      : Promise.resolve({
+          version: "browser",
+          dbPath: "localStorage",
+          dbSizeBytes: 0,
+          counts: {},
+          brokenLibraryPaths: [],
+          providers: {
+            openaiConfigured: Boolean(
+              JSON.parse(localStorage.getItem("atlas.ai.secrets.v1") || "{}").openaiApiKey,
+            ),
+            anthropicConfigured: Boolean(
+              JSON.parse(localStorage.getItem("atlas.ai.secrets.v1") || "{}").anthropicApiKey,
+            ),
+            iatlasEngine:
+              JSON.parse(localStorage.getItem("atlas.ai.secrets.v1") || "{}").iatlasEngine ||
+              "local",
+          },
+        }),
 };

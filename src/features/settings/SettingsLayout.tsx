@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { to: "/settings", label: "Preferências", end: true },
+  { to: "/settings/diagnostics", label: "Diagnóstico / IA" },
   { to: "/settings/backup", label: "Backup" },
   { to: "/settings/trash", label: "Lixeira" },
   { to: "/settings/help", label: "Ajuda" },

@@ -1,4 +1,5 @@
 mod academic;
+mod ai;
 mod backup;
 mod dashboard;
 mod exercises;
@@ -10,6 +11,7 @@ mod stats;
 mod widgets;
 
 pub use academic::*;
+pub use ai::*;
 pub use backup::*;
 pub use dashboard::*;
 pub use exercises::*;

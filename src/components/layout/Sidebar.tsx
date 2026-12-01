@@ -78,6 +78,7 @@ const GROUPS: NavGroup[] = [
     icon: Settings,
     children: [
       { to: "/settings", label: "Preferências", end: true },
+      { to: "/settings/diagnostics", label: "Diagnóstico / IA" },
       { to: "/settings/backup", label: "Backup" },
       { to: "/settings/trash", label: "Lixeira" },
       { to: "/settings/help", label: "Ajuda" },
@@ -229,7 +230,7 @@ export function Sidebar({
       {!collapsed && (
         <div className="border-t border-[var(--color-border-subtle)] px-3 py-2 text-[10px] text-[var(--color-text-faint)]">
           <span className="inline-flex items-center gap-1">
-            <Calculator size={10} /> 0.4.5
+            <Calculator size={10} /> 0.5.0
           </span>
         </div>
       )}

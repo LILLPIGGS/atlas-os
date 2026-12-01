@@ -52,12 +52,30 @@ Novos módulos devem:
 4. Manter regras de negócio em `domain/` com testes Vitest.
 5. Atualizar `CHANGELOG.md` e `ROADMAP.md`.
 
+## IATLAS Core (0.5.0)
+
+Camada em `src/ai/` independente do modelo de linguagem:
+
+| Módulo | Papel |
+|--------|--------|
+| Knowledge Engine | Recuperação estruturada/textual no SQLite |
+| Context Engine | Escopo e texto sanitizado para o motor |
+| Reasoning Engine | Motor local determinístico ou LLM autorizado |
+| Memory Engine | Histórico de conversas (`ai_conversations` / `ai_messages`) |
+| Document Engine | Contrato Biblioteca → 0.5.1 (sem OCR nesta versão) |
+| Action Engine | Somente leitura/abrir fonte |
+| Security & Permissions | Conhecimento fechado; sem web search |
+| Source & Validation | Fontes só se existirem no bundle recuperado |
+
+Provedores GPT/Claude em `src/ai/providers/` **não** recebem o acervo automaticamente.
+
 ## Segurança
 
-- Sem APIs externas obrigatórias na Fase 1.
+- APIs externas opcionais (OpenAI/Anthropic); IATLAS funciona offline com motor local.
+- Credenciais mascaradas em `list_settings`; excluídas de exportações acadêmicas.
 - Importação JSON validada (Zod no frontend + checagem Rust).
 - CSP configurada no `tauri.conf.json`.
-- Chaves de API futuras: nunca no código; usar secure storage do SO.
+- Anotações tratadas como dados (sanitização de prompt injection).
 
 ## Decisões técnicas
 

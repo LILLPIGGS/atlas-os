@@ -155,6 +155,16 @@ pub fn run() {
             commands::get_setting,
             commands::set_setting,
             commands::list_settings,
+            // ai 0.5.0
+            commands::list_ai_conversations,
+            commands::create_ai_conversation,
+            commands::update_ai_conversation,
+            commands::delete_ai_conversation,
+            commands::list_ai_messages,
+            commands::append_ai_message,
+            commands::log_ai_error,
+            commands::list_ai_errors,
+            commands::get_diagnostics,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas");
