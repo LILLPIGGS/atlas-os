@@ -132,6 +132,8 @@ pub fn run() {
             commands::create_library_item,
             commands::update_library_item,
             commands::delete_library_item,
+            commands::import_library_pdf,
+            commands::read_library_file,
             commands::list_mind_maps,
             commands::create_mind_map,
             commands::update_mind_map,

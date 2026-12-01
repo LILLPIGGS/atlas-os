@@ -2,7 +2,9 @@ use crate::db::{new_id, now, with_db, DbState};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::State;
+use std::fs;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager, State};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -374,6 +376,120 @@ pub fn update_library_item(state: State<DbState>, id: String, patch: Value) -> R
 #[tauri::command]
 pub fn delete_library_item(state: State<DbState>, id: String) -> Result<(), String> {
     soft_delete(&state, "library_items", &id)
+}
+
+fn library_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Não foi possível resolver o diretório de dados: {e}"))?
+        .join("library");
+    fs::create_dir_all(&dir).map_err(|e| format!("Falha ao criar pasta da biblioteca: {e}"))?;
+    Ok(dir)
+}
+
+fn normalize_windows_path(raw: &str) -> String {
+    let t = raw.trim().trim_matches('"').trim_matches('\'');
+    t.replace('/', "\\")
+}
+
+/// Copia um PDF local para o armazenamento persistente do app e cria o item na biblioteca.
+#[tauri::command]
+pub fn import_library_pdf(
+    app: AppHandle,
+    state: State<DbState>,
+    source_path: String,
+    title: Option<String>,
+    subject_id: Option<String>,
+    category: Option<String>,
+    notes: Option<String>,
+) -> Result<Value, String> {
+    let source = normalize_windows_path(&source_path);
+    let src = Path::new(&source);
+    if !src.is_file() {
+        return Err(format!(
+            "Arquivo não encontrado ou inacessível: {source}. Verifique o caminho e as permissões."
+        ));
+    }
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("pdf")
+        .to_lowercase();
+    if ext != "pdf" {
+        return Err("Só é possível importar arquivos PDF (.pdf).".into());
+    }
+
+    let id = new_id();
+    let ts = now();
+    let dest = library_dir(&app)?.join(format!("{id}.pdf"));
+    fs::copy(src, &dest).map_err(|e| {
+        format!(
+            "Não foi possível copiar o PDF para o armazenamento do Atlas: {e}. \
+             Feche o arquivo se estiver aberto em outro programa e tente de novo."
+        )
+    })?;
+
+    let file_stem = src
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Documento PDF");
+    let title = title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(file_stem)
+        .to_string();
+    let dest_str = dest.to_string_lossy().into_owned();
+
+    with_db(&state, |conn| {
+        conn.execute(
+            "INSERT INTO library_items (id, title, kind, path, url, course_id, subject_id, unit_id, content_id, category, notes, created_at, updated_at)
+             VALUES (?1,?2,'pdf',?3,NULL,NULL,?4,NULL,NULL,?5,?6,?7,?8)",
+            params![
+                id,
+                title,
+                dest_str,
+                subject_id,
+                category,
+                notes,
+                ts,
+                ts
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(json!({
+            "id": id,
+            "title": title,
+            "kind": "pdf",
+            "path": dest_str,
+            "url": null,
+            "subjectId": subject_id,
+            "category": category,
+            "notes": notes,
+            "createdAt": ts,
+            "updatedAt": ts
+        }))
+    })
+}
+
+/// Lê bytes de um arquivo da biblioteca (caminho absoluto sob o app data ou outro path local).
+#[tauri::command]
+pub fn read_library_file(path: String) -> Result<Vec<u8>, String> {
+    let cleaned = normalize_windows_path(&path);
+    let p = Path::new(&cleaned);
+    if !p.is_file() {
+        return Err(format!(
+            "Arquivo local não encontrado: {cleaned}. \
+             Se o PDF original foi movido, use Importar PDF de novo."
+        ));
+    }
+    fs::read(p).map_err(|e| {
+        format!(
+            "Sem permissão para ler o arquivo ({e}). \
+             Verifique se o antivirus ou outro app está bloqueando o PDF."
+        )
+    })
 }
 
 #[tauri::command]

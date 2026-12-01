@@ -423,6 +423,44 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     ],
   },
   {
+    id: "mind-maps",
+    title: "Mapas mentais",
+    category: "Estudos",
+    summary: "Nós livres, ligações e estilos persistentes.",
+    route: "/mindmaps",
+    sections: [
+      {
+        heading: "Criar e editar",
+        body: "Duplo clique no fundo cria um nó na posição do cursor e abre a edição de texto. Arraste para mover. Delete/Backspace remove o item selecionado.",
+      },
+      {
+        heading: "Ligações",
+        body: "Botão direito no nó → Ligar, ou use Propriedades. Clique numa ligação para selecionar; reconecte origem/destino pelo menu ou painel. Espessura e cor da aresta são editáveis.",
+      },
+      {
+        heading: "Estilo do nó",
+        body: "No painel Propriedades: texto, fundo, cor do texto, borda e forma (retângulo, arredondado, oval).",
+      },
+    ],
+  },
+  {
+    id: "library-pdf",
+    title: "Biblioteca e PDFs",
+    category: "Estudos",
+    summary: "Importar PDF para a pasta do Atlas e visualizar.",
+    route: "/library",
+    sections: [
+      {
+        heading: "Importar PDF",
+        body: "Use Importar PDF. O arquivo é copiado para o armazenamento do Atlas e continua abrindo depois de reiniciar, mesmo se o original mudar de pasta. Evite colar caminhos C:\\… no campo de URL.",
+      },
+      {
+        heading: "Visualizador",
+        body: "PDFs importados abrem com páginas, zoom e contagem. Links https abrem embutidos quando o site permite; se falhar (CORS), importe o arquivo.",
+      },
+    ],
+  },
+  {
     id: "ai-hub",
     title: "Como utilizar a Central de IA",
     category: "Central de IA",

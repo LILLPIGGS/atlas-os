@@ -2,7 +2,7 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.4.0 — Active Learning Update
+## Versão atual: 0.4.1 — Hotfix mapas mentais e PDF
 
 - Símbolo oficial do Atlas no app e no instalador
 - Navegação contínua entre aulas + Caderno de Dúvidas

@@ -1,9 +1,18 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.4.0";
+const CURRENT = "0.4.1";
 
 const RELEASES = [
+  {
+    version: "0.4.1",
+    title: "Hotfix — mapas mentais e PDF",
+    items: [
+      "Editor de mapas: duplo clique cria nó, Delete, menu de contexto, estilos e ligações selecionáveis",
+      "Biblioteca: Importar PDF copia para pasta do Atlas; visualizador com páginas, zoom e erros claros",
+      "Corrige tela azul vazia ao abrir caminhos locais no Windows",
+    ],
+  },
   {
     version: "0.4.0",
     title: "Active Learning Update",

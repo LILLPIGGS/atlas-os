@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.1 — 2026-12-01 — Hotfix mapas mentais e PDF
+
+### Corrigido
+
+- **Mapas mentais**: criação por duplo clique na posição, edição imediata de texto, nós livres, arraste estável, arestas selecionáveis/apagáveis (Delete + menu), reconexão, estilo por nó (cores/forma), contraste e espessura de ligações, persistência completa do grafo
+- **Biblioteca PDF**: visualizador não fica mais em tela azul vazia com caminhos locais Windows; erros explícitos para CORS/URL/arquivo ausente
+
+### Adicionado
+
+- **Importar PDF** copia o arquivo para `app_data/library/` (persiste após reinício mesmo se o original mudar de pasta); no browser usa IndexedDB
+- Visualizador com loading, voltar, páginas, zoom e contagem (pdf.js) para arquivos importados; URLs https embutidas quando o site permite
+
+### Preservado
+
+- Identidade visual, dados existentes, Central de IA / atlas-ai-v1 / hierarquia acadêmica sem mudanças de roadmap
+
+### Limitações
+
+- URLs de sites que bloqueiam iframe/CORS ainda falham — use Importar PDF
+- Roadmap suspenso nesta versão (só hotfix)
+
 ## 0.4.0 — 2026-12-01 — Active Learning Update
 
 ### Adicionado

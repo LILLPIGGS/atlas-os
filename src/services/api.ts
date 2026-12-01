@@ -572,6 +572,26 @@ export const api = {
     isTauri()
       ? call<void>("delete_library_item", { id })
       : Promise.resolve(browserV40.deleteLibraryItem(id)),
+  importLibraryPdf: (input: {
+    sourcePath: string;
+    title?: string;
+    subjectId?: string;
+    category?: string;
+    notes?: string;
+  }) =>
+    isTauri()
+      ? call<import("@/services/db/browserV40").LibraryItem>("import_library_pdf", {
+          sourcePath: input.sourcePath,
+          title: input.title ?? null,
+          subjectId: input.subjectId ?? null,
+          category: input.category ?? null,
+          notes: input.notes ?? null,
+        })
+      : Promise.reject(new Error("Importar PDF pelo caminho só está disponível no app desktop.")),
+  readLibraryFile: (path: string) =>
+    isTauri()
+      ? call<number[]>("read_library_file", { path }).then((arr) => Uint8Array.from(arr))
+      : Promise.reject(new Error("Leitura de arquivo local só no app desktop.")),
 
   listMindMaps: () =>
     isTauri()

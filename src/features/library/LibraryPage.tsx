@@ -1,23 +1,40 @@
-import { useEffect, useMemo, useState } from "react";
-import { BookMarked, FileText, Link2, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BookMarked, FileText, Link2, Trash2, Upload } from "lucide-react";
 import { api } from "@/services/api";
 import type { LibraryItem } from "@/services/db/browserV40";
 import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { isTauri } from "@/lib/utils";
 import type { Subject } from "@/types/models";
+import { PdfViewer } from "./PdfViewer";
+import {
+  deleteLibraryBlob,
+  loadLibraryBlob,
+  looksLikeHttpUrl,
+  looksLikeLocalPath,
+  saveLibraryBlob,
+} from "./libraryFiles";
+
+type ViewerState = {
+  item: LibraryItem;
+  data?: ArrayBuffer | null;
+  url?: string | null;
+};
 
 export function LibraryPage() {
   const toast = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
-  const [viewer, setViewer] = useState<LibraryItem | null>(null);
+  const [viewer, setViewer] = useState<ViewerState | null>(null);
+  const [opening, setOpening] = useState(false);
   const [form, setForm] = useState({
     title: "",
-    kind: "pdf",
+    kind: "link",
     url: "",
     subjectId: "",
     category: "",
@@ -44,6 +61,121 @@ export function LibraryPage() {
     });
   }, [items, q, kind]);
 
+  const importPdfFile = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      toast.push("Selecione um arquivo .pdf", "error");
+      return;
+    }
+    const title = form.title.trim() || file.name.replace(/\.pdf$/i, "");
+    if (isTauri()) {
+      toast.push("No desktop, use o botão Importar PDF (copia para a pasta do Atlas).", "error");
+      return;
+    }
+    const created = (await api.createLibraryItem({
+      title,
+      kind: "pdf",
+      path: `idb://${crypto.randomUUID()}`,
+      url: null,
+      subjectId: form.subjectId || null,
+      category: form.category || null,
+      notes: form.notes || null,
+    })) as LibraryItem;
+    // path placeholder rewritten with real id
+    await api.updateLibraryItem(created.id, { path: `idb://${created.id}` });
+    await saveLibraryBlob(created.id, file);
+    toast.push("PDF importado (armazenado no navegador)");
+    setForm({ title: "", kind: "link", url: "", subjectId: "", category: "", notes: "" });
+    await reload();
+  };
+
+  const importPdfDesktop = async () => {
+    if (!isTauri()) {
+      fileInputRef.current?.click();
+      return;
+    }
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({
+        multiple: false,
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
+      if (!selected || Array.isArray(selected)) return;
+      const item = await api.importLibraryPdf({
+        sourcePath: selected,
+        title: form.title.trim() || undefined,
+        subjectId: form.subjectId || undefined,
+        category: form.category || undefined,
+        notes: form.notes || undefined,
+      });
+      toast.push("PDF copiado para o armazenamento do Atlas");
+      setForm({ title: "", kind: "link", url: "", subjectId: "", category: "", notes: "" });
+      await reload();
+      void openItem(item as LibraryItem);
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : String(err), "error");
+    }
+  };
+
+  const openItem = async (it: LibraryItem) => {
+    setOpening(true);
+    try {
+      await api.updateLibraryItem(it.id, { lastOpenedAt: new Date().toISOString() });
+      const path = (it.path || "").trim();
+      const url = (it.url || "").trim();
+
+      if (path.startsWith("idb://") || (!isTauri() && it.kind === "pdf")) {
+        const blob = await loadLibraryBlob(it.id);
+        if (!blob) {
+          throw new Error(
+            "PDF local não encontrado no armazenamento do navegador. Importe o arquivo novamente.",
+          );
+        }
+        const data = await blob.arrayBuffer();
+        setViewer({ item: it, data, url: null });
+        return;
+      }
+
+      if (isTauri() && path && !looksLikeHttpUrl(path)) {
+        const bytes = await api.readLibraryFile(path);
+        setViewer({ item: it, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), url: null });
+        return;
+      }
+
+      if (url && looksLikeHttpUrl(url)) {
+        setViewer({ item: it, data: null, url });
+        return;
+      }
+
+      if (path && looksLikeHttpUrl(path)) {
+        setViewer({ item: it, data: null, url: path });
+        return;
+      }
+
+      if (path && looksLikeLocalPath(path)) {
+        if (isTauri()) {
+          const bytes = await api.readLibraryFile(path);
+          setViewer({
+            item: it,
+            data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+            url: null,
+          });
+          return;
+        }
+        throw new Error(
+          "Caminhos locais (ex.: C:\\…) não abrem no navegador. No app desktop use Importar PDF, que copia o arquivo para a pasta do Atlas.",
+        );
+      }
+
+      throw new Error(
+        "Sem URL https nem arquivo importado. Use Importar PDF ou cole um link https://…",
+      );
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setOpening(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div>
@@ -52,32 +184,33 @@ export function LibraryPage() {
           <BookMarked size={22} /> Biblioteca acadêmica
         </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Organize PDFs, links e materiais. Anotações ficam separadas do arquivo original.
+          Importe PDFs para a pasta do Atlas (persistem após reiniciar). Links https continuam
+          funcionando quando o site permite.
         </p>
       </div>
 
       <section className="grid gap-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4 md:grid-cols-2">
-        <Field label="Título">
+        <Field label="Título (opcional no importar)">
           <Input
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
             placeholder="Apostila de Cálculo…"
           />
         </Field>
-        <Field label="Tipo">
+        <Field label="Tipo (links / outros)">
           <Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-            <option value="pdf">PDF</option>
             <option value="link">Link</option>
             <option value="slides">Slides</option>
             <option value="image">Imagem</option>
             <option value="other">Outro</option>
+            <option value="pdf">PDF (só URL https)</option>
           </Select>
         </Field>
-        <Field label="URL ou caminho local" className="md:col-span-2">
+        <Field label="URL https (opcional)" className="md:col-span-2">
           <Input
             value={form.url}
             onChange={(e) => setForm({ ...form, url: e.target.value })}
-            placeholder="https://… ou caminho do arquivo"
+            placeholder="https://… — caminhos C:\\… não funcionam no visualizador; use Importar PDF"
           />
         </Field>
         <Field label="Disciplina">
@@ -105,36 +238,50 @@ export function LibraryPage() {
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
           />
         </Field>
-        <div className="md:col-span-2">
+        <div className="flex flex-wrap gap-2 md:col-span-2">
+          <Button variant="primary" onClick={() => void importPdfDesktop()}>
+            <Upload size={14} /> Importar PDF
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importPdfFile(f);
+              e.target.value = "";
+            }}
+          />
           <Button
-            variant="primary"
             onClick={async () => {
-              if (!form.title.trim()) {
-                toast.push("Informe um título", "error");
+              const raw = form.url.trim();
+              if (!form.title.trim() && !raw) {
+                toast.push("Informe título ou URL", "error");
+                return;
+              }
+              if (raw && !looksLikeHttpUrl(raw)) {
+                toast.push(
+                  "Para arquivo local use Importar PDF. URLs precisam começar com https://",
+                  "error",
+                );
                 return;
               }
               await api.createLibraryItem({
-                title: form.title.trim(),
-                kind: form.kind,
-                url: form.url || null,
-                path: form.url || null,
+                title: form.title.trim() || raw || "Material",
+                kind: form.kind === "pdf" ? "pdf" : form.kind,
+                url: raw || null,
+                path: null,
                 subjectId: form.subjectId || null,
                 category: form.category || null,
                 notes: form.notes || null,
               });
-              setForm({
-                title: "",
-                kind: "pdf",
-                url: "",
-                subjectId: "",
-                category: "",
-                notes: "",
-              });
+              setForm({ title: "", kind: "link", url: "", subjectId: "", category: "", notes: "" });
               toast.push("Material adicionado");
               await reload();
             }}
           >
-            Adicionar à biblioteca
+            Adicionar link / URL
           </Button>
         </div>
       </section>
@@ -156,6 +303,12 @@ export function LibraryPage() {
         </Select>
       </div>
 
+      {opening && (
+        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-soft)] px-3 py-2 text-sm text-[var(--color-text-muted)]">
+          Abrindo material…
+        </div>
+      )}
+
       <ul className="space-y-2">
         {filtered.map((it) => (
           <li
@@ -173,18 +326,11 @@ export function LibraryPage() {
                 {it.subjectId
                   ? ` · ${subjects.find((s) => s.id === it.subjectId)?.name ?? ""}`
                   : ""}
+                {it.path ? " · arquivo local" : it.url ? " · URL" : ""}
               </div>
             </div>
             <div className="flex gap-2">
-              <Button
-                size="sm"
-                onClick={async () => {
-                  await api.updateLibraryItem(it.id, {
-                    lastOpenedAt: new Date().toISOString(),
-                  });
-                  setViewer(it);
-                }}
-              >
+              <Button size="sm" onClick={() => void openItem(it)}>
                 Abrir
               </Button>
               <Button
@@ -193,6 +339,8 @@ export function LibraryPage() {
                 onClick={async () => {
                   if (!confirm("Remover este material?")) return;
                   await api.deleteLibraryItem(it.id);
+                  await deleteLibraryBlob(it.id).catch(() => undefined);
+                  if (viewer?.item.id === it.id) setViewer(null);
                   await reload();
                 }}
               >
@@ -201,28 +349,25 @@ export function LibraryPage() {
             </div>
           </li>
         ))}
+        {filtered.length === 0 && (
+          <li className="rounded-xl border border-dashed border-[var(--color-border)] p-6 text-center text-sm text-[var(--color-text-muted)]">
+            Nenhum material. Importe um PDF ou adicione um link https.
+          </li>
+        )}
       </ul>
 
       {viewer && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-[var(--color-bg)]">
-          <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-4 py-2">
-            <div className="font-medium">{viewer.title}</div>
-            <Button onClick={() => setViewer(null)}>Fechar</Button>
-          </div>
-          <div className="min-h-0 flex-1">
-            {viewer.url || viewer.path ? (
-              <iframe
-                title={viewer.title}
-                src={viewer.url || viewer.path || ""}
-                className="h-full w-full border-0"
-              />
-            ) : (
-              <div className="p-8 text-center text-sm text-[var(--color-text-muted)]">
-                Sem URL/caminho. Edite o material e informe um link ou arquivo acessível.
-              </div>
-            )}
-          </div>
-        </div>
+        <PdfViewer
+          title={viewer.item.title}
+          data={viewer.data}
+          url={viewer.url}
+          initialPage={viewer.item.lastPage ?? 1}
+          onBack={() => setViewer(null)}
+          onPageChange={(page) => {
+            void api.updateLibraryItem(viewer.item.id, { lastPage: page });
+          }}
+          onError={(message) => toast.push(message, "error")}
+        />
       )}
     </div>
   );
