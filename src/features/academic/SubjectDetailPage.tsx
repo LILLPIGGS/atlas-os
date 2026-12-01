@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
 import type { Assessment, Content, Subject, Unit } from "@/types/models";
 import { KIND_LABELS } from "@/types/models";
@@ -10,6 +10,8 @@ import { MasteryBadge } from "@/components/MasteryBadge";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { BackButton } from "@/components/BackButton";
+import { QuickEditTitle } from "@/components/QuickEditTitle";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate } from "@/lib/utils";
 import { weightedAverage } from "@/domain/mastery";
@@ -74,13 +76,34 @@ export function SubjectDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <button
-            className="mb-2 inline-flex items-center gap-1 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-            onClick={() => navigate("/academic")}
-          >
-            <ArrowLeft size={14} /> Voltar
-          </button>
-          <h1 className="font-serif text-2xl font-semibold">{subject.name}</h1>
+          <BackButton fallbackTo="/academic" />
+          <div className="mt-1 flex items-center gap-2">
+            {subject.color && (
+              <span
+                className="h-3 w-3 shrink-0 rounded-full"
+                style={{ background: subject.color }}
+              />
+            )}
+            <h1 className="font-serif text-2xl font-semibold">{subject.name}</h1>
+            <QuickEditTitle
+              name={subject.name}
+              color={subject.color}
+              entityLabel="disciplina"
+              onSave={async ({ name, color }) => {
+                const updated = await api.updateSubject(subject.id, {
+                  courseId: subject.courseId,
+                  name,
+                  code: subject.code ?? undefined,
+                  professor: subject.professor ?? undefined,
+                  syllabus: subject.syllabus ?? undefined,
+                  color,
+                  semesterId: subject.semesterId ?? undefined,
+                });
+                setSubject(updated);
+                toast.push("Disciplina atualizada");
+              }}
+            />
+          </div>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
             {[subject.code, subject.professor].filter(Boolean).join(" · ") || "Disciplina"}
           </p>

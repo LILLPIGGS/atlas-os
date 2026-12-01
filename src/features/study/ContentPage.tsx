@@ -1,15 +1,26 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronRight, Copy, GitCompare, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  GitCompare,
+  HelpCircle,
+  Trash2,
+} from "lucide-react";
 import { api } from "@/services/api";
-import type { Content, Subject } from "@/types/models";
+import type { Content, Subject, Unit } from "@/types/models";
 import { MASTERY_LABELS } from "@/types/models";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select } from "@/components/ui/Input";
+import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Markdown } from "@/components/Markdown";
 import { VisualEditor } from "@/components/VisualEditor";
 import { ContentVersionCompare } from "@/components/ContentVersionCompare";
 import { MasteryBadge } from "@/components/MasteryBadge";
+import { BackButton } from "@/components/BackButton";
 import { useToast } from "@/components/ui/Toast";
 import { htmlToMd } from "@/lib/mdBridge";
 
@@ -24,17 +35,30 @@ const TAB_LABELS: Record<Tab, string> = {
 
 export function ContentPage() {
   const { id } = useParams();
+  const [search] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
   const [content, setContent] = useState<Content | null>(null);
   const [subject, setSubject] = useState<Subject | null>(null);
-  const [tab, setTab] = useState<Tab>("notes");
+  const [unit, setUnit] = useState<Unit | null>(null);
+  const [siblings, setSiblings] = useState<Content[]>([]);
+  const [tab, setTab] = useState<Tab>((search.get("section") as Tab) || "notes");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
+  const [hideDoubts, setHideDoubts] = useState(false);
+  const [autoStudyInfo, setAutoStudyInfo] = useState<string | null>(null);
+  const [doubtDraft, setDoubtDraft] = useState<{
+    text: string;
+    applyMark: (id: string) => void;
+  } | null>(null);
+  const [doubtQuestion, setDoubtQuestion] = useState("");
+  const [pendingDoubts, setPendingDoubts] = useState(0);
+  const [finishOpen, setFinishOpen] = useState(false);
   const timer = useRef<number | null>(null);
+  const startedOnce = useRef<string | null>(null);
 
   const load = async () => {
     if (!id) return;
@@ -45,8 +69,38 @@ export function ContentPage() {
         return;
       }
       setContent(c);
-      setSubject(await api.getSubject(c.subjectId));
+      const sub = await api.getSubject(c.subjectId);
+      setSubject(sub);
+      if (c.unitId) setUnit(await api.getUnit(c.unitId));
+      else setUnit(null);
+      const all = await api.listContents(c.subjectId);
+      const sib = all
+        .filter((x) => (c.unitId ? x.unitId === c.unitId : !x.unitId))
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      setSiblings(sib);
+      const doubts = await api.listDoubts({ contentId: c.id, status: "pending" });
+      setPendingDoubts(doubts.length);
       setErrorDetail(null);
+
+      if (startedOnce.current !== c.id && c.mastery === "not_started") {
+        startedOnce.current = c.id;
+        const res = await api.markContentStarted(c.id);
+        if (res.content) {
+          setContent((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(res.content as Partial<Content>),
+                  mastery: (res.content as Content).mastery ?? prev.mastery,
+                  startedAt: res.startedAt ?? prev.startedAt,
+                }
+              : (res.content as Content),
+          );
+          setAutoStudyInfo(
+            `Estado alterado automaticamente para Em estudo${res.startedAt ? ` (${new Date(res.startedAt).toLocaleString("pt-BR")})` : ""}.`,
+          );
+        }
+      }
     } catch (e) {
       setErrorDetail(e instanceof Error ? e.message : String(e));
     }
@@ -54,29 +108,65 @@ export function ContentPage() {
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const autosave = (next: Content) => {
-    setContent(next);
+  const index = useMemo(
+    () => (content ? siblings.findIndex((s) => s.id === content.id) : -1),
+    [siblings, content],
+  );
+  const prev = index > 0 ? siblings[index - 1] : null;
+  const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
+
+  const flushSave = async (nextContent: Content) => {
+    setSaving(true);
+    try {
+      await api.saveContentNotes(nextContent.id, {
+        notesMd: nextContent.notesMd,
+        summaryMd: nextContent.summaryMd,
+        formulasMd: nextContent.formulasMd,
+        examplesMd: nextContent.examplesMd,
+      });
+      setSavedAt(new Date().toLocaleTimeString("pt-BR"));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setErrorDetail(msg);
+      toast.push("Falha ao salvar", "error");
+      throw e;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const autosave = (nextContent: Content) => {
+    setContent(nextContent);
     if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(async () => {
-      setSaving(true);
-      try {
-        await api.saveContentNotes(next.id, {
-          notesMd: next.notesMd,
-          summaryMd: next.summaryMd,
-          formulasMd: next.formulasMd,
-          examplesMd: next.examplesMd,
-        });
-        setSavedAt(new Date().toLocaleTimeString("pt-BR"));
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        setErrorDetail(msg);
-        toast.push("Falha ao salvar", "error");
-      } finally {
-        setSaving(false);
-      }
+    timer.current = window.setTimeout(() => {
+      void flushSave(nextContent);
     }, 700);
+  };
+
+  const goTo = async (target: Content | null) => {
+    if (!content || !target) return;
+    if (timer.current) window.clearTimeout(timer.current);
+    try {
+      await flushSave(content);
+    } catch {
+      return;
+    }
+    navigate(`/study/${target.id}`);
+  };
+
+  const saveAndAdvance = async () => {
+    if (!content) return;
+    if (timer.current) window.clearTimeout(timer.current);
+    try {
+      await flushSave(content);
+    } catch {
+      return;
+    }
+    if (next) navigate(`/study/${next.id}`);
+    else setFinishOpen(true);
   };
 
   if (!content) {
@@ -86,10 +176,7 @@ export function ContentPage() {
         {errorDetail && (
           <div className="rounded-lg border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-3 text-[var(--color-danger)]">
             <div className="mb-2">{errorDetail}</div>
-            <Button
-              size="sm"
-              onClick={() => void navigator.clipboard.writeText(errorDetail)}
-            >
+            <Button size="sm" onClick={() => void navigator.clipboard.writeText(errorDetail)}>
               <Copy size={12} /> Copiar detalhes
             </Button>
           </div>
@@ -104,48 +191,72 @@ export function ContentPage() {
     formulas: "formulasMd",
     examples: "examplesMd",
   };
-
   const aiFieldMap: Record<Tab, string> = {
     notes: content.notesAiMd ?? "",
     summary: content.summaryAiMd ?? "",
     formulas: content.formulasAiMd ?? "",
     examples: content.examplesAiMd ?? "",
   };
-
   const editorValue = (content[fieldMap[tab]] as string) ?? "";
+  const progressPct =
+    siblings.length > 0
+      ? Math.round(
+          (siblings.filter((s) =>
+            ["understood", "mastered"].includes(String(s.mastery)),
+          ).length /
+            siblings.length) *
+            100,
+        )
+      : 0;
+
+  const fallbackBack = content.unitId
+    ? `/units/${content.unitId}`
+    : subject
+      ? `/academic/subjects/${subject.id}`
+      : "/study";
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <nav className="mb-2 flex flex-wrap items-center gap-1 text-xs text-[var(--color-text-muted)]">
-            <button className="inline-flex items-center gap-1 hover:text-[var(--color-accent)]" onClick={() => navigate("/academic")}>
-              Acadêmico
-            </button>
-            <span>/</span>
-            {subject && (
-              <>
-                <Link to={`/academic/subjects/${subject.id}`} className="hover:text-[var(--color-accent)]">
-                  {subject.name}
-                </Link>
-                <span>/</span>
-              </>
-            )}
-            {content.unitId && (
-              <>
-                <Link to={`/units/${content.unitId}`} className="hover:text-[var(--color-accent)]">
-                  Unidade
-                </Link>
-                <span>/</span>
-              </>
-            )}
-            <button className="inline-flex items-center gap-1" onClick={() => navigate("/study")}>
-              <ArrowLeft size={12} /> Estudos
-            </button>
-          </nav>
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <BackButton fallbackTo={fallbackBack} />
+            <nav className="flex flex-wrap items-center gap-1 text-xs text-[var(--color-text-muted)]">
+              <Link to="/academic" className="hover:text-[var(--color-accent)]">
+                Acadêmico
+              </Link>
+              {subject && (
+                <>
+                  <span>/</span>
+                  <Link
+                    to={`/academic/subjects/${subject.id}`}
+                    className="hover:text-[var(--color-accent)]"
+                  >
+                    {subject.name}
+                  </Link>
+                </>
+              )}
+              {unit && (
+                <>
+                  <span>/</span>
+                  <Link to={`/units/${unit.id}`} className="hover:text-[var(--color-accent)]">
+                    {unit.name}
+                  </Link>
+                </>
+              )}
+            </nav>
+          </div>
           <h1 className="font-serif text-2xl font-semibold">{content.title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-muted)]">
             <MasteryBadge mastery={content.mastery} />
+            {pendingDoubts > 0 && (
+              <Link
+                to={`/doubts?contentId=${content.id}`}
+                className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"
+              >
+                <HelpCircle size={12} /> {pendingDoubts} dúvida(s)
+              </Link>
+            )}
             <span className="text-xs">
               {saving ? "Salvando…" : savedAt ? `Salvo às ${savedAt}` : "Salvamento automático"}
             </span>
@@ -153,18 +264,90 @@ export function ContentPage() {
         </div>
         <div className="flex gap-2">
           <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setHideDoubts((v) => !v)}
+            title={hideDoubts ? "Mostrar marcações" : "Ocultar marcações"}
+          >
+            {hideDoubts ? <Eye size={14} /> : <EyeOff size={14} />}
+          </Button>
+          <Button
             variant="danger"
             onClick={async () => {
               if (!confirm("Mover este conteúdo para a lixeira?")) return;
               await api.deleteContent(content.id);
               toast.push("Conteúdo enviado para a lixeira");
-              navigate("/study");
+              navigate(fallbackBack);
             }}
           >
             <Trash2 size={14} />
           </Button>
         </div>
       </div>
+
+      {autoStudyInfo && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-accent-soft)] px-3 py-2 text-sm text-[var(--color-accent)]">
+          <span>{autoStudyInfo}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={async () => {
+              const updated = await api.updateContentMastery(content.id, "not_started");
+              setContent(updated);
+              setAutoStudyInfo(null);
+              toast.push("Alteração automática desfeita");
+            }}
+          >
+            Desfazer
+          </Button>
+        </div>
+      )}
+
+      {siblings.length > 0 && (
+        <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="text-[var(--color-text-muted)]">
+              {unit ? `Unidade: ${unit.name}` : "Conteúdos da disciplina"} · Aula{" "}
+              {index + 1} de {siblings.length}
+            </span>
+            <span className="text-xs text-[var(--color-text-faint)]">
+              Progresso da unidade: {progressPct}%
+            </span>
+          </div>
+          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-bg-soft)]">
+            <div
+              className="h-full rounded-full bg-[var(--color-accent)] transition-all"
+              style={{ width: `${((index + 1) / siblings.length) * 100}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              disabled={!prev}
+              onClick={() => void goTo(prev)}
+              title={prev?.title}
+            >
+              <ChevronLeft size={14} /> Aula anterior
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => void saveAndAdvance()}>
+              {next ? "Salvar e avançar" : "Salvar e concluir unidade"}{" "}
+              <ChevronRight size={14} />
+            </Button>
+            <Button
+              size="sm"
+              disabled={!next}
+              onClick={() => void goTo(next)}
+              title={next?.title}
+            >
+              Próxima aula <ChevronRight size={14} />
+            </Button>
+          </div>
+          <div className="mt-2 grid gap-1 text-xs text-[var(--color-text-muted)] sm:grid-cols-2">
+            <div>{prev ? `← ${prev.title}` : "—"}</div>
+            <div className="sm:text-right">{next ? `${next.title} →` : "Fim da unidade"}</div>
+          </div>
+        </div>
+      )}
 
       {content.description && (
         <p className="text-sm text-[var(--color-text-muted)]">{content.description}</p>
@@ -177,6 +360,7 @@ export function ContentPage() {
             onChange={async (e) => {
               const updated = await api.updateContentMastery(content.id, e.target.value);
               setContent(updated);
+              setAutoStudyInfo(null);
               toast.push("Estado atualizado");
             }}
           >
@@ -259,6 +443,7 @@ export function ContentPage() {
         <VisualEditor
           key={`${content.id}-${tab}`}
           value={editorValue}
+          hideDoubtMarks={hideDoubts}
           placeholder={`Escreva em ${TAB_LABELS[tab].toLowerCase()}…`}
           onChange={(html) =>
             autosave({
@@ -266,8 +451,42 @@ export function ContentPage() {
               [fieldMap[tab]]: html,
             })
           }
+          onAddDoubt={(text, applyMark) => {
+            setDoubtQuestion("");
+            setDoubtDraft({ text, applyMark });
+          }}
         />
       </section>
+
+      <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
+        <h3 className="mb-3 text-sm font-semibold">Finalizar esta aula</h3>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ["studying", "Em estudo"],
+              ["needs_review", "Precisa de revisão"],
+              ["understood", "Compreendido"],
+              ["mastered", "Dominado"],
+            ] as const
+          ).map(([value, label]) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={content.mastery === value ? "primary" : "ghost"}
+              onClick={async () => {
+                const updated = await api.updateContentMastery(content.id, value);
+                setContent(updated);
+                setAutoStudyInfo(null);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+          <Button size="sm" variant="primary" onClick={() => void saveAndAdvance()}>
+            Salvar e avançar
+          </Button>
+        </div>
+      </div>
 
       <details
         className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
@@ -282,18 +501,11 @@ export function ContentPage() {
           </span>
         </summary>
         <div className="space-y-3 border-t border-[var(--color-border-subtle)] p-4">
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Versão técnica recebida da IA. Suas edições no editor acima não são sobrescritas
-            automaticamente por novas importações.
-          </p>
           <div className="rounded-lg bg-[var(--color-bg-soft)] p-3">
-            <Markdown content={htmlToMd(String(aiFieldMap[tab] || "")) || "_Sem comentário da IA nesta área._"} />
+            <Markdown
+              content={htmlToMd(String(aiFieldMap[tab] || "")) || "_Sem comentário da IA nesta área._"}
+            />
           </div>
-          {String(aiFieldMap[tab] || "").trim() && (
-            <Button size="sm" onClick={() => setCompareOpen(true)}>
-              <GitCompare size={14} /> Comparar versões
-            </Button>
-          )}
         </div>
       </details>
 
@@ -309,6 +521,83 @@ export function ContentPage() {
           toast.push("Material atualizado a partir da comparação");
         }}
       />
+
+      {doubtDraft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 shadow-xl">
+            <h3 className="font-semibold">Adicionar dúvida</h3>
+            <div className="rounded-md bg-[var(--color-bg-soft)] p-2 text-sm italic">
+              “{doubtDraft.text}”
+            </div>
+            <Field label="Sua dúvida (opcional)">
+              <Textarea
+                value={doubtQuestion}
+                onChange={(e) => setDoubtQuestion(e.target.value)}
+                placeholder="O que ainda não está claro neste trecho?"
+              />
+            </Field>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {subject?.name}
+              {unit ? ` · ${unit.name}` : ""} · {content.title} · {TAB_LABELS[tab]}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setDoubtDraft(null)}>Cancelar</Button>
+              <Button
+                variant="primary"
+                onClick={async () => {
+                  const row = await api.createDoubt({
+                    courseId: subject?.courseId,
+                    subjectId: content.subjectId,
+                    unitId: content.unitId,
+                    contentId: content.id,
+                    section: tab,
+                    selectedText: doubtDraft.text,
+                    question: doubtQuestion || null,
+                    priority: 3,
+                    highlightId: undefined,
+                    anchorJson: JSON.stringify({ section: tab, text: doubtDraft.text }),
+                  });
+                  doubtDraft.applyMark(row.id);
+                  setDoubtDraft(null);
+                  setPendingDoubts((n) => n + 1);
+                  toast.push("Dúvida registrada");
+                }}
+              >
+                Salvar dúvida
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {finishOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 shadow-xl">
+            <h3 className="font-semibold">Unidade concluída nesta sessão</h3>
+            <p className="text-sm text-[var(--color-text-muted)]">
+              Progresso: {progressPct}% dos conteúdos compreendidos/dominados.
+            </p>
+            <ul className="space-y-1 text-sm">
+              <li>
+                Precisam de revisão:{" "}
+                {siblings.filter((s) => s.mastery === "needs_review").length}
+              </li>
+              <li>Dúvidas pendentes neste conteúdo: {pendingDoubts}</li>
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              {unit && (
+                <Button variant="primary" onClick={() => navigate(`/units/${unit.id}`)}>
+                  Voltar à unidade
+                </Button>
+              )}
+              <Button onClick={() => navigate("/doubts")}>Caderno de Dúvidas</Button>
+              <Button onClick={() => navigate("/exercises")}>Exercícios</Button>
+              <Button onClick={() => navigate("/flashcards")}>Flashcards</Button>
+              <Button onClick={() => setFinishOpen(false)}>Fechar</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {errorDetail && (
         <div className="rounded-lg border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-3 text-sm text-[var(--color-danger)]">

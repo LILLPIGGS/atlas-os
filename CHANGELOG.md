@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.4.0 — 2026-12-01 — Active Learning Update
+
+### Adicionado
+
+- **Símbolo oficial** do Atlas (branding/, ICO/PNG, ícones Tauri, sidebar, favicon)
+- **Seta de voltar** contextual nas páginas internas
+- **Navegação contínua** entre aulas (anterior/próxima, progresso, salvar e avançar)
+- **Auto Em estudo** ao abrir conteúdo “Não iniciado” (com desfazer)
+- **Caderno de Dúvidas**: seleção no editor, marcações, página dedicada, prompts IA
+- **Edição rápida** de nome/cor da disciplina (lápis)
+- **Biblioteca acadêmica** com visualizador por URL/arquivo
+- **Mapas mentais** interativos (nós, ligações, persistência)
+- **Ferramentas de engenharia** (calculadora, unidades, bases, constantes)
+- **Semestres e notas** com médias ponderadas
+- Migração `005_phase40.sql` (dúvidas, biblioteca, mapas, erros, simulados, notas, `started_at`)
+
+### Alterado
+
+- Roadmap Fase 3 (expansão acadêmica) marcada como entregue em 0.4.0
+- Central de Ajuda e Novidades atualizadas
+
+### Preservado
+
+- Temas, widgets, lixeira, Central de IA com destino hierárquico (0.3.6)
+- Compatibilidade `atlas-ai-v1` e atualizador in-app
+
+### Limitações conhecidas
+
+- Visualizador PDF depende de URL/caminho acessível (anotações densas/OCR ficam para depois)
+- Cache de ícones do Windows pode exigir limpeza manual após instalar
+- Projetos acadêmicos avançados e sync entre dispositivos permanecem no roadmap futuro
+
 ## 0.3.6 — 2026-11-30 — Destino hierárquico na Central de IA
 
 ### Adicionado

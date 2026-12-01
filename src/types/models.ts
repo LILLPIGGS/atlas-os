@@ -82,6 +82,8 @@ export interface Content {
   formulasAiMd?: string | null;
   examplesAiMd?: string | null;
   lastReviewedAt?: string | null;
+  /** Primeira abertura efetiva da aula (Não iniciado → Em estudo). */
+  startedAt?: string | null;
   deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;

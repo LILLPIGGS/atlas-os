@@ -396,6 +396,10 @@ export function DashboardPage() {
         ) : (
           <p className="text-sm text-[var(--color-text-muted)]">Sem conteúdos destacados.</p>
         );
+      case "pending_doubts":
+        return (
+          <PendingDoubtsWidget />
+        );
       case "custom": {
         const cw = custom.find((c) => c.id === item.customWidgetId);
         if (!cw) return <p className="text-sm text-[var(--color-text-muted)]">Widget removido.</p>;
@@ -722,6 +726,22 @@ export function DashboardPage() {
           </Button>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+function PendingDoubtsWidget() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    void api.listDoubts({ status: "pending" }).then((rows) => setCount(rows.length));
+  }, []);
+  return (
+    <div>
+      <div className="font-serif text-3xl font-semibold">{count}</div>
+      <p className="text-xs text-[var(--color-text-muted)]">pendentes</p>
+      <Link to="/doubts" className="mt-2 inline-block text-xs text-[var(--color-accent)]">
+        Abrir Caderno de Dúvidas →
+      </Link>
     </div>
   );
 }

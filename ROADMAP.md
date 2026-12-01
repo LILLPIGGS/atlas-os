@@ -50,22 +50,28 @@
 - [x] Importador browser/Rust respeitando destino; merge append
 - [x] Prévia com correção de destino; testes de cenários
 
-## Fase 3 — Expansão acadêmica (não inicia em 0.3.6)
+## Fase 3 — Expansão acadêmica / Active Learning ✅ (v0.4.0)
 
-- [ ] Caderno de erros avançado (anotações por erro, tags, vínculo com conteúdos)
-- [ ] Simulados com relatório detalhado e histórico
-- [ ] Biblioteca de arquivos (PDF in-app quando viável)
-- [ ] Semestres arquiváveis com histórico completo
-- [ ] Histórico de notas e critérios de aprovação
-- [ ] Rede de conhecimentos / mapas mentais
-- [ ] Ferramentas de engenharia (calculadora, unidades, fórmulas)
-- [ ] Gerenciamento de projetos acadêmicos
+- [x] Caderno de Dúvidas (estudo) + integração com editor/IA
+- [x] Navegação contínua e retorno contextual
+- [x] Auto “Em estudo” + edição rápida de disciplinas
+- [x] Caderno de erros avançado (estrutura + registros)
+- [x] Simulados com histórico persistido (`simulado_runs`)
+- [x] Biblioteca acadêmica + visualizador por URL
+- [x] Semestres e histórico de notas
+- [x] Mapas mentais
+- [x] Ferramentas de engenharia (calculadora, unidades, bases, constantes)
+- [x] Símbolo oficial nos binários e na UI
+- [ ] Gerenciamento de projetos acadêmicos (adiado)
 
 ## Fase 4 — Evolução futura
 
 - [ ] Integrações oficiais via API de IA (opcionais)
-- [ ] Sincronização opcional
+- [ ] Sincronização opcional (desktop / tablet / mobile)
+- [ ] Anotações manuscritas e PDF com OCR
+- [ ] Mapas gerados automaticamente da hierarquia acadêmica
 - [ ] Hardening de desempenho e acessibilidade
+- [ ] Projetos acadêmicos avançados
 - [ ] Novos módulos sob demanda
 
 Itens marcados como **Em breve** na interface são planejados e ainda não disponíveis.

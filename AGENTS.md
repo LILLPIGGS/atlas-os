@@ -78,4 +78,8 @@ npm run tauri build
 
 ## Fases
 
+- v0.4.0 Active Learning: dúvidas, navegação contínua, biblioteca, mapas, ferramentas, semestres/notas, branding oficial (`branding/atlas-mark/`).
+- Não anuncie módulos futuros como prontos; use “Em breve”.
+- Ícones do executável: regenerar a partir de `branding/atlas-mark/atlas-mark-source.png` (não redesenhar).
+
 Respeite o `ROADMAP.md`. v0.3 entregou grade de widgets fluida, cores de domínio, caderno de erros e simulados básicos; próximos focos: caderno avançado, relatórios de simulado, biblioteca.

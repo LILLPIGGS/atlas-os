@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "@/lib/utils";
 import { browserApi } from "@/services/db/browserStore";
+import { browserV40 } from "@/services/db/browserV40";
 import type {
   Assessment,
   Content,
@@ -358,7 +359,16 @@ export const api = {
   listSemesters: (courseId: string) =>
     isTauri()
       ? call<import("@/types/models").Semester[]>("list_semesters", { courseId })
-      : Promise.resolve([]),
+      : browserApi.listSemesters(courseId),
+  createSemester: (input: {
+    courseId: string;
+    name: string;
+    startDate?: string;
+    endDate?: string;
+  }) =>
+    isTauri()
+      ? call<import("@/types/models").Semester>("create_semester", { input })
+      : browserApi.createSemester(input),
 
   importAtlasPayload: (input: {
     source: string;
@@ -492,7 +502,7 @@ export const api = {
       ? call<import("@/types/v2").StatsPayload>("get_stats", { subjectId, days })
       : browserApi.getStats(subjectId, days),
   getAppVersion: () =>
-    isTauri() ? call<string>("get_app_version") : Promise.resolve("0.3.6-web"),
+    isTauri() ? call<string>("get_app_version") : Promise.resolve("0.4.0-web"),
   logUpdateCheck: (input: {
     fromVersion?: string;
     toVersion?: string;
@@ -506,4 +516,125 @@ export const api = {
     isTauri()
       ? call<import("@/types/v2").UpdateHistoryItem[]>("list_update_history")
       : browserApi.listUpdateHistory(),
+
+  // —— Atlas 0.4.0 ——
+  listDoubts: (filters?: { status?: string; subjectId?: string; contentId?: string }) =>
+    isTauri()
+      ? call<import("@/domain/studyDoubts").StudyDoubt[]>("list_study_doubts", { filters })
+      : Promise.resolve(browserV40.listDoubts(filters)),
+  createDoubt: (
+    input: Omit<
+      import("@/domain/studyDoubts").StudyDoubt,
+      "id" | "createdAt" | "updatedAt" | "status"
+    > & { status?: string },
+  ) =>
+    isTauri()
+      ? call<import("@/domain/studyDoubts").StudyDoubt>("create_study_doubt", { input })
+      : Promise.resolve(browserV40.createDoubt(input)),
+  updateDoubt: (id: string, patch: Partial<import("@/domain/studyDoubts").StudyDoubt>) =>
+    isTauri()
+      ? call<import("@/domain/studyDoubts").StudyDoubt>("update_study_doubt", { id, patch })
+      : Promise.resolve(browserV40.updateDoubt(id, patch)),
+  deleteDoubt: (id: string) =>
+    isTauri()
+      ? call<void>("delete_study_doubt", { id })
+      : Promise.resolve(browserV40.deleteDoubt(id)),
+
+  markContentStarted: async (contentId: string) => {
+    if (isTauri()) {
+      return call<{ startedAt: string; content: import("@/types/models").Content }>(
+        "mark_content_started",
+        { contentId },
+      );
+    }
+    const startedAt = browserV40.markContentStarted(contentId);
+    const content = await browserApi.getContent(contentId);
+    if (content && content.mastery === "not_started") {
+      const updated = await browserApi.updateContentMastery(contentId, "studying");
+      return { startedAt, content: { ...updated, startedAt } };
+    }
+    return { startedAt, content: content ? { ...content, startedAt } : null };
+  },
+
+  listLibrary: () =>
+    isTauri()
+      ? call<import("@/services/db/browserV40").LibraryItem[]>("list_library_items")
+      : Promise.resolve(browserV40.listLibrary()),
+  createLibraryItem: (input: Partial<import("@/services/db/browserV40").LibraryItem> & { title: string }) =>
+    isTauri()
+      ? call("create_library_item", { input })
+      : Promise.resolve(browserV40.createLibraryItem(input)),
+  updateLibraryItem: (id: string, patch: Partial<import("@/services/db/browserV40").LibraryItem>) =>
+    isTauri()
+      ? call("update_library_item", { id, patch })
+      : Promise.resolve(browserV40.updateLibraryItem(id, patch)),
+  deleteLibraryItem: (id: string) =>
+    isTauri()
+      ? call<void>("delete_library_item", { id })
+      : Promise.resolve(browserV40.deleteLibraryItem(id)),
+
+  listMindMaps: () =>
+    isTauri()
+      ? call<import("@/services/db/browserV40").MindMap[]>("list_mind_maps")
+      : Promise.resolve(browserV40.listMindMaps()),
+  createMindMap: (input: {
+    title: string;
+    subjectId?: string;
+    contentId?: string;
+    graphJson?: string;
+  }) =>
+    isTauri()
+      ? call("create_mind_map", { input })
+      : Promise.resolve(browserV40.createMindMap(input)),
+  updateMindMap: (id: string, patch: Partial<import("@/services/db/browserV40").MindMap>) =>
+    isTauri()
+      ? call("update_mind_map", { id, patch })
+      : Promise.resolve(browserV40.updateMindMap(id, patch)),
+  deleteMindMap: (id: string) =>
+    isTauri()
+      ? call<void>("delete_mind_map", { id })
+      : Promise.resolve(browserV40.deleteMindMap(id)),
+
+  listErrorEntries: () =>
+    isTauri()
+      ? call<import("@/services/db/browserV40").ErrorEntry[]>("list_error_entries")
+      : Promise.resolve(browserV40.listErrorEntries()),
+  createErrorEntry: (input: Partial<import("@/services/db/browserV40").ErrorEntry>) =>
+    isTauri()
+      ? call("create_error_entry", { input })
+      : Promise.resolve(browserV40.createErrorEntry(input)),
+  updateErrorEntry: (id: string, patch: Partial<import("@/services/db/browserV40").ErrorEntry>) =>
+    isTauri()
+      ? call("update_error_entry", { id, patch })
+      : Promise.resolve(browserV40.updateErrorEntry(id, patch)),
+
+  listSimuladoRuns: () =>
+    isTauri()
+      ? call<import("@/services/db/browserV40").SimuladoRun[]>("list_simulado_runs")
+      : Promise.resolve(browserV40.listSimuladoRuns()),
+  saveSimuladoRun: (
+    input: Omit<import("@/services/db/browserV40").SimuladoRun, "id" | "createdAt"> & {
+      id?: string;
+    },
+  ) =>
+    isTauri()
+      ? call("save_simulado_run", { input })
+      : Promise.resolve(browserV40.saveSimuladoRun(input)),
+
+  listGrades: (subjectId?: string) =>
+    isTauri()
+      ? call<import("@/services/db/browserV40").GradeEntry[]>("list_grades", { subjectId })
+      : Promise.resolve(browserV40.listGrades(subjectId)),
+  createGrade: (
+    input: Omit<import("@/services/db/browserV40").GradeEntry, "id" | "createdAt" | "updatedAt">,
+  ) =>
+    isTauri()
+      ? call("create_grade", { input })
+      : Promise.resolve(browserV40.createGrade(input)),
+  updateGrade: (id: string, patch: Partial<import("@/services/db/browserV40").GradeEntry>) =>
+    isTauri()
+      ? call("update_grade", { id, patch })
+      : Promise.resolve(browserV40.updateGrade(id, patch)),
+  deleteGrade: (id: string) =>
+    isTauri() ? call<void>("delete_grade", { id }) : Promise.resolve(browserV40.deleteGrade(id)),
 };

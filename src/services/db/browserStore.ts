@@ -6,6 +6,7 @@ import type {
   Exercise,
   ExerciseAttempt,
   Goal,
+  Semester,
   StudyPlan,
   StudyPlanItem,
   Subject,
@@ -31,7 +32,7 @@ const KEY = "atlas.browser.db.v1";
 
 interface Store {
   courses: Course[];
-  semesters: never[];
+  semesters: Semester[];
   subjects: Subject[];
   units: Unit[];
   contents: Content[];
@@ -151,6 +152,33 @@ export const browserApi = {
       c.updatedAt = nowIso();
       save(s);
     }
+  },
+  async listSemesters(courseId: string) {
+    const s = load();
+    if (!Array.isArray(s.semesters)) s.semesters = [];
+    return s.semesters.filter((sem) => sem.courseId === courseId && !sem.archived);
+  },
+  async createSemester(input: {
+    courseId: string;
+    name: string;
+    startDate?: string;
+    endDate?: string;
+  }) {
+    const s = load();
+    if (!Array.isArray(s.semesters)) s.semesters = [];
+    const sem: Semester = {
+      id: uid(),
+      courseId: input.courseId,
+      name: input.name,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      archived: false,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    s.semesters.push(sem);
+    save(s);
+    return sem;
   },
   async listSubjects(courseId?: string, status?: string) {
     const s = load();

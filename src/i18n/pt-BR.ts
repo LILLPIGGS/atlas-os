@@ -87,6 +87,10 @@ export const ptBR = {
         name: "Maior dificuldade",
         description: "Conteúdos com mais erros ou dificuldade alta.",
       },
+      pending_doubts: {
+        name: "Dúvidas pendentes",
+        description: "Trechos marcados no Caderno de Dúvidas.",
+      },
     },
   },
   updates: {

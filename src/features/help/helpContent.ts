@@ -368,6 +368,61 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     ],
   },
   {
+    id: "study-nav",
+    title: "Navegar entre aulas",
+    category: "Estudos",
+    summary: "Voltar, avançar e salvar progresso.",
+    route: "/study",
+    sections: [
+      {
+        heading: "Seta de voltar",
+        body: "Use a seta à esquerda no topo das páginas internas. Ela retorna ao contexto anterior (unidade, disciplina ou tela de origem).",
+      },
+      {
+        heading: "Aula anterior / próxima",
+        body: "Na Central de Estudos, avance sequencialmente pelos conteúdos da unidade. “Salvar e avançar” grava o material e abre a próxima aula.",
+      },
+      {
+        heading: "Estado de aprendizado",
+        body: "Ao abrir uma aula “Não iniciado”, o Atlas marca “Em estudo” automaticamente. Você pode desfazer. No fim da aula, escolha Em estudo / Revisão / Compreendido / Dominado.",
+      },
+    ],
+  },
+  {
+    id: "doubts-notebook",
+    title: "Caderno de Dúvidas",
+    category: "Estudos",
+    summary: "Registrar trechos que ainda não compreendeu.",
+    route: "/doubts",
+    sections: [
+      {
+        heading: "Registrar",
+        body: "Selecione um trecho no editor → barra rápida ou botão Dúvida → salve. O trecho fica marcado em amarelo/laranja.",
+      },
+      {
+        heading: "Localizar e resolver",
+        body: "Em Caderno de Dúvidas, use “Ir para o trecho” ou “Agora entendi”. Dúvidas resolvidas ficam no histórico e podem ser reabertas.",
+      },
+      {
+        heading: "IA",
+        body: "Copie o prompt de esclarecimento (chat) ou o prompt de material (JSON atlas-ai-v1). A importação não marca a dúvida como resolvida sozinha.",
+      },
+    ],
+  },
+  {
+    id: "quick-edit-subject",
+    title: "Editar nome e cor da disciplina",
+    category: "Acadêmico",
+    summary: "Lápis ao lado do título.",
+    route: "/academic",
+    sections: [
+      {
+        heading: "Como",
+        body: "Abra a disciplina → clique no lápis → altere nome e cor → Salvar. O identificador interno e todas as associações são preservados.",
+      },
+    ],
+  },
+  {
     id: "ai-hub",
     title: "Como utilizar a Central de IA",
     category: "Central de IA",

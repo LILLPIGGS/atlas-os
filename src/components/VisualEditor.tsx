@@ -10,10 +10,13 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import Mathematics from "@tiptap/extension-mathematics";
+import Highlight from "@tiptap/extension-highlight";
 import {
   Bold,
   Heading2,
   Heading3,
+  HelpCircle,
+  Highlighter,
   Italic,
   Link2,
   List,
@@ -29,19 +32,27 @@ import {
 import { cn } from "@/lib/utils";
 import { mdToEditorHtml } from "@/lib/mdBridge";
 import { FormulaModal } from "@/components/FormulaModal";
+import { DoubtMark } from "@/components/editor/DoubtMark";
 
 export function VisualEditor({
   value,
   onChange,
   placeholder = "Clique para escrever…",
   className,
+  onAddDoubt,
+  hideDoubtMarks = false,
 }: {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
   className?: string;
+  /** Quando o usuário pede "Adicionar dúvida" sobre a seleção. */
+  onAddDoubt?: (selectedText: string, applyMark: (doubtId: string) => void) => void;
+  hideDoubtMarks?: boolean;
 }) {
   const [formulaOpen, setFormulaOpen] = useState(false);
+  const [bubble, setBubble] = useState<{ top: number; left: number; text: string } | null>(null);
+
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -54,15 +65,59 @@ export function VisualEditor({
       TableHeader,
       TableCell,
       Mathematics,
+      Highlight.configure({ multicolor: false }),
+      DoubtMark,
     ],
     content: mdToEditorHtml(value),
     editorProps: {
       attributes: {
-        class: "prose-atlas min-h-[220px] max-w-none px-3 py-2 focus:outline-none",
+        class: cn(
+          "prose-atlas min-h-[220px] max-w-none px-3 py-2 focus:outline-none",
+          hideDoubtMarks && "atlas-hide-doubts",
+        ),
+      },
+      handleDOMEvents: {
+        contextmenu: (view, event) => {
+          const sel = view.state.selection;
+          const text = view.state.doc.textBetween(sel.from, sel.to, " ").trim();
+          if (!text || !onAddDoubt) return false;
+          event.preventDefault();
+          const choice = window.confirm(
+            `Trecho selecionado:\n\n"${text.slice(0, 160)}${text.length > 160 ? "…" : ""}"\n\nOK = Adicionar dúvida\nCancelar = Copiar`,
+          );
+          if (choice) {
+            onAddDoubt(text, (doubtId) => {
+              editor?.chain().focus().setDoubtMark({ doubtId }).run();
+            });
+          } else {
+            void navigator.clipboard.writeText(text);
+          }
+          return true;
+        },
       },
     },
     onUpdate: ({ editor: ed }) => {
       onChange(ed.getHTML());
+    },
+    onSelectionUpdate: ({ editor: ed }) => {
+      const { from, to, empty } = ed.state.selection;
+      if (empty || !onAddDoubt) {
+        setBubble(null);
+        return;
+      }
+      const text = ed.state.doc.textBetween(from, to, " ").trim();
+      if (!text) {
+        setBubble(null);
+        return;
+      }
+      const start = ed.view.coordsAtPos(from);
+      const end = ed.view.coordsAtPos(to);
+      const parent = ed.view.dom.getBoundingClientRect();
+      setBubble({
+        top: Math.min(start.top, end.top) - parent.top - 40,
+        left: (start.left + end.left) / 2 - parent.left,
+        text,
+      });
     },
   });
 
@@ -78,6 +133,11 @@ export function VisualEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, editor]);
 
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dom.classList.toggle("atlas-hide-doubts", !!hideDoubtMarks);
+  }, [hideDoubtMarks, editor]);
+
   if (!editor) return null;
 
   const setLink = () => {
@@ -89,7 +149,7 @@ export function VisualEditor({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]",
+        "relative overflow-hidden rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]",
         className,
       )}
     >
@@ -114,6 +174,13 @@ export function VisualEditor({
           label="Sublinhado"
         >
           <UnderlineIcon size={14} />
+        </Tool>
+        <Tool
+          active={editor.isActive("highlight")}
+          onClick={() => editor.chain().focus().toggleHighlight().run()}
+          label="Destacar"
+        >
+          <Highlighter size={14} />
         </Tool>
         <Tool
           active={editor.isActive("heading", { level: 2 })}
@@ -164,6 +231,24 @@ export function VisualEditor({
         <Tool onClick={() => setFormulaOpen(true)} label="Fórmula">
           <Sigma size={14} />
         </Tool>
+        {onAddDoubt && (
+          <Tool
+            onClick={() => {
+              const { from, to } = editor.state.selection;
+              const text = editor.state.doc.textBetween(from, to, " ").trim();
+              if (!text) {
+                window.alert("Selecione um trecho do texto para registrar a dúvida.");
+                return;
+              }
+              onAddDoubt(text, (doubtId) => {
+                editor.chain().focus().setDoubtMark({ doubtId }).run();
+              });
+            }}
+            label="Adicionar dúvida"
+          >
+            <HelpCircle size={14} />
+          </Tool>
+        )}
         <Tool onClick={() => editor.chain().focus().setHorizontalRule().run()} label="Separador">
           <Minus size={14} />
         </Tool>
@@ -174,6 +259,43 @@ export function VisualEditor({
           <Redo2 size={14} />
         </Tool>
       </div>
+
+      {bubble && onAddDoubt && (
+        <div
+          className="absolute z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-1 shadow-md"
+          style={{ top: Math.max(4, bubble.top), left: bubble.left }}
+        >
+          <div className="flex gap-1">
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-xs hover:bg-[var(--color-bg-soft)]"
+              onClick={() => void navigator.clipboard.writeText(bubble.text)}
+            >
+              Copiar
+            </button>
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-xs hover:bg-[var(--color-bg-soft)]"
+              onClick={() => editor.chain().focus().toggleHighlight().run()}
+            >
+              Destacar
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]"
+              onClick={() => {
+                onAddDoubt(bubble.text, (doubtId) => {
+                  editor.chain().focus().setDoubtMark({ doubtId }).run();
+                });
+                setBubble(null);
+              }}
+            >
+              <HelpCircle size={12} /> Dúvida
+            </button>
+          </div>
+        </div>
+      )}
+
       <EditorContent editor={editor} />
       <FormulaModal
         open={formulaOpen}

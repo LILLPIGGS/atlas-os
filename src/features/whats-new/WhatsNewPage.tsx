@@ -1,9 +1,22 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.3.6";
+const CURRENT = "0.4.0";
 
 const RELEASES = [
+  {
+    version: "0.4.0",
+    title: "Active Learning Update",
+    items: [
+      "Símbolo oficial do Atlas (executável, instalador e interface)",
+      "Seta de voltar e navegação contínua entre aulas (salvar e avançar)",
+      "Não iniciado → Em estudo automático ao abrir a aula (com desfazer)",
+      "Caderno de Dúvidas com marcações no editor e prompts para a IA",
+      "Edição rápida de nome/cor da disciplina",
+      "Biblioteca acadêmica, mapas mentais, ferramentas de engenharia",
+      "Semestres e notas; erros/simulados/relatórios aprofundados",
+    ],
+  },
   {
     version: "0.3.6",
     title: "Destino hierárquico na Central de IA",
@@ -69,17 +82,16 @@ const RELEASES = [
 ];
 
 const IN_PROGRESS = [
-  "Caderno de erros avançado (anotações e vínculos)",
-  "Relatórios detalhados de simulados",
-  "Biblioteca acadêmica e visualizador de PDFs",
+  "Sincronização opcional entre dispositivos",
+  "Anotações manuscritas em tablet",
+  "Integrações oficiais de IA (opcionais)",
 ];
 
 const PLANNED = [
-  "Gerenciamento de semestres e histórico de notas",
-  "Ferramentas de engenharia",
-  "Mapas mentais e relações entre conhecimentos",
-  "Integrações oficiais com IA (opcionais)",
-  "Gerenciamento de projetos acadêmicos",
+  "Projetos acadêmicos avançados",
+  "Visualizador PDF com anotações densas e OCR",
+  "Mapas mentais gerados a partir da hierarquia acadêmica",
+  "Hardening de desempenho e acessibilidade",
 ];
 
 export function WhatsNewPage() {
@@ -88,53 +100,50 @@ export function WhatsNewPage() {
       <div>
         <h1 className="font-serif text-2xl font-semibold">Novidades e próximas atualizações</h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Versão atual: <span className="font-mono text-[var(--color-text)]">{CURRENT}</span>
+          Versão atual: <Badge tone="accent">{CURRENT}</Badge>
         </p>
       </div>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold">Histórico de versões</h2>
+      <section className="space-y-4">
         {RELEASES.map((r) => (
-          <div
+          <article
             key={r.version}
             className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4"
           >
             <div className="mb-2 flex items-center gap-2">
-              <Badge tone="accent">v{r.version}</Badge>
-              <span className="text-sm font-medium">{r.title}</span>
+              <Badge>{r.version}</Badge>
+              <h2 className="font-semibold">{r.title}</h2>
             </div>
-            <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
-              {r.items.map((i) => (
-                <li key={i}>{i}</li>
+            <ul className="list-inside list-disc space-y-1 text-sm text-[var(--color-text-muted)]">
+              {r.items.map((item) => (
+                <li key={item}>{item}</li>
               ))}
             </ul>
-          </div>
+          </article>
         ))}
       </section>
 
-      <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
-        <h2 className="mb-2 text-sm font-semibold">Em desenvolvimento</h2>
-        <p className="mb-2 text-xs text-[var(--color-text-faint)]">
-          Não disponíveis ainda — marcados como trabalho em andamento.
-        </p>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">Em andamento</h2>
+        <ul className="list-inside list-disc text-sm text-[var(--color-text-muted)]">
           {IN_PROGRESS.map((i) => (
             <li key={i}>{i}</li>
           ))}
         </ul>
       </section>
 
-      <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
+      <section>
         <h2 className="mb-2 text-sm font-semibold">Em breve</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
+        <ul className="list-inside list-disc text-sm text-[var(--color-text-muted)]">
           {PLANNED.map((i) => (
             <li key={i}>{i}</li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-[var(--color-text-faint)]">
-          Detalhes técnicos em <Link className="text-[var(--color-accent)]" to="/help">Central de dúvidas</Link>.
-        </p>
       </section>
+
+      <p className="text-xs text-[var(--color-text-faint)]">
+        Tutoriais: <Link className="text-[var(--color-accent)]" to="/help">Central de Ajuda</Link>
+      </p>
     </div>
   );
 }

@@ -2,13 +2,13 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.3.6 — Destino hierárquico na Central de IA
+## Versão atual: 0.4.0 — Active Learning Update
 
-- Produção e destino separados na Central de IA (o que gerar × onde adicionar)
-- Seletores hierárquicos e pacote de estudo com checkboxes de materiais
-- Importador prioriza IDs reais; prévia com correção de destino; merge append
-- Contrato `atlas-ai-v1` com `destination` opcional (compatível com JSONs antigos)
-- Editor visual, unidades, lixeira, flashcards, widgets, atualizador
+- Símbolo oficial do Atlas no app e no instalador
+- Navegação contínua entre aulas + Caderno de Dúvidas
+- Biblioteca, mapas mentais, ferramentas de engenharia, semestres/notas
+- Central de IA com destino hierárquico (0.3.6) preservada
+- Editor visual, lixeira, flashcards, widgets, atualizador in-app
 - Backup / exportação, temas escuro/claro, pesquisa (`Ctrl+K`), pt-BR
 
 ## Stack

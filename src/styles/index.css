@@ -155,6 +155,24 @@ body {
   padding: 0.45rem 0.6rem;
 }
 
+/* Caderno de Dúvidas — marcação suave */
+.prose-atlas mark.atlas-doubt-mark,
+mark.atlas-doubt-mark {
+  background: color-mix(in srgb, #f59e0b 28%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, #f59e0b 70%, transparent);
+  border-radius: 2px;
+  padding: 0 0.1em;
+  cursor: pointer;
+}
+:root.light .prose-atlas mark.atlas-doubt-mark,
+:root.light mark.atlas-doubt-mark {
+  background: color-mix(in srgb, #fbbf24 45%, transparent);
+}
+.atlas-hide-doubts mark.atlas-doubt-mark {
+  background: transparent !important;
+  border-bottom: none !important;
+}
+
 @keyframes fade-up {
   from {
     opacity: 0;

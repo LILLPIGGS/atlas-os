@@ -10,6 +10,7 @@ import { MasteryBadge } from "@/components/MasteryBadge";
 import { Field, Input, Textarea } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { BackButton } from "@/components/BackButton";
 import { useToast } from "@/components/ui/Toast";
 import { Markdown } from "@/components/Markdown";
 
@@ -87,6 +88,9 @@ export function UnitDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
+          <BackButton
+            fallbackTo={subject ? `/academic/subjects/${subject.id}` : "/academic"}
+          />
           <nav className="mb-2 flex flex-wrap items-center gap-1 text-xs text-[var(--color-text-muted)]">
             <Link to="/academic" className="hover:text-[var(--color-accent)]">
               Acadêmico

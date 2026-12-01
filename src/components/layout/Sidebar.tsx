@@ -1,17 +1,22 @@
 import { NavLink } from "react-router-dom";
 import {
   BarChart3,
+  BookMarked,
   BookOpen,
   BookX,
   Brain,
+  Calculator,
   CalendarDays,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   DatabaseBackup,
+  GitBranch,
   HelpCircle,
   LayoutDashboard,
   Megaphone,
+  MessageCircleQuestion,
   NotebookPen,
   Settings,
   Sparkles,
@@ -32,11 +37,16 @@ export function Sidebar({
   const links = [
     { to: "/", label: nav.dashboard, icon: LayoutDashboard },
     { to: "/academic", label: nav.academic, icon: BookOpen },
+    { to: "/academic/semesters", label: "Semestres", icon: CalendarRange },
     { to: "/study", label: nav.study, icon: NotebookPen },
+    { to: "/doubts", label: "Caderno de dúvidas", icon: MessageCircleQuestion },
     { to: "/exercises", label: nav.exercises, icon: ClipboardList },
     { to: "/errors", label: nav.errors, icon: BookX },
     { to: "/simulados", label: nav.simulados, icon: Timer },
     { to: "/flashcards", label: nav.flashcards, icon: Brain },
+    { to: "/library", label: "Biblioteca", icon: BookMarked },
+    { to: "/mindmaps", label: "Mapas mentais", icon: GitBranch },
+    { to: "/tools", label: "Ferramentas", icon: Calculator },
     { to: "/planning", label: nav.planning, icon: CalendarDays },
     { to: "/stats", label: nav.stats, icon: BarChart3 },
     { to: "/ai", label: nav.ai, icon: Sparkles },
@@ -56,9 +66,9 @@ export function Sidebar({
     >
       <div className="flex h-14 items-center gap-2 border-b border-[var(--color-border-subtle)] px-3">
         <img
-          src={`${import.meta.env.BASE_URL}atlas.svg`}
+          src={`${import.meta.env.BASE_URL}atlas-mark.png`}
           alt="Atlas"
-          className="h-8 w-8 shrink-0 rounded-md shadow-sm"
+          className="h-8 w-8 shrink-0 object-contain"
           draggable={false}
         />
         {!collapsed && (
@@ -98,7 +108,6 @@ export function Sidebar({
             {!collapsed && <span className="truncate">{label}</span>}
           </NavLink>
         ))}
-
       </nav>
     </aside>
   );

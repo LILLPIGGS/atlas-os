@@ -14,7 +14,8 @@ export type BuiltinWidgetType =
   | "tasks_today"
   | "countdown_next_exam"
   | "weekly_stats"
-  | "hardest_contents";
+  | "hardest_contents"
+  | "pending_doubts";
 
 export interface WidgetMeta {
   type: BuiltinWidgetType;
@@ -38,6 +39,7 @@ const sizes: Record<BuiltinWidgetType, "sm" | "md" | "lg"> = {
   countdown_next_exam: "sm",
   weekly_stats: "md",
   hardest_contents: "md",
+  pending_doubts: "md",
 };
 
 export function getWidgetCatalog(): WidgetMeta[] {
