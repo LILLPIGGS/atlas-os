@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookMarked, FileText, Link2, Trash2, Upload } from "lucide-react";
+import { BookMarked, FileText, Link2, Sparkles, Trash2, Upload } from "lucide-react";
 import { api } from "@/services/api";
 import type { LibraryItem } from "@/services/db/browserV40";
 import { BackButton } from "@/components/BackButton";
@@ -8,6 +8,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { isTauri } from "@/lib/utils";
 import type { Subject } from "@/types/models";
+import { processDocumentForIatlas } from "@/ai/iatlas/documentEngine";
 import { PdfViewer } from "./PdfViewer";
 import {
   deleteLibraryBlob,
@@ -32,6 +33,10 @@ export function LibraryPage() {
   const [kind, setKind] = useState("");
   const [viewer, setViewer] = useState<ViewerState | null>(null);
   const [opening, setOpening] = useState(false);
+  const [docStatus, setDocStatus] = useState<
+    Record<string, { status: string; progress: number; pagesIndexed: number }>
+  >({});
+  const [processingId, setProcessingId] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: "",
     kind: "link",
@@ -47,6 +52,16 @@ export function LibraryPage() {
     const subs: Subject[] = [];
     for (const c of courses) subs.push(...(await api.listSubjects(c.id)));
     setSubjects(subs);
+    const st = await api.listDocumentStatus();
+    const map: typeof docStatus = {};
+    for (const row of st) {
+      map[row.libraryItemId] = {
+        status: row.status,
+        progress: row.progress,
+        pagesIndexed: row.pagesIndexed,
+      };
+    }
+    setDocStatus(map);
   };
 
   useEffect(() => {
@@ -327,17 +342,59 @@ export function LibraryPage() {
                   ? ` · ${subjects.find((s) => s.id === it.subjectId)?.name ?? ""}`
                   : ""}
                 {it.path ? " · arquivo local" : it.url ? " · URL" : ""}
+                {docStatus[it.id]
+                  ? ` · IATLAS: ${docStatus[it.id].status}${
+                      docStatus[it.id].pagesIndexed
+                        ? ` (${docStatus[it.id].pagesIndexed} pág.)`
+                        : ""
+                    }`
+                  : ""}
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => void openItem(it)}>
                 Abrir
               </Button>
+              {it.path && (it.kind === "pdf" || it.path.toLowerCase().endsWith(".pdf")) && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={processingId === it.id}
+                  onClick={async () => {
+                    setProcessingId(it.id);
+                    try {
+                      const result = await processDocumentForIatlas(it.id, {
+                        enableOcr: true,
+                        onProgress: (p) => {
+                          setDocStatus((prev) => ({
+                            ...prev,
+                            [it.id]: {
+                              status: p.status,
+                              progress: p.progress,
+                              pagesIndexed: p.pagesDone,
+                            },
+                          }));
+                        },
+                      });
+                      toast.push(result.message || `Processamento: ${result.status}`);
+                      await reload();
+                    } catch (e) {
+                      toast.push(e instanceof Error ? e.message : String(e), "error");
+                    } finally {
+                      setProcessingId(null);
+                    }
+                  }}
+                >
+                  <Sparkles size={14} />
+                  {processingId === it.id ? "Processando…" : "Processar IATLAS"}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="danger"
                 onClick={async () => {
                   if (!confirm("Remover este material?")) return;
+                  await api.clearDocumentIndex(it.id).catch(() => undefined);
                   await api.deleteLibraryItem(it.id);
                   await deleteLibraryBlob(it.id).catch(() => undefined);
                   if (viewer?.item.id === it.id) setViewer(null);

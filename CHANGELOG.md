@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.1 — 2026-12-01 — Document Intelligence & IATLAS Refinement
+
+### IATLAS
+- Conversation Engine: cumprimentos, agradecimentos, meta, follow-ups, intenções acadêmicas
+- Respostas naturais sem IDs/UUIDs/caminhos; distinção cadastrado vs em estudo
+- Resumos extrativos de anotações/fórmulas; continuidade de conversa (“o segundo”)
+- Funciona offline/sem API (motor local); GPT/Claude permanecem opcionais
+
+### Documentos
+- Extração de texto PDF local (pdf.js) por página
+- OCR opcional no dispositivo (tesseract.js) para páginas sem texto
+- Índice textual SQLite (`008_phase51.sql`) + busca; UI “Processar IATLAS” na Biblioteca
+- Fontes com página; índice limpo ao remover documento
+
+### Preservado
+- Security Patch 0.5.0.1 (cofre, proxy, CSP, etc.)
+- Sem push/release nesta entrega local
+
 ## 0.5.0.1 — 2026-12-01 — Security Patch
 
 ### Segurança

@@ -19,8 +19,8 @@ export function AiHubPage() {
           <Sparkles size={22} /> Central de IA
         </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          <strong>IATLAS</strong> (Alpha) · GPT · Claude — conhecimento fechado no IATLAS; APIs
-          oficiais nos externos.
+          <strong>IATLAS</strong> (Alpha · 0.5.1) · GPT · Claude — conversa natural, anotações e PDFs
+          processados localmente; APIs externas opcionais.
         </p>
       </div>
       <div className="flex flex-wrap gap-1 border-b border-[var(--color-border-subtle)] pb-2">

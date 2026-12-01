@@ -18,12 +18,21 @@ describe("IATLAS security", () => {
   it("rejeita fontes inventadas", () => {
     const bundle: RetrievedBundle = {
       query: "x",
+      intent: {
+        kind: "academic_general",
+        social: false,
+        needsRetrieval: true,
+      },
       courses: [],
       subjects: [],
+      studyingSubjects: [],
       units: [],
       contents: [],
+      studyingContents: [],
+      documentHits: [],
       sources: [{ type: "content", id: "real", title: "Real" }],
       contextText: "",
+      listedTitles: [],
     };
     const { sources, allValid } = validateSources(
       [

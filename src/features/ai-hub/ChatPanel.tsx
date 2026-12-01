@@ -53,10 +53,11 @@ const ASSISTANTS: {
 ];
 
 const SUGGESTIONS = [
+  "Olá",
   "Quais disciplinas estou estudando?",
   "Quais conteúdos estão cadastrados?",
-  "Resuma minhas anotações relevantes",
-  "Quais unidades existem no escopo atual?",
+  "Resuma minhas anotações",
+  "Quais unidades existem?",
 ];
 
 export function ChatPanel() {
@@ -485,7 +486,7 @@ export function ChatPanel() {
         )}
 
         <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-3">
-          <div className="mb-2 font-semibold">Fontes da última resposta</div>
+          <div className="mb-2 font-semibold">Fontes consultadas</div>
           {!activeSources.length ? (
             <p className="text-xs text-[var(--color-text-muted)]">
               {assistant === "iatlas"

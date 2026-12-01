@@ -3,6 +3,7 @@ import { isTauri } from "@/lib/utils";
 import { browserApi } from "@/services/db/browserStore";
 import { browserV40 } from "@/services/db/browserV40";
 import { browserAi } from "@/services/db/browserAi";
+import { browserDocuments } from "@/services/db/browserDocuments";
 import type { AssistantId } from "@/ai/types";
 import type {
   Assessment,
@@ -738,7 +739,7 @@ export const api = {
           providers: Record<string, unknown>;
         }>("get_diagnostics")
       : Promise.resolve({
-          version: "0.5.0.1-browser",
+          version: "0.5.1-browser",
           dbPath: "localStorage",
           dbSizeBytes: 0,
           counts: {},
@@ -756,4 +757,87 @@ export const api = {
             credentialStorage: "browser-localStorage-insecure-preview",
           },
         }),
+
+  upsertDocumentPage: (input: {
+    libraryItemId: string;
+    pageNumber: number;
+    textContent: string;
+    extractionMethod: string;
+  }) =>
+    isTauri()
+      ? call("upsert_document_page", { input })
+      : Promise.resolve(browserDocuments.upsertPage(input)),
+  replaceDocumentSegments: (input: {
+    libraryItemId: string;
+    subjectId?: string | null;
+    unitId?: string | null;
+    contentId?: string | null;
+    segments: { pageNumber: number; content: string }[];
+  }) =>
+    isTauri()
+      ? call<void>("replace_document_segments", { input })
+      : Promise.resolve(
+          browserDocuments.replaceSegments({
+            libraryItemId: input.libraryItemId,
+            subjectId: input.subjectId,
+            segments: input.segments,
+          }),
+        ),
+  upsertDocumentJob: (input: {
+    libraryItemId: string;
+    status: string;
+    progress: number;
+    message?: string;
+    pagesTotal?: number;
+    pagesDone?: number;
+  }) =>
+    isTauri()
+      ? call("upsert_document_job", { input })
+      : Promise.resolve(browserDocuments.upsertJob(input)),
+  getDocumentJob: (libraryItemId: string) =>
+    isTauri()
+      ? call("get_document_job", { libraryItemId })
+      : Promise.resolve(browserDocuments.getJob(libraryItemId)),
+  clearDocumentIndex: (libraryItemId: string) =>
+    isTauri()
+      ? call<void>("clear_document_index", { libraryItemId })
+      : Promise.resolve(browserDocuments.clear(libraryItemId)),
+  searchDocumentSegments: (input: {
+    query: string;
+    subjectId?: string;
+    limit?: number;
+  }) =>
+    isTauri()
+      ? call<
+          {
+            id: string;
+            libraryItemId: string;
+            pageNumber: number;
+            content: string;
+            subjectId?: string | null;
+            documentTitle?: string;
+          }[]
+        >("search_document_segments", {
+          query: input.query,
+          subjectId: input.subjectId ?? null,
+          limit: input.limit ?? 8,
+        })
+      : Promise.resolve(
+          browserDocuments.search(input.query, input.subjectId, input.limit ?? 8),
+        ),
+  listDocumentStatus: () =>
+    isTauri()
+      ? call<
+          {
+            libraryItemId: string;
+            title: string;
+            status: string;
+            progress: number;
+            pagesIndexed: number;
+          }[]
+        >("list_document_status")
+      : (async () => {
+          const items = await browserV40.listLibrary();
+          return browserDocuments.listStatus(items.map((i) => ({ id: i.id, title: i.title })));
+        })(),
 };

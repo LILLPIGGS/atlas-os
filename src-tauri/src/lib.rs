@@ -174,6 +174,14 @@ pub fn run() {
             commands::ai_api_key_status,
             commands::openai_chat_stream,
             commands::anthropic_chat_stream,
+            // documents 0.5.1
+            commands::upsert_document_page,
+            commands::replace_document_segments,
+            commands::upsert_document_job,
+            commands::get_document_job,
+            commands::clear_document_index,
+            commands::search_document_segments,
+            commands::list_document_status,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas");

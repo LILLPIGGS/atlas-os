@@ -14,10 +14,17 @@
 - [x] Cofre de API keys + proxy Rust + hardening backup/biblioteca/CSP
 - [x] `SECURITY_AUDIT.md` + comandos Gitleaks para o usuário
 
-## Família 0.5.x (planejado — não iniciar 0.5.1 sem autorização)
+## ATLAS 0.5.1 — Document Intelligence & IATLAS Refinement ✅ (local; sem push)
+
+- [x] Conversation Engine + naturalidade / sem IDs
+- [x] Contexto acadêmico (cadastrado vs em estudo) + follow-ups
+- [x] Extração PDF + OCR opcional + índice textual
+- [x] `IATLAS_DOCUMENT_INTELLIGENCE.md`
+
+## Família 0.5.x (planejado — não iniciar 0.5.2 sem autorização)
 
 ### 0.5.1 — Document Intelligence
-PDFs, OCR, capítulos, indexação documental
+Entregue localmente (ver acima)
 
 ### 0.5.2 — Knowledge Engine
 Busca semântica, embeddings, vetores

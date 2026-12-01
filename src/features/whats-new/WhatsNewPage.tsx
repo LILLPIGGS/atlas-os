@@ -1,9 +1,19 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.5.0.1";
+const CURRENT = "0.5.1";
 
 const RELEASES = [
+  {
+    version: "0.5.1",
+    title: "Document Intelligence & IATLAS Refinement",
+    items: [
+      "IATLAS mais natural: cumprimentos, follow-ups e respostas sem IDs internos",
+      "Distinção entre disciplinas cadastradas e conteúdos em estudo",
+      "Processamento local de PDFs (texto + OCR opcional) na Biblioteca",
+      "Consulta a trechos indexados com fontes por página",
+    ],
+  },
   {
     version: "0.5.0.1",
     title: "Security Patch",

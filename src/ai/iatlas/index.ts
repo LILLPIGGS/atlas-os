@@ -1,8 +1,5 @@
 /**
- * IATLAS Core — núcleo modular (Alpha / 0.5.0).
- *
- * Knowledge ≠ modelo de linguagem. O acervo permanece no SQLite local;
- * o Reasoning Engine só interpreta contexto recuperado.
+ * IATLAS Core — núcleo modular (0.5.1 Document Intelligence & Refinement).
  */
 export { retrieveAcademicKnowledge } from "./knowledgeEngine";
 export type { RetrievedBundle } from "./knowledgeEngine";
@@ -26,5 +23,14 @@ export {
 export {
   DOCUMENT_ENGINE_STATUS,
   listLibraryDocumentsForIndex,
+  processDocumentForIatlas,
 } from "./documentEngine";
 export { actionForSource, destructiveActionsAllowed } from "./actionEngine";
+export {
+  classifyIntent,
+  socialReply,
+  parseListedItems,
+  type ConversationIntent,
+  type IntentKind,
+} from "./conversationEngine";
+export { processLibraryPdf } from "./pdfProcessor";

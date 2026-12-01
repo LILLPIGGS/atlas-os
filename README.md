@@ -2,7 +2,9 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.5.0.1 — Security Patch (base 0.5.0 Intelligent Foundation / IATLAS Alpha)
+## Versão atual: 0.5.1 — Document Intelligence & IATLAS Refinement
+
+(Base 0.5.0 + Security Patch 0.5.0.1 preservado. Entrega local — publicar só com autorização.)
 
 - Símbolo oficial do Atlas no app e no instalador
 - Navegação contínua entre aulas + Caderno de Dúvidas
