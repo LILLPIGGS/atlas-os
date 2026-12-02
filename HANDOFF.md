@@ -13,7 +13,7 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 | **De / para** | Claude → **Cursor** (revisão de integração/UI, pedida pelo usuário) e **Codex** (revisão independente e testes) |
 | **Branch / base** | `claude/iatlas-0525`, criada a partir da `main` @ `3e37d74` (0.5.2.2) |
 | **Worktree** | `%USERPROFILE%\Desktop\atlas-os\.claude\worktrees\iatlas-0525` |
-| **Estado Git** | **Sem commit** (aguarda autorização do usuário). Sem push, sem merge, sem release |
+| **Estado Git** | Commit `de98889` na `claude/iatlas-0525`, integrado à **`main` local** por fast-forward (autorizado pelo usuário, que dispensou o teste manual antes da integração). **Sem push**: o usuário pediu que o Cursor envie ao GitHub. Sem release |
 | **Versão** | Interface **0.5.2.5** · instalador (semver) **0.5.8** (`SEMVER_TO_PUBLIC` atualizado) |
 | **Estado** | Testado automaticamente; **não validado no app real** |
 

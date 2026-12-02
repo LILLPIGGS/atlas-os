@@ -2,7 +2,7 @@
 
 ## 0.5.2.5 — Intelligence & Stability Hotfix (não publicada)
 
-**Estado:** implementada na branch `claude/iatlas-0525`, testada por testes automatizados, **não validada no app real e
+**Estado:** implementada (branch `claude/iatlas-0525`, integrada à `main` local), testada por testes automatizados, **não validada no app real e
 não publicada**. Instalador Tauri (semver interno): **0.5.8**. A interface mostra 0.5.2.5.
 
 ### IATLAS — respostas relevantes (ATL-036, ATL-034)

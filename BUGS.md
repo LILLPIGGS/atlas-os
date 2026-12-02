@@ -9,7 +9,7 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
-## Estado oficial — 0.5.2.5 Intelligence & Stability Hotfix (2026-12-02, branch `claude/iatlas-0525`, sem commit)
+## Estado oficial — 0.5.2.5 Intelligence & Stability Hotfix (2026-12-02, `claude/iatlas-0525` integrada à `main` local, sem push)
 
 > **A 0.5.2.5 reconstrói a recuperação e a montagem de respostas da IATLAS e corrige a exibição de HTML literal. Foi
 > validada só por testes automatizados (com acervo sintético). NÃO foi validada no aplicativo real com o acervo do
