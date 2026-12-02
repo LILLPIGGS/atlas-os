@@ -1,5 +1,7 @@
 # IATLAS — Document Intelligence & Refinement (0.5.1)
 
+> Continuação em **0.5.2**: ver `IATLAS_KNOWLEDGE_ENGINE.md` (crash OCR corrigido, embeddings/híbrido, System Awareness).
+
 ## Arquitetura
 
 | Componente | Papel em 0.5.1 |
