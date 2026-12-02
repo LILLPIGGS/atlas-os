@@ -1,0 +1,132 @@
+/**
+ * Regressão ATL-003 / ATL-005 — o chat nunca pode ficar preso em "busy"
+ * nem gerar rejeição não tratada após uma falha.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { ToastProvider } from "@/components/ui/Toast";
+
+const api = vi.hoisted(() => ({
+  listCourses: vi.fn(),
+  listSubjects: vi.fn(),
+  listUnits: vi.fn(),
+  listAiConversations: vi.fn(),
+  createAiConversation: vi.fn(),
+  appendAiMessage: vi.fn(),
+  listAiMessages: vi.fn(),
+  updateAiConversation: vi.fn(),
+  deleteAiConversation: vi.fn(),
+  logAiError: vi.fn(),
+}));
+const orchestrator = vi.hoisted(() => ({ runAssistantTurn: vi.fn() }));
+
+vi.mock("@/services/api", () => ({ api }));
+vi.mock("@/ai/orchestrator", () => orchestrator);
+
+import { ChatPanel } from "./ChatPanel";
+
+const unhandled: unknown[] = [];
+const onUnhandled = (reason: unknown) => unhandled.push(reason);
+
+function renderChat() {
+  return render(
+    <MemoryRouter>
+      <ToastProvider>
+        <ChatPanel />
+      </ToastProvider>
+    </MemoryRouter>,
+  );
+}
+
+async function typeAndSend(text: string) {
+  const box = screen.getByPlaceholderText(/Pergunte sobre seus materiais/i);
+  fireEvent.change(box, { target: { value: text } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  });
+  return box as HTMLTextAreaElement;
+}
+
+beforeEach(() => {
+  unhandled.length = 0;
+  process.on("unhandledRejection", onUnhandled);
+  Element.prototype.scrollIntoView = vi.fn();
+  for (const fn of Object.values(api)) fn.mockReset();
+  orchestrator.runAssistantTurn.mockReset();
+  api.listCourses.mockResolvedValue([]);
+  api.listSubjects.mockResolvedValue([]);
+  api.listUnits.mockResolvedValue([]);
+  api.listAiConversations.mockResolvedValue([]);
+  api.createAiConversation.mockResolvedValue({
+    id: "conv-1",
+    assistant: "iatlas",
+    title: "Nova conversa",
+    titleLocked: false,
+  });
+  api.listAiMessages.mockResolvedValue([]);
+  api.updateAiConversation.mockResolvedValue({});
+  api.logAiError.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  process.off("unhandledRejection", onUnhandled);
+});
+
+describe("ChatPanel — recuperação após falhas", () => {
+  it("ATL-005: falha ao gravar a mensagem do usuário não deixa o chat travado", async () => {
+    api.appendAiMessage.mockRejectedValueOnce("poisoned lock: another task failed inside");
+    renderChat();
+    const box = await typeAndSend("Olá, ação e reação");
+    await waitFor(() => expect(box).not.toBeDisabled());
+    expect(await screen.findByText(/poisoned lock|não foi possível/i)).toBeInTheDocument();
+    expect(orchestrator.runAssistantTurn).not.toHaveBeenCalled();
+  });
+
+  it("ATL-005: falha ao criar a conversa não deixa o chat travado", async () => {
+    api.createAiConversation.mockRejectedValueOnce(new Error("Falha ao criar conversa"));
+    renderChat();
+    const box = await typeAndSend("Olá");
+    await waitFor(() => expect(box).not.toBeDisabled());
+  });
+
+  it("ATL-003: erro do provedor com acentos e falha do log não geram rejeição não tratada", async () => {
+    api.appendAiMessage.mockResolvedValue({});
+    orchestrator.runAssistantTurn.mockRejectedValueOnce(
+      new Error("GPT requer chave da API OpenAI. Assinatura ChatGPT web não inclui créditos."),
+    );
+    api.logAiError.mockRejectedValueOnce("falha ao registrar erro");
+    renderChat();
+    const box = await typeAndSend("Explique a ligação covalente 💧");
+    await waitFor(() => expect(box).not.toBeDisabled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(unhandled).toEqual([]);
+    expect(api.logAiError).toHaveBeenCalled();
+  });
+
+  it("recupera a conversa: após um erro, a próxima mensagem funciona e o histórico é recarregado", async () => {
+    api.appendAiMessage.mockRejectedValueOnce("erro transitório").mockResolvedValue({});
+    orchestrator.runAssistantTurn.mockResolvedValue({
+      content: "Resposta sobre termodinâmica ✓",
+      sources: [],
+      model: "iatlas-local",
+      grounded: false,
+    });
+    api.listAiMessages.mockResolvedValue([
+      { id: "m1", conversationId: "conv-1", role: "user", content: "Segunda tentativa", createdAt: "1" },
+      {
+        id: "m2",
+        conversationId: "conv-1",
+        role: "assistant",
+        content: "Resposta sobre termodinâmica ✓",
+        createdAt: "2",
+      },
+    ]);
+    renderChat();
+    const box = await typeAndSend("Primeira tentativa");
+    await waitFor(() => expect(box).not.toBeDisabled());
+    await typeAndSend("Segunda tentativa");
+    expect(await screen.findByText("Resposta sobre termodinâmica ✓")).toBeInTheDocument();
+    await waitFor(() => expect(box).not.toBeDisabled());
+  });
+});

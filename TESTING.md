@@ -1,0 +1,120 @@
+# TESTING.md — Como testar o Atlas
+
+Regra geral (ver [`AGENTS.md`](AGENTS.md) e [`CLAUDE.md`](CLAUDE.md)): **toda correção de bug vem com teste
+de regressão que falha antes da correção e passa depois.** Os testes nunca usam o banco real do usuário
+(`%APPDATA%/com.atlas.pls`) nem documentos pessoais.
+
+## 1. Comandos
+
+Pré-requisitos: Rust estável e **Node 22** (a versão do CI). As dependências são instaladas com versões travadas:
+
+```powershell
+npm ci
+```
+
+```powershell
+cd src-tauri; cargo fetch --locked
+```
+
+| O quê | Comando (na raiz, salvo indicação) |
+|---|---|
+| Testes Rust | `cd src-tauri; cargo test --locked` |
+| Lint Rust | `cd src-tauri; cargo clippy --all-targets --locked` |
+| Testes frontend | `npx vitest run` |
+| Tipos | `npx tsc --noEmit` |
+| Build web | `npm run build` |
+
+**Node ≥ 25:** o `localStorage` experimental do Node conflita com o do jsdom e quebra os testes que o usam.
+Rode assim:
+
+```powershell
+$env:NODE_OPTIONS="--no-experimental-webstorage"; npx vitest run
+```
+
+Os testes Rust usam SQLite em memória (`Connection::open_in_memory()` + `db::migrate`) e PDFs gerados em código.
+O `cargo test` precisa da pasta `dist/` para compilar o crate Tauri: se ela não existir, rode `npm run build` antes.
+
+## 2. Política de fixtures
+
+- **Proibido** versionar PDFs, textos ou bancos do usuário. PDFs de teste são gerados em código:
+  `build_pdf(&[&str])` em `src-tauri/src/commands/pdf_extract_cmd/tests.rs` cria PDFs mínimos válidos
+  (Helvetica/WinAnsi), um texto por página.
+- Casos inválidos são gerados como bytes (vazio, aleatório, só cabeçalho, HTML renomeado, truncado, xref corrompido).
+- Para simular falha de gravação, use um gatilho SQLite com `RAISE(ABORT, ...)` no banco de teste, como em
+  `failure_during_indexing_preserves_previous_index_and_job`.
+- Texto acadêmico de teste: português com acentos, `ç`, `ã`, travessão, aspas tipográficas, fórmulas, emoji,
+  caracteres CJK e combinantes. Textos longos são gerados por repetição.
+
+## 3. Inventário de testes de regressão — Fase 0
+
+Rust (`cargo test --locked`: 31 testes, todos passando em 2026-12-02):
+
+| Módulo | Testes | Bugs |
+|---|---|---|
+| `security::tests` | `atl001_portuguese_text_is_preserved_without_panic`, `atl001_emoji_and_unicode_are_preserved`, `atl001_long_academic_text_is_not_truncated`, `atl001_every_char_boundary_prefix_is_safe`, `atl001_ordinary_words_are_not_mangled`, `atl001_bearer_header_is_redacted`, `atl001_random_unicode_never_panics`, `atl003_error_message_with_accents_is_redacted_safely`, `atl003_log_truncation_counts_chars_not_bytes` | ATL-001, 003 |
+| `db::guard_tests` | `atl002_panic_in_closure_does_not_disable_database`, `atl002_panic_inside_open_transaction_rolls_back`, `atl002_externally_poisoned_mutex_is_recovered_after_verification`, `atl002_panic_becomes_error_message_not_crash`, `atl002_failed_verification_keeps_database_blocked_until_healthy`, `atl002_success_with_open_transaction_is_rolled_back_and_reported`, `atl002_error_inside_transaction_rolls_back` | ATL-002 |
+| `commands::pdf_extract_cmd::tests` | `valid_pdf_with_portuguese_text_is_extracted`, `invalid_pdfs_return_errors_without_panic`, `segments_respect_char_boundaries_and_cover_all_text`, `split_pages_large_single_block_is_char_safe`, `academic_text_is_stored_byte_for_byte`, `reindex_replaces_previous_index`, `failure_during_indexing_preserves_previous_index_and_job`, `truncation_is_reported_as_partial`, `interrupted_jobs_are_recovered_on_startup`, `consecutive_import_failure_remove_restore_cycles`, `isolated_extraction_contains_panics_timeouts_and_releases_extractor` | ATL-001, 004, 006, 007 |
+| `commands::academic::trash_tests` | `atl031_library_item_goes_to_trash_and_restores_with_index`, `atl031_purge_only_affects_items_already_in_trash`, `atl031_unknown_types_are_rejected` | ATL-031, 006 |
+
+Frontend (Vitest: 79 testes em 20 arquivos, todos passando em 2026-12-02):
+
+| Arquivo | Cobre |
+|---|---|
+| `src/lib/errors.test.ts` | Erro do Rust em string, `Error`, objeto e fallback; `isAbortError` |
+| `src/features/ai-hub/ChatPanel.regression.test.tsx` | Falha ao gravar a mensagem e ao criar a conversa não travam o chat; erro do provedor com acentos + `logAiError` rejeitado não geram rejeição não tratada; após um erro a próxima mensagem funciona e o histórico é recarregado |
+| `src/features/library/LibraryPage.regression.test.tsx` | Falha ao remover mostra erro e permite tentar de novo; remover vai para a Lixeira sem apagar o índice; falha no processamento libera o botão |
+| `src/ai/iatlas/pdfProcessor.test.ts` | Desktop: frontend não grava job; falha do host vira `failed` com a mensagem real; `partial` é repassado |
+
+**Evidência do "antes":** com as correções revertidas no código de produção, os testes Rust novos davam
+`FAILED. 1 passed; 9 failed` (panic UTF-8 `is not a char boundary`, `poisoned lock`, job preso). Nos testes
+de frontend, 3 de 4 do chat falhavam. O registro ficou no relatório da Fase 0 em `HANDOFF.md`.
+
+## 4. Validação manual no aplicativo (obrigatória para marcar "Validado")
+
+Rode o app com **identificador isolado**. Assim o banco, as cópias de PDF, os backups e o armazenamento do WebView
+ficam em `%APPDATA%\com.atlas.pls.test` (e `%LOCALAPPDATA%\com.atlas.pls.test`), e os dados reais em `com.atlas.pls`
+não são tocados.
+
+1. Feche o Atlas instalado e qualquer servidor de desenvolvimento do Atlas aberto em outra pasta. A porta 3847 é fixa
+   (`strictPort`); se ela estiver ocupada, o `tauri dev` falha, ou pior, pode carregar o frontend de outra pasta.
+2. Na pasta do código que vai ser testado (ex.: o worktree `.claude\worktrees\stability-hotfix`), crie a configuração de teste
+   **fora do repositório** e inicie o app:
+
+```powershell
+Set-Content -Path "$env:TEMP\atlas-test.conf.json" -Value '{"identifier":"com.atlas.pls.test"}' -Encoding ascii
+```
+
+```powershell
+npm run tauri dev -- --config "$env:TEMP\atlas-test.conf.json"
+```
+
+3. Confirme o isolamento antes de testar: a pasta `%APPDATA%\com.atlas.pls.test\` deve aparecer com um `atlas.db` novo,
+   e o app deve abrir **sem** seus materiais e disciplinas reais. Se aparecerem dados reais, feche o app imediatamente
+   e não teste nada.
+
+**⚠️ Chaves de API são compartilhadas.** O cofre do Windows (Credential Manager, serviço `com.atlas.pls.ai`) **não**
+depende do identificador. Por isso, na instância de teste **não salve, troque nem apague** chaves de API: isso mudaria a chave do
+Atlas real. Para testar falhas de provedor, use a rede desligada (roteiro 2), em vez de remover a chave.
+
+Use PDFs criados para o teste (por exemplo, exporte para PDF um texto escrito só para o teste), nunca documentos pessoais.
+Para limpar depois dos testes, basta apagar as pastas `com.atlas.pls.test` (nunca as `com.atlas.pls`).
+
+| # | Roteiro | Esperado | Bugs |
+|---|---|---|---|
+| 1 | Selecionar GPT ou Claude **sem alterar chaves**. Se não houver chave configurada, enviar "Explique a função exponencial". Se houver, faça o roteiro 2 | Erro legível no chat; app **não fecha**; dá para enviar de novo | ATL-003, 005 |
+| 2 | Com GPT ou Claude selecionado, desligar a rede (Wi-Fi/cabo) e enviar uma mensagem com acentos | Erro mostrado; app não fecha; botão Enviar volta a funcionar; depois de religar a rede, a conversa continua | ATL-003, 005 |
+| 3 | Importar PDF com acentos (ex.: "Introdução à Programação — ação, função") e processar | Status "Indexado"; busca por "função" encontra o trecho com acento intacto | ATL-001, 007 |
+| 4 | Durante o processamento de um PDF grande, mover e redimensionar a janela e navegar entre telas | Interface responde | ATL-004 |
+| 5 | Importar arquivo `.pdf` inválido (renomeie um `.txt`) e processar | Status "Falhou" com motivo; o item pode ser removido e reimportado | ATL-006, 007 |
+| 6 | Fechar o app durante o processamento e reabrir | Job aparece como "Falhou (interrompido)", não "processando" para sempre; reprocessar funciona | ATL-007 |
+| 7 | Remover material → abrir a Lixeira → restaurar → remover de novo → excluir definitivamente | Item aparece na Lixeira; restaura com índice; a exclusão definitiva some da lista | ATL-006, 031 |
+| 8 | Repetir 5 vezes: importar → falhar → remover → importar outro | Sem travar, sem "banco indisponível" | ATL-002, 006 |
+
+Registre o resultado de cada roteiro (versão, sistema operacional, data, passou/falhou e print, se houver) em `HANDOFF.md`
+e atualize o estado em `BUGS.md`.
+
+## 5. Resultados registrados
+
+| Data | Branch / base | Agente | Automatizado | App real |
+|---|---|---|---|---|
+| 2026-12-02 | `claude/stability-hotfix` sobre `e5aceb1` | Claude | Rust 31/31 · Vitest 79/79 (20 arquivos) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiros §4 pendentes) |

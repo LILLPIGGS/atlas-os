@@ -1,5 +1,21 @@
 # Changelog
 
+## Não publicado — Estabilização Fase 0 (branch `claude/stability-hotfix`)
+
+**Não integrado à `main`, não publicado e sem número de versão.** Implementado e validado por testes automatizados;
+**ainda não validado no aplicativo real**. Detalhes em `BUGS.md` e `HANDOFF.md`.
+
+### Corrigido
+- Fechamento do app com texto acentuado (panic UTF-8 na redação de segredos) ao processar PDFs e enviar mensagens (ATL-001, ATL-003)
+- Banco inutilizado até reiniciar depois de qualquer falha interna (mutex envenenado). A recuperação agora verifica a integridade (ATL-002)
+- Job de PDF preso em "processando"; indexação agora atômica e com status "parcial" explícito em vez de truncamento silencioso (ATL-007)
+- Chat preso em "ocupado" depois de uma falha; o texto volta ao campo e o erro real aparece (ATL-005)
+- Remover material falhava em silêncio; agora vai para a Lixeira, com confirmação e restauração completa (ATL-006)
+- Lixeira do desktop sempre vazia e restaurar/excluir quebrados (ATL-031)
+
+### Parcial
+- Extração de PDF, importação e leitura de arquivos fora do thread da interface (ATL-004). Estouro de pilha/OOM ainda podem encerrar o app
+
 ## 0.5.2.2 — 2026-12-02 — Stability & AI Response Refinement
 
 Tag/release: **v0.5.2.2**. Instalador/updater semver: **0.5.6**. UI: **0.5.2.2**. Sem roadmap 0.5.3.

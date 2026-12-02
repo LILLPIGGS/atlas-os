@@ -394,16 +394,33 @@ fn normalize_windows_path(raw: &str) -> String {
 }
 
 /// Copia um PDF local para o armazenamento persistente do app e cria o item na biblioteca.
+///
+/// ATL-004: cópia e gravação rodam fora do thread da UI (spawn_blocking).
 #[tauri::command]
-pub fn import_library_pdf(
+pub async fn import_library_pdf(
     app: AppHandle,
-    state: State<DbState>,
     source_path: String,
     title: Option<String>,
     subject_id: Option<String>,
     category: Option<String>,
     notes: Option<String>,
 ) -> Result<Value, String> {
+    let task = tauri::async_runtime::spawn_blocking(move || {
+        import_library_pdf_blocking(&app, source_path, title, subject_id, category, notes)
+    });
+    task.await
+        .map_err(|_| "Falha interna isolada ao importar o PDF. Nenhum dado foi alterado.".to_string())?
+}
+
+fn import_library_pdf_blocking(
+    app: &AppHandle,
+    source_path: String,
+    title: Option<String>,
+    subject_id: Option<String>,
+    category: Option<String>,
+    notes: Option<String>,
+) -> Result<Value, String> {
+    let state = app.state::<DbState>();
     let source = normalize_windows_path(&source_path);
     let src = Path::new(&source);
     if !src.is_file() {
@@ -422,7 +439,7 @@ pub fn import_library_pdf(
 
     let id = new_id();
     let ts = now();
-    let dest = library_dir(&app)?.join(format!("{id}.pdf"));
+    let dest = library_dir(app)?.join(format!("{id}.pdf"));
     fs::copy(src, &dest).map_err(|e| {
         format!(
             "Não foi possível copiar o PDF para o armazenamento do Atlas: {e}. \
@@ -442,7 +459,7 @@ pub fn import_library_pdf(
         .to_string();
     let dest_str = dest.to_string_lossy().into_owned();
 
-    with_db(&state, |conn| {
+    let inserted = with_db(&state, |conn| {
         conn.execute(
             "INSERT INTO library_items (id, title, kind, path, url, course_id, subject_id, unit_id, content_id, category, notes, created_at, updated_at)
              VALUES (?1,?2,'pdf',?3,NULL,NULL,?4,NULL,NULL,?5,?6,?7,?8)",
@@ -470,15 +487,27 @@ pub fn import_library_pdf(
             "createdAt": ts,
             "updatedAt": ts
         }))
-    })
+    });
+    if inserted.is_err() {
+        // Remove apenas a cópia recém-criada por esta importação (o original do usuário não é tocado).
+        let _ = fs::remove_file(&dest);
+    }
+    inserted
 }
 
 /// Lê bytes de um arquivo da biblioteca — apenas sob `app_data/library`.
 #[tauri::command]
-pub fn read_library_file(app: AppHandle, path: String) -> Result<Vec<u8>, String> {
+pub async fn read_library_file(app: AppHandle, path: String) -> Result<Vec<u8>, String> {
+    // ATL-004: leitura de até 16 MiB fora do thread da UI.
+    tauri::async_runtime::spawn_blocking(move || read_library_file_blocking(&app, path))
+        .await
+        .map_err(|_| "Falha interna isolada ao ler o arquivo.".to_string())?
+}
+
+fn read_library_file_blocking(app: &AppHandle, path: String) -> Result<Vec<u8>, String> {
     let cleaned = normalize_windows_path(&path);
     let p = Path::new(&cleaned);
-    let lib = library_dir(&app)?;
+    let lib = library_dir(app)?;
     let allowed = crate::security::ensure_under_dir(&lib, p)?;
     if !allowed.is_file() {
         return Err(format!(

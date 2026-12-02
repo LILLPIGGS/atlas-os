@@ -10,8 +10,8 @@ import { isTauri } from "@/lib/utils";
 import type { Subject } from "@/types/models";
 import { processDocumentForIatlas } from "@/ai/iatlas/documentEngine";
 import { PdfViewer } from "./PdfViewer";
+import { errorMessage } from "@/lib/errors";
 import {
-  deleteLibraryBlob,
   loadLibraryBlob,
   looksLikeHttpUrl,
   looksLikeLocalPath,
@@ -68,7 +68,10 @@ export function LibraryPage() {
   };
 
   useEffect(() => {
-    void reload();
+    reload().catch((e) =>
+      toast.push(`Não foi possível carregar a biblioteca: ${errorMessage(e)}`, "error"),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filtered = useMemo(() => {
@@ -288,18 +291,23 @@ export function LibraryPage() {
                 );
                 return;
               }
-              await api.createLibraryItem({
-                title: form.title.trim() || raw || "Material",
-                kind: form.kind === "pdf" ? "pdf" : form.kind,
-                url: raw || null,
-                path: null,
-                subjectId: form.subjectId || null,
-                category: form.category || null,
-                notes: form.notes || null,
-              });
+              try {
+                await api.createLibraryItem({
+                  title: form.title.trim() || raw || "Material",
+                  kind: form.kind === "pdf" ? "pdf" : form.kind,
+                  url: raw || null,
+                  path: null,
+                  subjectId: form.subjectId || null,
+                  category: form.category || null,
+                  notes: form.notes || null,
+                });
+              } catch (e) {
+                toast.push(`Não foi possível adicionar o material: ${errorMessage(e)}`, "error");
+                return;
+              }
               setForm({ title: "", kind: "link", url: "", subjectId: "", category: "", notes: "" });
               toast.push("Material adicionado");
-              await reload();
+              await reload().catch((e) => toast.push(errorMessage(e), "error"));
             }}
           >
             Adicionar link / URL
@@ -398,11 +406,10 @@ export function LibraryPage() {
                       await reload();
                     } catch (e) {
                       toast.push(
-                        e instanceof Error
-                          ? `${e.message} (o arquivo original foi preservado)`
-                          : "Falha no processamento. O arquivo original foi preservado.",
+                        `${errorMessage(e, "Falha no processamento.")} (o arquivo original foi preservado)`,
                         "error",
                       );
+                      await reload().catch(() => undefined);
                     } finally {
                       setProcessingId(null);
                     }
@@ -416,12 +423,18 @@ export function LibraryPage() {
                 size="sm"
                 variant="danger"
                 onClick={async () => {
-                  if (!confirm("Remover este material?")) return;
-                  await api.clearDocumentIndex(it.id).catch(() => undefined);
-                  await api.deleteLibraryItem(it.id);
-                  await deleteLibraryBlob(it.id).catch(() => undefined);
+                  if (!confirm("Mover este material para a Lixeira? Você poderá restaurá-lo depois.")) return;
+                  // ATL-006: remoção reversível (Lixeira). O índice IATLAS e o arquivo são
+                  // preservados para permitir restaurar; a busca ignora itens na Lixeira.
+                  try {
+                    await api.deleteLibraryItem(it.id);
+                  } catch (e) {
+                    toast.push(`Não foi possível remover o material: ${errorMessage(e)}`, "error");
+                    return;
+                  }
                   if (viewer?.item.id === it.id) setViewer(null);
-                  await reload();
+                  toast.push("Material movido para a Lixeira");
+                  await reload().catch((e) => toast.push(errorMessage(e), "error"));
                 }}
               >
                 <Trash2 size={14} />

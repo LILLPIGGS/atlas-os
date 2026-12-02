@@ -77,10 +77,30 @@ Provedores GPT/Claude em `src/ai/providers/` **não** recebem o acervo automatic
 - CSP configurada no `tauri.conf.json`.
 - Anotações tratadas como dados (sanitização de prompt injection).
 
+## Robustez do host (Fase 0 de estabilização)
+
+- **Acesso ao banco:** todo comando passa por `db::with_db` → `with_conn_verified`. Um panic dentro do comando é capturado
+  (`catch_unwind`) e vira erro. Transações deixadas abertas sofrem ROLLBACK. Um mutex envenenado só volta a ser usado
+  depois de `verify_connection` (ROLLBACK + `PRAGMA quick_check`). Se a verificação falhar, o banco fica bloqueado com
+  mensagem clara, em vez de operar sobre um estado inconsistente.
+- **Trabalho pesado fora do thread da UI:** extração de PDF, importação e leitura de arquivos são comandos `async` com
+  `spawn_blocking`. A extração roda num thread dedicado (pilha de 64 MiB, `catch_unwind`, timeout de 180 s), um extrator por vez,
+  sem segurar o lock do banco. Limite conhecido: estouro de pilha/OOM ainda encerram o processo; o isolamento completo
+  (processo separado) está planejado para a Fase 3.
+- **Indexação atômica:** `index_document_atomic` troca páginas, segmentos, vetores e status do job numa única transação. Jobs
+  interrompidos são marcados como `failed` na inicialização (`recover_interrupted_jobs`). Quem controla o job no desktop é o host,
+  não o frontend.
+- **Texto do usuário é preservado byte a byte.** `redact_secrets` / `redact_for_log` só se aplicam a logs e mensagens de erro.
+- **Lixeira:** remover = soft delete (`deleted_at`). As buscas ignoram itens na Lixeira. A exclusão definitiva é transacional e
+  mantém a cópia do PDF em disco (liberação de espaço pendente: ATL-032).
+
 ## Decisões técnicas
 
 | Decisão | Motivo |
 |---------|--------|
+| Recuperar mutex envenenado só após verificar integridade; caso contrário manter bloqueado | Falha isolada não pode inutilizar o banco, nem permitir escrita sobre estado inconsistente (Fase 0, ATL-002) |
+| Não redigir conteúdo de documentos | A redação corrompia texto acadêmico; o conteúdo é do usuário e fica local (Fase 0, ATL-001) |
+| Caminho do PDF a processar vem do banco, não do frontend | Evita ler arquivos arbitrários e garante consistência com o item (Fase 0) |
 | `rusqlite` bundled (sem `tauri-plugin-sql`) | Controle total de migrações e evitar conflito `libsqlite3-sys` |
 | HashRouter | Compatível com `file://` / asset protocol do Tauri |
 | Domínio em TypeScript + persistência em Rust | Testes rápidos no CI/web + integridade no desktop |

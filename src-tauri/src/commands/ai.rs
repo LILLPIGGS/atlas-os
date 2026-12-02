@@ -209,7 +209,7 @@ pub fn append_ai_message(state: State<DbState>, input: Value) -> Result<Value, S
 
 #[tauri::command]
 pub fn log_ai_error(state: State<DbState>, source: String, message: String) -> Result<(), String> {
-    let safe = crate::security::redact_secrets(&message);
+    let safe = crate::security::redact_for_log(&message, 800);
     with_db(&state, |conn| {
         conn.execute(
             "INSERT INTO ai_error_log (id, source, message, created_at) VALUES (?1,?2,?3,?4)",

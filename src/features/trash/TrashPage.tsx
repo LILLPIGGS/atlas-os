@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate } from "@/lib/utils";
+import { errorMessage } from "@/lib/errors";
 import { HelpTip } from "@/features/help/HelpTip";
 
 const TYPE_LABELS: Record<string, string> = {
@@ -14,6 +15,7 @@ const TYPE_LABELS: Record<string, string> = {
   exercise: "Exercício",
   unit: "Unidade",
   study_plan: "Plano de estudos",
+  library: "Material da biblioteca",
 };
 
 export function TrashPage() {
@@ -26,7 +28,7 @@ export function TrashPage() {
     try {
       setItems(await api.listTrash());
     } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Falha ao carregar lixeira", "error");
+      toast.push(errorMessage(e, "Falha ao carregar lixeira"), "error");
     } finally {
       setLoading(false);
     }
@@ -73,8 +75,12 @@ export function TrashPage() {
                 <Button
                   size="sm"
                   onClick={async () => {
-                    await api.restoreTrashItem(item.entityType, item.entityId);
-                    toast.push("Item restaurado");
+                    try {
+                      await api.restoreTrashItem(item.entityType, item.entityId);
+                      toast.push("Item restaurado");
+                    } catch (e) {
+                      toast.push(`Não foi possível restaurar: ${errorMessage(e)}`, "error");
+                    }
                     await load();
                   }}
                 >
@@ -91,8 +97,12 @@ export function TrashPage() {
                     ) {
                       return;
                     }
-                    await api.purgeTrashItem(item.entityType, item.entityId);
-                    toast.push("Item excluído permanentemente");
+                    try {
+                      await api.purgeTrashItem(item.entityType, item.entityId);
+                      toast.push("Item excluído permanentemente");
+                    } catch (e) {
+                      toast.push(`Não foi possível excluir: ${errorMessage(e)}`, "error");
+                    }
                     await load();
                   }}
                 >

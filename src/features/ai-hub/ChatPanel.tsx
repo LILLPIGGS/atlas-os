@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Select, Textarea } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { SafeMarkdown } from "@/components/SafeMarkdown";
+import { errorMessage, isAbortError } from "@/lib/errors";
 import type { Course, Subject, Unit } from "@/types/models";
 import "katex/dist/katex.min.css";
 
@@ -145,20 +146,25 @@ export function ChatPanel() {
     setInput("");
     setBusy(true);
     setStreaming("");
-    const convId = await ensureConversation();
-    await api.appendAiMessage({ conversationId: convId, role: "user", content });
-    const history = [
-      ...messages.map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      })),
-      { role: "user" as const, content },
-    ].filter((m) => m.role === "user" || m.role === "assistant");
-
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     let assembled = "";
+    let convId: string | null = activeId;
+    let userSaved = false;
+    // ATL-005: TODO o turno fica dentro do try — qualquer falha (criar conversa, gravar
+    // mensagem, provedor, log) sempre libera o estado "busy" no finally.
     try {
+      convId = await ensureConversation();
+      await api.appendAiMessage({ conversationId: convId, role: "user", content });
+      userSaved = true;
+      const history = [
+        ...messages.map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+        { role: "user" as const, content },
+      ].filter((m) => m.role === "user" || m.role === "assistant");
+
       const result = await runAssistantTurn({
         assistant,
         userMessage: content,
@@ -192,17 +198,27 @@ export function ChatPanel() {
       }
       const msgs = (await api.listAiMessages(convId)) as ChatMessage[];
       setMessages(msgs);
-      setStreaming("");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if ((e as { name?: string })?.name === "AbortError" || /abort/i.test(msg)) {
+      const msg = errorMessage(e, "Não foi possível concluir a resposta.");
+      if (isAbortError(e)) {
         toast.push("Resposta interrompida");
       } else {
-        toast.push(msg, "error");
-        void api.logAiError(assistant, msg);
+        toast.push(userSaved ? msg : `Não foi possível enviar a mensagem: ${msg}`, "error");
+        // ATL-003: registrar o erro nunca pode gerar outra falha.
+        api.logAiError(assistant, msg).catch(() => undefined);
       }
-      setStreaming("");
+      // A mensagem não foi gravada: devolve o texto para o usuário tentar de novo.
+      if (!userSaved) setInput(content);
+      // Recarrega o histórico persistido para a tela refletir o estado real da conversa.
+      if (convId) {
+        try {
+          setMessages((await api.listAiMessages(convId)) as ChatMessage[]);
+        } catch {
+          /* mantém o que já está na tela */
+        }
+      }
     } finally {
+      setStreaming("");
       setBusy(false);
       abortRef.current = null;
     }

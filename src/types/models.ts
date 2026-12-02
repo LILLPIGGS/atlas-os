@@ -173,7 +173,7 @@ export interface StudyPlan {
   updatedAt: string;
 }
 
-export type TrashEntityType = "content" | "exercise" | "unit" | "study_plan";
+export type TrashEntityType = "content" | "exercise" | "unit" | "study_plan" | "library";
 
 export interface TrashItem {
   entityType: TrashEntityType;

@@ -4,7 +4,6 @@ use crate::db::{
 };
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tauri::State;
 
 const UNIT_COLS: &str = "id, subject_id, name, description, objectives_md, position, created_at, updated_at, deleted_at";
@@ -743,90 +742,51 @@ pub fn reorder_contents(state: State<DbState>, content_ids: Vec<String>) -> Resu
 #[serde(rename_all = "camelCase")]
 pub struct TrashItem {
     pub entity_type: String,
-    pub id: String,
+    /// ATL-031: o frontend usa `entityId`. Antes o comando devolvia um objeto agrupado
+    /// com `id`, e a Lixeira do desktop aparecia sempre vazia.
+    pub entity_id: String,
     pub title: String,
     pub deleted_at: String,
     pub subject_id: Option<String>,
 }
 
+/// (tipo, tabela, coluna de título)
+const TRASH_SOURCES: [(&str, &str, &str); 4] = [
+    ("content", "contents", "title"),
+    ("unit", "units", "name"),
+    ("exercise", "exercises", "title"),
+    ("library", "library_items", "title"),
+];
+
+pub(crate) fn list_trash_items(conn: &rusqlite::Connection) -> Result<Vec<TrashItem>, String> {
+    let mut out = Vec::new();
+    for (kind, table, title_col) in TRASH_SOURCES {
+        let sql = format!(
+            "SELECT id, {title_col}, deleted_at, subject_id FROM {table} WHERE deleted_at IS NOT NULL"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(TrashItem {
+                    entity_type: kind.into(),
+                    entity_id: r.get(0)?,
+                    title: r.get(1)?,
+                    deleted_at: r.get(2)?,
+                    subject_id: r.get(3)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            out.push(row.map_err(|e| e.to_string())?);
+        }
+    }
+    out.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+    Ok(out)
+}
+
 #[tauri::command]
-pub fn list_trash(state: State<DbState>) -> Result<serde_json::Value, String> {
-    with_db(&state, |conn| {
-        let mut contents = Vec::new();
-        {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT id, title, deleted_at, subject_id FROM contents
-                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
-                )
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |r| {
-                    Ok(TrashItem {
-                        entity_type: "content".into(),
-                        id: r.get(0)?,
-                        title: r.get(1)?,
-                        deleted_at: r.get(2)?,
-                        subject_id: r.get(3)?,
-                    })
-                })
-                .map_err(|e| e.to_string())?;
-            for row in rows {
-                contents.push(row.map_err(|e| e.to_string())?);
-            }
-        }
-        let mut units = Vec::new();
-        {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT id, name, deleted_at, subject_id FROM units
-                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
-                )
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |r| {
-                    Ok(TrashItem {
-                        entity_type: "unit".into(),
-                        id: r.get(0)?,
-                        title: r.get(1)?,
-                        deleted_at: r.get(2)?,
-                        subject_id: r.get(3)?,
-                    })
-                })
-                .map_err(|e| e.to_string())?;
-            for row in rows {
-                units.push(row.map_err(|e| e.to_string())?);
-            }
-        }
-        let mut exercises = Vec::new();
-        {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT id, title, deleted_at, subject_id FROM exercises
-                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
-                )
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |r| {
-                    Ok(TrashItem {
-                        entity_type: "exercise".into(),
-                        id: r.get(0)?,
-                        title: r.get(1)?,
-                        deleted_at: r.get(2)?,
-                        subject_id: r.get(3)?,
-                    })
-                })
-                .map_err(|e| e.to_string())?;
-            for row in rows {
-                exercises.push(row.map_err(|e| e.to_string())?);
-            }
-        }
-        Ok(json!({
-            "contents": contents,
-            "units": units,
-            "exercises": exercises,
-        }))
-    })
+pub fn list_trash(state: State<DbState>) -> Result<Vec<TrashItem>, String> {
+    with_db(&state, list_trash_items)
 }
 
 fn normalize_trash_entity(entity_type: &str) -> Result<&'static str, String> {
@@ -834,55 +794,159 @@ fn normalize_trash_entity(entity_type: &str) -> Result<&'static str, String> {
         "content" | "contents" => Ok("content"),
         "unit" | "units" => Ok("unit"),
         "exercise" | "exercises" => Ok("exercise"),
+        "library" | "library_item" | "library_items" => Ok("library"),
         other => Err(format!("Tipo de lixeira não suportado: {other}")),
     }
+}
+
+fn trash_table(kind: &str) -> Result<&'static str, String> {
+    TRASH_SOURCES
+        .iter()
+        .find(|(k, _, _)| *k == kind)
+        .map(|(_, t, _)| *t)
+        .ok_or_else(|| format!("Tipo de lixeira não suportado: {kind}"))
+}
+
+pub(crate) fn restore_trash_entity(
+    conn: &rusqlite::Connection,
+    entity_type: &str,
+    id: &str,
+) -> Result<(), String> {
+    let kind = normalize_trash_entity(entity_type)?;
+    let sql = format!(
+        "UPDATE {} SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NOT NULL",
+        trash_table(kind)?
+    );
+    let n = conn
+        .execute(&sql, params![now(), id])
+        .map_err(|e| e.to_string())?;
+    if n == 0 {
+        return Err("Item não encontrado na lixeira".into());
+    }
+    Ok(())
+}
+
+/// Exclusão definitiva — só a pedido explícito do usuário na Lixeira.
+/// Materiais da biblioteca: o arquivo PDF em disco é preservado nesta fase.
+pub(crate) fn purge_trash_entity(
+    conn: &rusqlite::Connection,
+    entity_type: &str,
+    id: &str,
+) -> Result<(), String> {
+    let kind = normalize_trash_entity(entity_type)?;
+    let table = trash_table(kind)?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    if kind == "library" {
+        // knowledge_vectors não tem FK; páginas/segmentos/jobs saem por ON DELETE CASCADE.
+        tx.execute(
+            "DELETE FROM knowledge_vectors WHERE library_item_id = ?1
+               AND EXISTS (SELECT 1 FROM library_items WHERE id = ?1 AND deleted_at IS NOT NULL)",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    let sql = format!("DELETE FROM {table} WHERE id = ?1 AND deleted_at IS NOT NULL");
+    let n = tx.execute(&sql, params![id]).map_err(|e| e.to_string())?;
+    if n == 0 {
+        return Err("Item não encontrado na lixeira".into());
+    }
+    tx.commit().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn restore_trash_item(
     state: State<DbState>,
     entity_type: String,
-    id: String,
+    entity_id: String,
 ) -> Result<(), String> {
-    with_db(&state, |conn| {
-        let kind = normalize_trash_entity(&entity_type)?;
-        let ts = now();
-        let sql = match kind {
-            "content" => "UPDATE contents SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2",
-            "unit" => "UPDATE units SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2",
-            "exercise" => "UPDATE exercises SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2",
-            _ => unreachable!(),
-        };
-        let n = conn
-            .execute(sql, params![ts, id])
-            .map_err(|e| e.to_string())?;
-        if n == 0 {
-            return Err("Item não encontrado na lixeira".into());
-        }
-        Ok(())
-    })
+    with_db(&state, |conn| restore_trash_entity(conn, &entity_type, &entity_id))
 }
 
 #[tauri::command]
 pub fn purge_trash_item(
     state: State<DbState>,
     entity_type: String,
-    id: String,
+    entity_id: String,
 ) -> Result<(), String> {
-    with_db(&state, |conn| {
-        let kind = normalize_trash_entity(&entity_type)?;
-        let sql = match kind {
-            "content" => "DELETE FROM contents WHERE id = ?1 AND deleted_at IS NOT NULL",
-            "unit" => "DELETE FROM units WHERE id = ?1 AND deleted_at IS NOT NULL",
-            "exercise" => "DELETE FROM exercises WHERE id = ?1 AND deleted_at IS NOT NULL",
-            _ => unreachable!(),
-        };
-        let n = conn.execute(sql, params![id]).map_err(|e| e.to_string())?;
-        if n == 0 {
-            return Err("Item não encontrado na lixeira".into());
-        }
-        Ok(())
-    })
+    with_db(&state, |conn| purge_trash_entity(conn, &entity_type, &entity_id))
+}
+
+#[cfg(test)]
+mod trash_tests {
+    use super::*;
+    use crate::db::run_migrations;
+    use rusqlite::Connection;
+
+    fn db() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        run_migrations(&c).unwrap();
+        c
+    }
+
+    #[test]
+    fn atl031_library_item_goes_to_trash_and_restores_with_index() {
+        let c = db();
+        c.execute(
+            "INSERT INTO library_items (id, title, kind, path, created_at, updated_at)
+             VALUES ('lib-1', 'Apostila — Ligações químicas', 'pdf', 'x.pdf', '1', '1')",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO document_pages (id, library_item_id, page_number, text_content, char_count, extraction_method, processed_at)
+             VALUES ('p1', 'lib-1', 1, 'ação e reação', 13, 'native', '1')",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "UPDATE library_items SET deleted_at = '2026-12-02T10:00:00Z' WHERE id = 'lib-1'",
+            [],
+        )
+        .unwrap();
+
+        let items = list_trash_items(&c).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].entity_type, "library");
+        assert_eq!(items[0].entity_id, "lib-1");
+        let json = serde_json::to_value(&items).unwrap();
+        assert!(json.is_array(), "contrato: lista de TrashItem");
+        assert!(json[0].get("entityId").is_some() && json[0].get("deletedAt").is_some());
+
+        restore_trash_entity(&c, "library", "lib-1").unwrap();
+        assert!(list_trash_items(&c).unwrap().is_empty());
+        let pages: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM document_pages WHERE library_item_id = 'lib-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(pages, 1, "índice preservado após restaurar");
+    }
+
+    #[test]
+    fn atl031_purge_only_affects_items_already_in_trash() {
+        let c = db();
+        c.execute(
+            "INSERT INTO library_items (id, title, kind, created_at, updated_at) VALUES ('lib-2', 'Ativo', 'pdf', '1', '1')",
+            [],
+        )
+        .unwrap();
+        assert!(purge_trash_entity(&c, "library", "lib-2").is_err());
+        let still: i64 = c
+            .query_row("SELECT COUNT(*) FROM library_items", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(still, 1, "item ativo não pode ser excluído");
+        assert!(c.is_autocommit());
+    }
+
+    #[test]
+    fn atl031_unknown_types_are_rejected() {
+        let c = db();
+        assert!(restore_trash_entity(&c, "study_plan", "x").is_err());
+        assert!(purge_trash_entity(&c, "drop table", "x").is_err());
+    }
 }
 
 #[tauri::command]

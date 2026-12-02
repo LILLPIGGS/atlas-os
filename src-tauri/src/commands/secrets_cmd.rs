@@ -1,5 +1,5 @@
 use crate::security::secrets::{self, ANTHROPIC_ACCOUNT, OPENAI_ACCOUNT};
-use crate::security::redact_secrets;
+use crate::security::redact_for_log;
 use serde_json::{json, Value};
 use tauri::ipc::Channel;
 use tauri::AppHandle;
@@ -38,7 +38,7 @@ const OPENAI_URL: &str = "https://api.openai.com/v1/chat/completions";
 const ANTHROPIC_URL: &str = "https://api.anthropic.com/v1/messages";
 
 fn map_http_err(status: reqwest::StatusCode, body: &str) -> String {
-    let safe = redact_secrets(body);
+    let safe = redact_for_log(body, 2000);
     match status.as_u16() {
         401 | 403 => "Credencial inválida ou revogada. Remova a chave e configure outra.".into(),
         429 => "Limite de utilização ou ausência de créditos na API.".into(),
@@ -73,7 +73,7 @@ pub async fn openai_chat_stream(
         }))
         .send()
         .await
-        .map_err(|e| redact_secrets(&e.to_string()))?;
+        .map_err(|e| redact_for_log(&e.to_string(), 800))?;
 
     if !res.status().is_success() {
         let status = res.status();
@@ -86,7 +86,7 @@ pub async fn openai_chat_stream(
     let mut full = String::new();
     let mut buffer = String::new();
     while let Some(item) = stream.next().await {
-        let chunk = item.map_err(|e| redact_secrets(&e.to_string()))?;
+        let chunk = item.map_err(|e| redact_for_log(&e.to_string(), 800))?;
         buffer.push_str(&String::from_utf8_lossy(&chunk));
         while let Some(pos) = buffer.find('\n') {
             let line = buffer[..pos].trim().to_string();
@@ -144,7 +144,7 @@ pub async fn anthropic_chat_stream(
         }))
         .send()
         .await
-        .map_err(|e| redact_secrets(&e.to_string()))?;
+        .map_err(|e| redact_for_log(&e.to_string(), 800))?;
 
     if !res.status().is_success() {
         let status = res.status();
@@ -157,7 +157,7 @@ pub async fn anthropic_chat_stream(
     let mut full = String::new();
     let mut buffer = String::new();
     while let Some(item) = stream.next().await {
-        let chunk = item.map_err(|e| redact_secrets(&e.to_string()))?;
+        let chunk = item.map_err(|e| redact_for_log(&e.to_string(), 800))?;
         buffer.push_str(&String::from_utf8_lossy(&chunk));
         while let Some(pos) = buffer.find('\n') {
             let line = buffer[..pos].trim().to_string();

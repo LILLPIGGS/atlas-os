@@ -6,6 +6,7 @@
  */
 import { api } from "@/services/api";
 import { isTauri } from "@/lib/utils";
+import { errorMessage } from "@/lib/errors";
 
 export type ProcessProgress = {
   status: "pending" | "processing" | "completed" | "partial" | "failed";
@@ -40,76 +41,24 @@ async function processOnHost(
     onProgress?: (p: ProcessProgress) => void;
   },
 ): Promise<ProcessProgress> {
-  const report = (p: ProcessProgress) => {
-    opts?.onProgress?.(p);
-  };
-
-  report({
+  // Fase 0 (ATL-007): o host Rust controla todo o ciclo de vida do job
+  // (processing → completed/partial/failed) de forma atômica. O frontend não grava
+  // status aqui — antes, gravações concorrentes podiam deixar o job preso em "processing".
+  opts?.onProgress?.({
     status: "processing",
-    progress: 0.05,
-    pagesTotal: 0,
-    pagesDone: 0,
-    stage: "init",
-    message: "Preparando extração no host…",
-  });
-  await api.upsertDocumentJob({
-    libraryItemId,
-    status: "processing",
-    progress: 0.05,
-    message: "[init] Preparando extração no host…",
-    pagesTotal: 0,
-    pagesDone: 0,
-  }).catch(() => undefined);
-
-  const item = (await api.listLibrary()).find((x) => x.id === libraryItemId);
-  if (!item?.path) {
-    const fail: ProcessProgress = {
-      status: "failed",
-      progress: 0,
-      pagesTotal: 0,
-      pagesDone: 0,
-      stage: "locate",
-      message: "[locate] Arquivo local não encontrado. O original foi preservado.",
-    };
-    report(fail);
-    await api.upsertDocumentJob({
-      libraryItemId,
-      status: "failed",
-      progress: 0,
-      message: fail.message,
-      pagesTotal: 0,
-      pagesDone: 0,
-    }).catch(() => undefined);
-    return fail;
-  }
-
-  report({
-    status: "processing",
-    progress: 0.2,
+    progress: 0.1,
     pagesTotal: 0,
     pagesDone: 0,
     stage: "extract",
-    message: "Extraindo texto no Rust (fora do WebView)…",
+    message: "Extraindo texto no host (fora da interface)…",
   });
-  await api.upsertDocumentJob({
-    libraryItemId,
-    status: "processing",
-    progress: 0.2,
-    message: "[extract] Extraindo texto no host…",
-    pagesTotal: 0,
-    pagesDone: 0,
-  }).catch(() => undefined);
-
-  await yieldToUi();
 
   try {
     const result = await api.processLibraryPdfHost({
       libraryItemId,
-      path: item.path,
-      subjectId: opts?.subjectId ?? item.subjectId,
-      contentId: item.contentId,
+      path: "",
+      subjectId: opts?.subjectId ?? null,
     });
-
     const done: ProcessProgress = {
       status: (result.status as ProcessProgress["status"]) || "completed",
       progress: result.progress ?? 1,
@@ -118,10 +67,7 @@ async function processOnHost(
       stage: result.stage || "done",
       message: result.message || "Processamento concluído no host.",
     };
-    report(done);
-
-    // Embeddings vetoriais: não rodam no Processar (0.5.2.2) — evita IPC/CPU sob o WebView.
-    // Busca lexical nos segmentos já cobre o chat; hybrid degrada sem vetores.
+    opts?.onProgress?.(done);
     return done;
   } catch (e) {
     const fail: ProcessProgress = {
@@ -130,17 +76,9 @@ async function processOnHost(
       pagesTotal: 0,
       pagesDone: 0,
       stage: "host",
-      message: `[host] ${e instanceof Error ? e.message : "Falha na extração"}. O arquivo original foi preservado.`,
+      message: `${errorMessage(e, "Falha na extração.")} O arquivo original foi preservado.`,
     };
-    report(fail);
-    await api.upsertDocumentJob({
-      libraryItemId,
-      status: "failed",
-      progress: 0,
-      message: fail.message,
-      pagesTotal: 0,
-      pagesDone: 0,
-    }).catch(() => undefined);
+    opts?.onProgress?.(fail);
     return fail;
   }
 }

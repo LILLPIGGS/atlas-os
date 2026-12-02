@@ -32,6 +32,22 @@
 - [x] Crash no chat pós-falha de PDF (isolamento + SafeMarkdown)
 - [x] Refinamento de respostas; OCR pausado até validação
 
+## Estabilização (auditoria 2026-12-02) — prioridade sobre novas funcionalidades
+
+Plano em fases definido a partir da auditoria técnica (problemas em [`BUGS.md`](BUGS.md), entregas em [`HANDOFF.md`](HANDOFF.md)).
+Cada fase precisa de autorização do usuário para começar. Nenhuma fase conta como concluída sem validação no app real.
+
+| Fase | Escopo | Estado |
+|---|---|---|
+| **0 — Crashes e integridade** | ATL-001–007 + ATL-031: UTF-8, mutex do banco, indexação atômica, PDF fora da UI, chat/anexos/Lixeira | Implementada e testada (automatizado) na `claude/stability-hotfix`; **aguardando revisão do Codex e validação no app** |
+| 1 — Respostas e experiência do chat | ATL-008, 009, 011, 012, 021–023, 025, 029, 030 | Não iniciada |
+| 2 — Segurança | ATL-010, 015, 016, 024, 026, 032 | Não iniciada |
+| 3 — Estrutura e desempenho | ATL-004 (extração em processo separado), 013, 014, 017, 018, 019, 027, 028 | Não iniciada |
+
+- [ ] Fase 0 validada no app real (roteiros em `TESTING.md` §4)
+- [ ] **ATL-011 resolvido: bloqueia a próxima publicação**
+- [ ] ATL-032: liberar o espaço da cópia gerenciada do PDF após a exclusão definitiva (sem tocar no original nem em arquivos compartilhados)
+
 ## Família 0.5.x (planejado — 0.5.3 Knowledge Graph suspenso até estabilidade)
 
 ### 0.5.3 — Knowledge Graph

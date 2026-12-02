@@ -19,6 +19,8 @@ pub fn run() {
             let conn = open_db(&path)?;
             // Migra chaves em texto puro (0.5.0) para cofre do SO / fallback cifrado
             let _ = security::secrets::migrate_plaintext_from_db(app.handle(), &conn);
+            // ATL-007: jobs de PDF interrompidos (app fechado/crash) não ficam presos em "processing"
+            let _ = commands::recover_interrupted_jobs(&conn);
             app.manage(DbState(Mutex::new(conn)));
             Ok(())
         })

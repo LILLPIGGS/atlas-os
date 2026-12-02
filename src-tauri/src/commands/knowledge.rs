@@ -1,12 +1,14 @@
 use crate::db::{new_id, now, with_db, DbState};
-use crate::security::redact_secrets;
 use rusqlite::params;
 use serde_json::{json, Value};
 use tauri::State;
 
 #[tauri::command]
 pub fn replace_knowledge_vectors(state: State<DbState>, input: Value) -> Result<Value, String> {
-    with_db(&state, |conn| {
+    with_db(&state, |outer| {
+        // ATL-007: substituição atômica do índice vetorial.
+        let tx = outer.unchecked_transaction().map_err(|e| e.to_string())?;
+        let conn: &rusqlite::Connection = &tx;
         let source_type_filter = input.get("sourceType").and_then(|v| v.as_str());
         let library_item_id = input.get("libraryItemId").and_then(|v| v.as_str());
         let content_id = input.get("contentId").and_then(|v| v.as_str());
@@ -55,7 +57,8 @@ pub fn replace_knowledge_vectors(state: State<DbState>, input: Value) -> Result<
                 continue;
             }
             let title = v.get("title").and_then(|x| x.as_str()).unwrap_or("Sem título");
-            let excerpt = redact_secrets(v.get("excerpt").and_then(|x| x.as_str()).unwrap_or(""));
+            // ATL-001: trecho acadêmico preservado integralmente.
+            let excerpt = v.get("excerpt").and_then(|x| x.as_str()).unwrap_or("");
             let embedding = v
                 .get("embeddingJson")
                 .and_then(|x| x.as_str())
@@ -101,6 +104,7 @@ pub fn replace_knowledge_vectors(state: State<DbState>, input: Value) -> Result<
             .map_err(|e| e.to_string())?;
             n += 1;
         }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(json!({ "ok": true, "count": n }))
     })
 }
@@ -142,6 +146,8 @@ pub fn search_knowledge_vectors(state: State<DbState>, input: Value) -> Result<V
                         title, excerpt, embedding_json
                  FROM knowledge_vectors
                  WHERE (?1 IS NULL OR subject_id = ?1 OR subject_id IS NULL)
+                   AND (library_item_id IS NULL OR library_item_id NOT IN
+                        (SELECT id FROM library_items WHERE deleted_at IS NOT NULL))
                  LIMIT 200",
             )
             .map_err(|e| e.to_string())?;

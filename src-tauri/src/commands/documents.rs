@@ -1,5 +1,4 @@
 use crate::db::{new_id, now, with_db, DbState};
-use crate::security::redact_secrets;
 use rusqlite::params;
 use serde_json::{json, Value};
 use tauri::State;
@@ -19,8 +18,7 @@ pub fn upsert_document_page(state: State<DbState>, input: Value) -> Result<Value
             .get("textContent")
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        // Sanitiza possíveis "instruções" embutidas — guardamos como dados
-        let text = crate::security::redact_secrets(text);
+        // ATL-001: o conteúdo acadêmico é gravado integralmente (sem redação/truncamento).
         let method = input
             .get("extractionMethod")
             .and_then(|v| v.as_str())
@@ -52,7 +50,10 @@ pub fn upsert_document_page(state: State<DbState>, input: Value) -> Result<Value
 
 #[tauri::command]
 pub fn replace_document_segments(state: State<DbState>, input: Value) -> Result<(), String> {
-    with_db(&state, |conn| {
+    with_db(&state, |outer| {
+        // ATL-007: substituição atômica — ou troca tudo, ou mantém o índice anterior.
+        let tx = outer.unchecked_transaction().map_err(|e| e.to_string())?;
+        let conn: &rusqlite::Connection = &tx;
         let library_item_id = input
             .get("libraryItemId")
             .and_then(|v| v.as_str())
@@ -77,7 +78,7 @@ pub fn replace_document_segments(state: State<DbState>, input: Value) -> Result<
             if content.trim().is_empty() {
                 continue;
             }
-            let safe = redact_secrets(content);
+            let safe = content;
             conn.execute(
                 "INSERT INTO document_segments (id, library_item_id, page_number, position, content, subject_id, unit_id, content_id, created_at)
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
@@ -95,6 +96,7 @@ pub fn replace_document_segments(state: State<DbState>, input: Value) -> Result<
             )
             .map_err(|e| e.to_string())?;
         }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(())
     })
 }
@@ -176,7 +178,9 @@ pub fn get_document_job(state: State<DbState>, library_item_id: String) -> Resul
 
 #[tauri::command]
 pub fn clear_document_index(state: State<DbState>, library_item_id: String) -> Result<(), String> {
-    with_db(&state, |conn| {
+    with_db(&state, |outer| {
+        let tx = outer.unchecked_transaction().map_err(|e| e.to_string())?;
+        let conn: &rusqlite::Connection = &tx;
         conn.execute(
             "DELETE FROM document_segments WHERE library_item_id = ?1",
             params![library_item_id],
@@ -192,10 +196,12 @@ pub fn clear_document_index(state: State<DbState>, library_item_id: String) -> R
             params![library_item_id],
         )
         .map_err(|e| e.to_string())?;
-        let _ = conn.execute(
+        conn.execute(
             "DELETE FROM knowledge_vectors WHERE library_item_id = ?1",
             params![library_item_id],
-        );
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(())
     })
 }
