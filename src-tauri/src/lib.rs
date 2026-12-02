@@ -186,6 +186,9 @@ pub fn run() {
             commands::replace_knowledge_vectors,
             commands::search_knowledge_vectors,
             commands::clear_knowledge_vectors_for_library,
+            // pdf host extract 0.5.2.1
+            commands::extract_library_pdf_text,
+            commands::process_library_pdf_host,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas");

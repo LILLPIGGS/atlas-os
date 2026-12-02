@@ -4,11 +4,9 @@
 
 ### 1) Processar PDF
 - **0.5.1:** OCR (tesseract + canvas) → OOM no WebView.
-- **0.5.2:** OCR opt-in não bastou. Persistiram:
-  - Worker do `pdf.js` instável no WebView Tauri
-  - Limpeza do índice **antes** do parse OK (estado residual vazio)
-  - IPC grande (muitos segmentos + embeddings) no mesmo fluxo
-- **0.5.2.1:** helper `loadPdfDocument`, OCR off, clear só após parse, tetos de páginas/segmentos, embeddings isolados, mensagem com **etapa**.
+- **0.5.2:** OCR opt-in não bastou (worker pdf.js / IPC).
+- **0.5.2.1 (1ª passagem):** mitigação JS — **ainda crashava** no Processar (confirmado pelo usuário); chat já estável.
+- **0.5.2.1 (2ª passagem):** extração **no Rust** (`pdf-extract`), comando `process_library_pdf_host` — WebView não carrega o PDF para indexar; `panic=unwind` + `catch_unwind`.
 
 ### 2) Chat IATLAS após falha de PDF
 - Reindexação de conteúdos **durante** `retrieveAcademicKnowledge` (side-effect perigoso)

@@ -57,5 +57,5 @@ export const DOCUMENT_ENGINE_STATUS = {
   pageReferences: true,
   vectorIndex: true,
   hybridSearch: true,
-  note: "0.5.2.1: OCR off; pdf.js via helper estável; embeddings isolados; diagnóstico por etapa.",
+  note: "0.5.2.1: extração PDF no host Rust (sem pdf.js no Processar); OCR off; chat isolado.",
 } as const;

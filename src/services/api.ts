@@ -759,6 +759,35 @@ export const api = {
           },
         }),
 
+  processLibraryPdfHost: (input: {
+    libraryItemId: string;
+    path: string;
+    subjectId?: string | null;
+    contentId?: string | null;
+  }) =>
+    isTauri()
+      ? call<{
+          status: string;
+          stage?: string;
+          progress: number;
+          pagesTotal: number;
+          pagesDone: number;
+          message: string;
+          segments?: number;
+          engine?: string;
+        }>("process_library_pdf_host", { input })
+      : Promise.reject(new Error("Extração host só no desktop Tauri")),
+  extractLibraryPdfText: (path: string) =>
+    isTauri()
+      ? call<{
+          ok: boolean;
+          pagesTotal: number;
+          charTotal: number;
+          pages: { pageNumber: number; text: string; charCount: number }[];
+          engine: string;
+        }>("extract_library_pdf_text", { path })
+      : Promise.reject(new Error("Extração host só no desktop Tauri")),
+
   upsertDocumentPage: (input: {
     libraryItemId: string;
     pageNumber: number;

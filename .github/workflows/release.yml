@@ -61,7 +61,13 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $v = (Get-Content package.json | ConvertFrom-Json).version
+          # Preferir o nome da tag do push (ex.: v0.5.2.1) para o Release bater com o GitHub
+          $ref = "${{ github.ref_name }}"
+          if ($ref -like "v*") {
+            $v = $ref.Substring(1)
+          } else {
+            $v = (Get-Content package.json | ConvertFrom-Json).version
+          }
           echo "version=$v" >> $env:GITHUB_OUTPUT
 
       - name: Build latest.json
