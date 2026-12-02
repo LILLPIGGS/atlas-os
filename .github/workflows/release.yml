@@ -61,29 +61,37 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          # Preferir o nome da tag do push (ex.: v0.5.2.1) para o Release bater com o GitHub
+          # Tag pública (ex. v0.5.2.1) ≠ semver do instalador (tauri.conf, ex. 0.5.4)
           $ref = "${{ github.ref_name }}"
           if ($ref -like "v*") {
-            $v = $ref.Substring(1)
+            $display = $ref.Substring(1)
+            $tag = $ref
           } else {
-            $v = (Get-Content package.json | ConvertFrom-Json).version
+            $display = (Get-Content package.json | ConvertFrom-Json).version
+            $tag = "v$display"
           }
-          echo "version=$v" >> $env:GITHUB_OUTPUT
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $semver = $conf.version
+          echo "display=$display" >> $env:GITHUB_OUTPUT
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "semver=$semver" >> $env:GITHUB_OUTPUT
 
       - name: Build latest.json
         shell: pwsh
         run: |
-          $version = "${{ steps.ver.outputs.version }}"
-          $tag = "v$version"
+          $display = "${{ steps.ver.outputs.display }}"
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $semver = "${{ steps.ver.outputs.semver }}"
           $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $setup) { throw "NSIS setup.exe não encontrado" }
           $sigPath = "$($setup.FullName).sig"
           if (-not (Test-Path $sigPath)) { throw "Arquivo .sig não encontrado: $sigPath" }
           $sig = (Get-Content $sigPath -Raw).Trim()
           $url = "https://github.com/${{ github.repository }}/releases/download/$tag/$($setup.Name)"
+          # version = semver do binário (updater); notes = label público 0.5.2.1
           $manifest = @{
-            version  = $version
-            notes    = "Atlas $version"
+            version  = $semver
+            notes    = "Atlas $display"
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
@@ -98,8 +106,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.version }}
-          name: Atlas ${{ steps.ver.outputs.version }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Atlas ${{ steps.ver.outputs.display }}
           generate_release_notes: true
           files: |
             src-tauri/target/release/bundle/nsis/*-setup.exe

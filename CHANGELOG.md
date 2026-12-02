@@ -2,7 +2,7 @@
 
 ## 0.5.2.1 — 2026-12-02 — Stability & AI Response Refinement
 
-Tag/release: **v0.5.2.1** (não usar v0.5.3).
+Tag/release GitHub: **v0.5.2.1** (não usar v0.5.3). Instalador/updater semver: **0.5.4** (Tauri exige 3 números e precisa ser > 0.5.3).
 
 ### Causas reais dos crashes
 1. **PDF:** OCR (0.5.1) + worker `pdf.js` no WebView (0.5.2) — a extração no front ainda derrubava o app.
