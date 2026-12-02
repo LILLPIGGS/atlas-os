@@ -27,6 +27,33 @@ import { errorMessage, isAbortError } from "@/lib/errors";
 import type { Course, Subject, Unit } from "@/types/models";
 import "katex/dist/katex.min.css";
 
+const SOURCE_LABEL: Record<AiSource["type"], string> = {
+  course: "Curso",
+  subject: "Disciplina",
+  unit: "Unidade",
+  content: "Conteúdo",
+  note: "Anotação",
+  library: "PDF",
+  setting: "Configuração",
+  help: "Ajuda",
+  system: "Atlas",
+};
+
+function parseSources(raw?: string | null): AiSource[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as AiSource[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Caminho legível de uma fonte: "Química › Ligações químicas › Eletronegatividade". */
+function sourcePath(s: AiSource): string {
+  return [s.subjectName, s.unitName, s.title].filter(Boolean).join(" › ");
+}
+
 const ASSISTANTS: {
   id: AssistantId;
   label: string;
@@ -72,6 +99,8 @@ export function ChatPanel() {
   const [renameDraft, setRenameDraft] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  /** ATL-023: conversa recém-criada pelo envio — seu histórico (vazio) não deve sobrescrever a pergunta otimista. */
+  const createdBySendRef = useRef<string | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
   const [courses, setCourses] = useState<Course[]>([]);
@@ -116,7 +145,20 @@ export function ChatPanel() {
       setMessages([]);
       return;
     }
-    void api.listAiMessages(activeId).then((rows) => setMessages(rows as ChatMessage[]));
+    if (createdBySendRef.current === activeId) {
+      createdBySendRef.current = null;
+      return;
+    }
+    let stale = false;
+    void api
+      .listAiMessages(activeId)
+      .then((rows) => {
+        if (!stale) setMessages(rows as ChatMessage[]);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
   }, [activeId]);
 
   useEffect(() => {
@@ -136,6 +178,7 @@ export function ChatPanel() {
       contextJson: JSON.stringify(scope),
     })) as ChatConversation;
     await reloadConversations();
+    createdBySendRef.current = created.id;
     setActiveId(created.id);
     return created.id;
   };
@@ -155,8 +198,24 @@ export function ChatPanel() {
     // mensagem, provedor, log) sempre libera o estado "busy" no finally.
     try {
       convId = await ensureConversation();
-      await api.appendAiMessage({ conversationId: convId, role: "user", content });
+      const savedUser = (await api.appendAiMessage({
+        conversationId: convId,
+        role: "user",
+        content,
+      })) as Partial<ChatMessage> | undefined;
       userSaved = true;
+      // ATL-023: a pergunta aparece na hora, não só quando a resposta termina.
+      const pendingConv = convId;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: savedUser?.id ?? `pendente-${Date.now()}`,
+          conversationId: pendingConv,
+          role: "user",
+          content,
+          createdAt: savedUser?.createdAt ?? new Date().toISOString(),
+        },
+      ]);
       const history = [
         ...messages.map((m) => ({
           role: m.role as "user" | "assistant",
@@ -226,12 +285,7 @@ export function ChatPanel() {
 
   const activeSources: AiSource[] = useMemo(() => {
     const last = [...messages].reverse().find((m) => m.role === "assistant" && m.sourcesJson);
-    if (!last?.sourcesJson) return [];
-    try {
-      return JSON.parse(last.sourcesJson) as AiSource[];
-    } catch {
-      return [];
-    }
+    return parseSources(last?.sourcesJson);
   }, [messages]);
 
   return (
@@ -401,6 +455,32 @@ export function ChatPanel() {
                 )}
               </div>
               <SafeMarkdown content={m.content} />
+              {m.role === "assistant" &&
+                (() => {
+                  const msgSources = parseSources(m.sourcesJson).filter(
+                    (s) => s.type === "content" || s.type === "library" || s.type === "note",
+                  );
+                  if (!msgSources.length) return null;
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--color-border-subtle)] pt-1.5 text-[11px] text-[var(--color-text-faint)]">
+                      <span>Fontes:</span>
+                      {msgSources.slice(0, 4).map((s) =>
+                        s.href ? (
+                          <Link
+                            key={`${s.type}-${s.id}`}
+                            to={s.href.replace(/^#\/?/, "/")}
+                            className="hover:text-[var(--color-accent)] hover:underline"
+                          >
+                            {sourcePath(s)}
+                          </Link>
+                        ) : (
+                          <span key={`${s.type}-${s.id}`}>{sourcePath(s)}</span>
+                        ),
+                      )}
+                      {msgSources.length > 4 && <span>+{msgSources.length - 4}</span>}
+                    </div>
+                  );
+                })()}
               {m.model && (
                 <div className="mt-1 text-[10px] text-[var(--color-text-faint)]">
                   modelo: {m.model}
@@ -408,6 +488,15 @@ export function ChatPanel() {
               )}
             </div>
           ))}
+          {busy && !streaming && (
+            <div
+              className="mr-4 flex items-center gap-2 rounded-lg bg-[var(--color-bg-soft)] px-3 py-2 text-xs text-[var(--color-text-muted)]"
+              role="status"
+            >
+              <Loader2 className="animate-spin" size={14} />
+              {assistant === "iatlas" ? "Consultando seus materiais…" : "Aguardando resposta…"}
+            </div>
+          )}
           {streaming && (
             <div className="mr-4 rounded-lg bg-[var(--color-bg-soft)] px-3 py-2 text-sm">
               <Loader2 className="mb-1 inline animate-spin" size={14} />{" "}
@@ -547,7 +636,8 @@ export function ChatPanel() {
               {activeSources.map((s) => (
                 <li key={`${s.type}-${s.id}`}>
                   <div className="font-medium">
-                    {s.type}: {s.title}
+                    <span className="text-[var(--color-text-faint)]">{SOURCE_LABEL[s.type] ?? "Fonte"} · </span>
+                    {sourcePath(s)}
                   </div>
                   {s.excerpt && (
                     <div className="text-[var(--color-text-muted)]">{s.excerpt.slice(0, 120)}…</div>

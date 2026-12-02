@@ -70,6 +70,23 @@ Frontend (Vitest: 79 testes em 20 arquivos, todos passando em 2026-12-02):
 `FAILED. 1 passed; 9 failed` (panic UTF-8 `is not a char boundary`, `poisoned lock`, job preso). Nos testes
 de frontend, 3 de 4 do chat falhavam. O registro ficou no relatório da Fase 0 em `HANDOFF.md`.
 
+## 3a. Inventário de testes — 0.5.2.5 (IATLAS)
+
+Vitest: 128 testes em 23 arquivos, todos passando em 2026-12-02 (`claude/iatlas-0525`). Rust: 37 testes (6 novos).
+
+| Arquivo | Cobre | Bugs |
+|---|---|---|
+| `src/ai/iatlas/iatlas.functional.test.ts` (24) | Ponta a ponta via `runAssistantTurn`, com o acervo sintético `__fixtures__/academicCorpus.ts`. **Relevância:** eletronegatividade (pergunta do relato), geometria molecular, polaridade, vírgula, orações, geometria analítica × molecular (com fórmula), pergunta ambígua, assunto inexistente, assunto principal ausente, alternância entre disciplinas. **Contexto:** exemplo/relação, "explica melhor", comparação, troca de assunto, follow-up sem assunto, conversa longa. **Sistema:** saudação, capacidades, listagens, "como funciona" acadêmico. **Estabilidade:** PDF com `<script>`, falha numa disciplina, índice de PDF indisponível, anotação maliciosa, 25 perguntas seguidas | ATL-034, 035, 036, 037 |
+| `src/lib/richText.test.ts` (15) | HTML do editor → Markdown: títulos, listas aninhadas, tabelas, `data-latex`, código; `script`/`style`/`iframe` descartados; links só `http(s)`; entidades; mensagens mistas | ATL-035, 025 |
+| `src/components/SafeMarkdown.render.test.tsx` (7) | Renderização real: títulos, listas, tabelas, fórmulas, código com HTML de exemplo preservado, nada executável no DOM | ATL-035, 008 |
+| `src/features/ai-hub/ChatPanel.regression.test.tsx` (+3) | Pergunta visível enquanto a IATLAS consulta + indicador; conversa antiga com HTML exibida formatada; fontes abaixo da resposta | ATL-023, 035 |
+| `commands::document_search::tests` (Rust, 6) | Acentos, consulta sem acento, ordem por relevância (não por página), Lixeira e disciplina excluídas, consultas vazias, Unicode sem panic | ATL-018 |
+
+**Evidência do "antes":** os 31 testes novos de frontend rodados na base `3e37d74` (sem as correções): 18 falharam
+(17 da IATLAS + 1 de renderização). A pergunta do relato respondia com "**Uso da vírgula**" seguido de `<h2 …>`/`<p …>`
+literais e misturava Eletronegatividade e Polaridade. O teste da pergunta visível (ATL-023) também falhou com a primeira
+versão da correção, que tinha uma condição de corrida (ver `BUGS.md`).
+
 ## 4. Validação manual no aplicativo (obrigatória para marcar "Validado")
 
 Rode o app com **identificador isolado**. Assim o banco, as cópias de PDF, os backups e o armazenamento do WebView
@@ -125,9 +142,48 @@ Para limpar depois dos testes, basta apagar as pastas `com.atlas.pls.test` (nunc
 Registre o resultado de cada roteiro (versão, sistema operacional, data, passou/falhou e print, se houver) em `HANDOFF.md`
 e atualize o estado em `BUGS.md`.
 
+## 4b. Roteiro manual da IATLAS — 0.5.2.5
+
+Use o executável `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.5.exe` (identificador isolado `com.atlas.pls.test`,
+veja o §4). Ele começa **vazio**. Para testar com os seus materiais sem arriscar os dados reais:
+
+1. No Atlas instalado (real): Configurações → Backup → **Criar backup agora**. O aviso mostra o caminho do arquivo
+   `atlas-backup-AAAAMMDD-HHMMSS.db` (dentro de `%APPDATA%\com.atlas.pls\backups\`). Esse passo só lê o banco real.
+2. Abra o Atlas TESTE uma vez e feche-o (isso cria `%APPDATA%\com.atlas.pls.test\`). Com **os dois Atlas fechados**:
+   - em `%APPDATA%\com.atlas.pls.test\`, apague `atlas.db`, `atlas.db-wal` e `atlas.db-shm` (só nessa pasta `.test`);
+   - **copie** (não mova) o arquivo do backup para `%APPDATA%\com.atlas.pls.test\` e renomeie a cópia para `atlas.db`.
+3. Abra o Atlas TESTE: seus cursos e disciplinas devem aparecer. Tudo o que fizer nele altera só a cópia.
+   A interface ainda não tem botão de restauração. Os agentes não copiam o banco real: essa cópia é feita por você.
+4. Os PDFs importados continuam apontando para as cópias gerenciadas do Atlas real: abrir e processar só os lê.
+   Mesmo assim, **não use "Excluir definitivamente"** na instância de teste.
+5. Não salve, troque nem apague chaves de API na instância de teste (o cofre do Windows é compartilhado).
+
+Na Central de IA, com **IATLAS** selecionada, numa conversa nova:
+
+| # | Pergunta / ação | Esperado | Bugs |
+|---|---|---|---|
+| 1 | "Explique um pouco sobre eletronegatividade das moléculas" | Só Química; nada de vírgula/vocativo/conectivos; sem tags HTML; fontes da disciplina certa abaixo da resposta | ATL-036, 035 |
+| 2 | Em seguida: "me dá um exemplo" | Exemplo do mesmo assunto, ou "Não encontrei um exemplo de…" | ATL-037 |
+| 3 | "explica melhor" | Informação nova, sem repetir a resposta anterior | ATL-037 |
+| 4 | "qual a relação disso com polaridade?" (ou dois temas que você tenha) | Seções dos dois temas + "Como se relacionam" | ATL-037 |
+| 5 | Agora mude: "o que é vocativo?" (ou um tema de outra disciplina sua) | Responde o novo tema sem carregar o anterior | ATL-037 |
+| 6 | Pergunte sobre algo que **não** está nos seus materiais (ex.: "teoria da relatividade") | "Não encontrei nos seus materiais…", sem conteúdo aleatório | ATL-036 |
+| 7 | Mesma pergunta sem acentos ("eletronegatividade das moleculas") | Mesmo assunto da pergunta 1 | ATL-018, 036 |
+| 8 | Um tema que existe em duas disciplinas | Responde uma e avisa sobre a outra | ATL-036 |
+| 9 | Abra uma conversa **antiga** que mostrava `<h2>`/`<p>` | Agora formatada, sem tags | ATL-035 |
+| 10 | Pergunta com fórmula/tabela nas anotações | Fórmula renderizada (não `$…$` cru); tabela como tabela | ATL-008, 025 |
+| 11 | Enviar e observar | Sua pergunta aparece na hora; "Consultando seus materiais…" até a resposta | ATL-023 |
+| 12 | "oi", "o que você consegue fazer?", "quais disciplinas eu tenho?" | Respostas de sistema corretas, sem conteúdo acadêmico misturado | ATL-034 |
+| 13 | Desligue a internet e repita a pergunta 1 | Mesma resposta (a IATLAS é offline) | — |
+| 14 | 20 perguntas seguidas, alternando disciplinas | Sem travar, sem erro, tempo de resposta estável (anote se passar de ~2 s) | — |
+
+Anote para cada linha: passou/falhou, a pergunta exata e um print quando falhar. Respostas ruins com o seu acervo real
+são a informação mais valiosa desta validação: elas mostram o que o acervo sintético dos testes não cobre.
+
 ## 5. Resultados registrados
 
 | Data | Branch / base | Agente | Automatizado | App real |
 |---|---|---|---|---|
 | 2026-12-02 | `claude/stability-hotfix` sobre `e5aceb1` | Claude | Rust 31/31 · Vitest 79/79 (20 arquivos) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiros §4 pendentes) |
 | 2026-12-02 | `main` local (`15166af` + configuração), Node 26.13.1, depois do `npm ci` | Claude | Rust 31/31 · `npm test` 79/79 (20 arquivos, sem `NODE_OPTIONS`) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado**; executável de teste disponível (§4, opção A) |
+| 2026-12-02 | `claude/iatlas-0525` sobre `3e37d74` (0.5.2.5) | Claude | Vitest 128/128 (23 arquivos) · Rust 37/37 · `tsc` sem erros · Clippy sem avisos novos | **Não executado** (roteiro §6 pendente) |

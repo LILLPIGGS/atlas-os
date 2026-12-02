@@ -26,6 +26,10 @@ export type AiSource = {
   contentId?: string | null;
   excerpt?: string;
   href?: string;
+  /** Metadados para exibição discreta (0.5.2.5). */
+  subjectName?: string;
+  unitName?: string;
+  page?: number;
 };
 
 export type ChatMessage = {

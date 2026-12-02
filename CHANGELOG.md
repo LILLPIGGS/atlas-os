@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.5.2.5 — Intelligence & Stability Hotfix (não publicada)
+
+**Estado:** implementada na branch `claude/iatlas-0525`, testada por testes automatizados, **não validada no app real e
+não publicada**. Instalador Tauri (semver interno): **0.5.8**. A interface mostra 0.5.2.5.
+
+### IATLAS — respostas relevantes (ATL-036, ATL-034)
+- Perguntas como "Explique um pouco sobre eletronegatividade das moléculas" não misturam mais conteúdos de outras
+  disciplinas (ex.: uso da vírgula). Palavras do pedido ("explique", "um pouco") e palavras genéricas não contam como tema.
+- Recuperação por trechos com disciplina, unidade e página; ranking por relevância (BM25F); limiar mínimo; foco na
+  disciplina dominante; aviso quando o termo aparece em mais de uma disciplina.
+- Quando não há material sobre o assunto, a IATLAS diz isso e indica o material mais próximo, em vez de responder com outro tema.
+- Intenções novas: definir, explicar, exemplo, comparar, resumir e aprofundar, com profundidade (breve/detalhada).
+- "Explique…" e "como funciona X" não são mais confundidos com follow-up ou ajuda do aplicativo.
+
+### Conversa (ATL-037, ATL-023)
+- Entende "me dá um exemplo", "explica melhor", "qual a relação disso com…", comparações "X e Y" e troca de assunto.
+- Ao aprofundar, não repete as frases da resposta anterior.
+- A pergunta aparece imediatamente no chat, com o indicador "Consultando seus materiais…".
+- Fontes discretas abaixo de cada resposta (disciplina › unidade › conteúdo, ou documento e página).
+
+### Formatação (ATL-035, ATL-008, ATL-025)
+- Tags HTML (`<h2>`, `<p>`) não aparecem mais nas respostas, inclusive em conversas antigas.
+- Formato interno único: Markdown + LaTeX. Títulos, listas, tabelas, fórmulas e código formatados; HTML nunca é executado.
+- Fórmulas não são mais corrompidas nos trechos usados pela IA.
+
+### PDFs processados (ATL-018, parcial)
+- Busca nos trechos sem diferenciar acentos ("moleculas" encontra "moléculas") e ordenada por relevância, não por página.
+
+### Limites conhecidos
+- A IATLAS continua extrativa (não é um modelo de linguagem) e a busca é por palavras, não por significado.
+- Unidade que não mostra os conteúdos (ATL-038): registrado para a 0.5.2.6.
+
 ## 0.5.2.2 — 2026-12-02 — Stability & AI Response Refinement (+ Fase 0)
 
 Tag/release GitHub: **v0.5.2.2**. **UI / Preferências / Atualizações: sempre 0.5.2.2.**  

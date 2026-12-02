@@ -11,6 +11,28 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.2.5",
+    name: "Intelligence & Stability Hotfix",
+    highlights: [
+      "Recuperação por relevância: trechos com disciplina/unidade, BM25, limiar mínimo e foco de disciplina",
+      "Respostas montadas a partir das frases que respondem à pergunta (definição, exemplo, relação)",
+      "Contexto da conversa: exemplos, aprofundamento, comparação e troca de assunto",
+      "Anotações do editor convertidas de HTML para Markdown; mensagens antigas também",
+      "Busca em PDFs processados sem diferenciar acentos e ordenada por relevância",
+    ],
+    fixes: [
+      "Resposta com conteúdos de outra disciplina (ex.: eletronegatividade × uso da vírgula)",
+      "Tags HTML (<h2>, <p>) aparecendo nas respostas",
+      "'Explique…' tratado como follow-up e 'como funciona X' tratado como ajuda do app",
+    ],
+    pending: [
+      "Validação manual no app com o acervo real do usuário",
+      "Navegação de unidades que não mostra conteúdos (reservado para 0.5.2.6)",
+      "Busca semântica com modelo neural local (exige autorização: download e hardware)",
+    ],
+    validationStatus: "user_pending",
+  },
+  {
     version: "0.5.2.2",
     name: "Stability & AI Response Refinement",
     highlights: [

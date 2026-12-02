@@ -9,6 +9,26 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
+## Estado oficial — 0.5.2.5 Intelligence & Stability Hotfix (2026-12-02, branch `claude/iatlas-0525`, sem commit)
+
+> **A 0.5.2.5 reconstrói a recuperação e a montagem de respostas da IATLAS e corrige a exibição de HTML literal. Foi
+> validada só por testes automatizados (com acervo sintético). NÃO foi validada no aplicativo real com o acervo do
+> usuário.** Próximos passos: revisão (Cursor/Codex) → roteiro manual do `TESTING.md` no executável de teste (usuário).
+
+| Verificação (worktree `iatlas-0525`, Node 26, Windows 11) | Resultado |
+|---|---|
+| `npm test` (Vitest) | 128/128 aprovados (23 arquivos) |
+| `cargo test --locked` | 37/37 aprovados (6 novos em `document_search.rs`) |
+| `tsc --noEmit` | Sem erros |
+| `cargo clippy --all-targets` | Nenhum aviso novo (3 preexistentes) |
+| Testes novos rodados na base `3e37d74` (antes) | 18 de 31 falharam (17 da IATLAS + 1 de renderização); a pergunta do relato respondia com "Uso da vírgula" e tags `<h2>`/`<p>` literais |
+| Validação no app real | **Não realizada** |
+
+- **Corrigidos (testes) nesta versão:** ATL-008, ATL-023, ATL-025, ATL-034, ATL-035, ATL-036, ATL-037
+- **Parcial:** ATL-018 (busca nos PDFs por relevância e sem acentos; continua lendo todos os trechos a cada pergunta, sem índice)
+- **Registrado para 0.5.2.6:** ATL-038 (unidade não mostra os conteúdos)
+- **Continuam pendentes:** ATL-013 (a IATLAS acadêmica deixou de usar os vetores por hash; a busca vetorial segue morta) e ATL-019 (uma chamada IPC por disciplina)
+
 ## Estado oficial — Fase 0 (2026-12-02, integrada à `main` local em `15166af`, sem push)
 
 > **A Fase 0 foi implementada, integrada à `main` local e validada por testes automatizados, mas ainda NÃO foi
@@ -43,7 +63,7 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-005 | P1 | Confirmado | Chat fica preso em "busy" se criar conversa/gravar mensagem falhar | 0 | Corrigido (testes) |
 | ATL-006 | P1 | Confirmado | Remover PDF falha em silêncio; item some sem poder restaurar | 0 | Corrigido (testes) |
 | ATL-007 | P1 | Confirmado | Job de PDF preso em "processing"; indexação sem transação | 0 | Corrigido (testes) |
-| ATL-008 | P1 | Confirmado | Formatação confusa das respostas (classes `prose` sem plugin; motor local) | 1 | Pendente |
+| ATL-008 | P1 | Confirmado | Formatação confusa das respostas (classes `prose` sem plugin; motor local) | 1 | Corrigido (testes) — 0.5.2.5 |
 | ATL-009 | P1 | Confirmado | "Interromper" não funciona no desktop; sem timeout nos provedores | 1 | Pendente |
 | ATL-010 | P1 | Confirmado | `save_text_file` grava em qualquer caminho do disco | 2 | Pendente |
 | ATL-011 | P1 | Confirmado | Esquema de versões (semver 0.5.6 × roadmap 0.5.3–0.5.6) e versão fixa no código | 1 | Pendente — **bloqueia a próxima publicação** |
@@ -53,14 +73,14 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-015 | P2 | Confirmado | Escopo asset `$APPDATA/**` expõe banco e chave mestra; permissões `fs:*` sem uso | 2 | Pendente |
 | ATL-016 | P2 | Confirmado | Proteção fraca contra prompt injection; PDF no prompt de sistema | 2 | Pendente |
 | ATL-017 | P2 | Confirmado | Migrações não atômicas (`ALTER TABLE` em 009) podem impedir o app de abrir | 3 | Pendente |
-| ATL-018 | P2 | Confirmado | Índice inútil em `document_segments(content)`; LIKE sem relevância; `lower()` só ASCII | 3 | Pendente |
+| ATL-018 | P2 | Confirmado | Índice inútil em `document_segments(content)`; LIKE sem relevância; `lower()` só ASCII | 3 | Parcial — 0.5.2.5 (BM25 sem acentos; falta índice) |
 | ATL-019 | P2 | Confirmado | N+1 chamadas IPC por mensagem do chat | 3 | Pendente |
 | ATL-020 | P2 | Confirmado | Ambiente local: `node_modules` desatualizado; Vitest falha no Node ≥ 25 (webstorage) | — | Parcial (falta fixar o Node 22) |
 | ATL-021 | P3 | Confirmado | Erros do Rust (string) perdidos por `e instanceof Error` | 1 | Parcial |
 | ATL-022 | P3 | Confirmado | Chamadas `void api.x()` sem `catch`; sem handler de `unhandledrejection` | 1 | Parcial |
-| ATL-023 | P3 | Confirmado | Mensagem do usuário só aparece quando a resposta termina | 1 | Pendente |
+| ATL-023 | P3 | Confirmado | Mensagem do usuário só aparece quando a resposta termina | 1 | Corrigido (testes) — 0.5.2.5 |
 | ATL-024 | P3 | Confirmado | Iframe de URL externa sem `sandbox` | 2 | Pendente |
-| ATL-025 | P3 | Confirmado | `excerpt()` remove `_*[]()` e corrompe fórmulas no contexto da IA | 1 | Pendente |
+| ATL-025 | P3 | Confirmado | `excerpt()` remove `_*[]()` e corrompe fórmulas no contexto da IA | 1 | Corrigido (testes) — 0.5.2.5 |
 | ATL-026 | P3 | Confirmado | Importação sem limite/cabeçalho `%PDF`; dev server com `host:true` | 2 | Pendente |
 | ATL-027 | P1 | Potencial | `restore_backup` renomeia por cima do banco aberto (falha no Windows / risco de corrupção) | 3 | Pendente |
 | ATL-028 | P2 | Potencial | Páginas fictícias quando o extrator não separa páginas → citações erradas | 3 | Pendente |
@@ -69,6 +89,11 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-031 | P1 | Confirmado (novo, Fase 0) | Lixeira do desktop sempre vazia; restaurar/excluir com argumento errado | 0 | Corrigido (testes) |
 | ATL-032 | P3 | Confirmado (melhoria) | Exclusão definitiva não libera o espaço da cópia gerenciada do PDF | 2/3 | Pendente (decidido pelo usuário) |
 | ATL-033 | P2 | Confirmado (integração) | Vitest da pasta principal executava também os testes das cópias em `.claude/worktrees/` | — | Corrigido (testes) |
+| ATL-034 | P1 | Confirmado (0.5.2.5) | Intenção errada: "Explique…" virava follow-up; "como funciona X" virava ajuda do app | 0.5.2.5 | Corrigido (testes) |
+| ATL-035 | P1 | Confirmado (0.5.2.5) | HTML do editor (`<h2>`, `<p>`) aparecia como texto nas respostas | 0.5.2.5 | Corrigido (testes) |
+| ATL-036 | P0 | Confirmado (0.5.2.5) | Respostas sem relação com a pergunta (eletronegatividade × uso da vírgula) | 0.5.2.5 | Corrigido (testes) |
+| ATL-037 | P2 | Confirmado (0.5.2.5) | Sem contexto de conversa: "me dá um exemplo", "e isso tem relação com…", troca de assunto | 0.5.2.5 | Corrigido (testes) |
+| ATL-038 | P1 | Potencial (relato do usuário) | Abrir uma unidade não mostra os conteúdos dela | 0.5.2.6 | Pendente |
 
 ---
 
@@ -124,6 +149,61 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
   4. Tratar falhas de exclusão: o arquivo em uso/bloqueado no Windows não pode quebrar a exclusão do banco. Registrar e tentar de novo depois (ex.: limpeza de órfãos na inicialização).
 - **Fora do escopo da Fase 0.** Sugestão de implementação: depois do commit da transação de exclusão, verificar se o caminho está dentro
   do diretório gerenciado e se não há outras referências, e só então remover o arquivo, com teste de regressão para cada regra.
+
+---
+
+## Detalhes — 0.5.2.5 (branch `claude/iatlas-0525`)
+
+### ATL-036 — Respostas sem relação com a pergunta · P0 · Confirmado · Corrigido (testes)
+- **Sintoma (relato do usuário):** "Explique um pouco sobre eletronegatividade das moléculas" respondeu misturando
+  vírgula, vocativo e conectivos.
+- **Causa:** a pontuação lexical somava qualquer palavra da pergunta encontrada no conteúdo, incluindo palavras do pedido
+  ("explique", "pouco") e palavras genéricas ("moléculas"). Não havia limiar mínimo, foco de disciplina nem segmentação:
+  o conteúdo inteiro (com HTML) entrava no contexto. Os "embeddings" eram hashes de palavras (sem significado).
+- **Correção:** `ptText.ts` (termos do tema, sem palavras do pedido, com radical e sem acentos) → `passages.ts` (trechos
+  com disciplina/unidade/campo/página) → `retrieval.ts` (BM25F, cobertura ponderada ≥ 0,5, limiar relativo 0,2, peso
+  menor para termos genéricos e qualificadores, termo desconhecido rebaixa a confiança, foco na disciplina dominante,
+  deduplicação) → `composer.ts` (frases de definição, exemplo e relação; "não encontrei" honesto quando nada passa do limiar).
+- **Testes:** `iatlas.functional.test.ts` (24 testes; a pergunta do relato e variações em outras disciplinas, termo
+  inexistente, perguntas sem acento, ambiguidade).
+
+### ATL-035 — HTML literal nas respostas · P1 · Confirmado · Corrigido (testes)
+- **Causa:** as anotações do editor (TipTap) são gravadas em HTML; a IATLAS copiava esse HTML para a resposta e o
+  `react-markdown` (sem `rehype-raw`, por segurança) mostrava as tags como texto.
+- **Correção:** formato interno único = Markdown + LaTeX. `src/lib/richText.ts` converte HTML → Markdown com um parser
+  próprio (descarta `script`, `style`, `iframe`, `svg`… com o conteúdo; links só `http(s)`; tabelas, listas aninhadas,
+  `data-latex`). O `SafeMarkdown` normaliza também mensagens antigas já gravadas, sem tocar em blocos de código.
+  Nada de HTML é executado.
+- **Testes:** `richText.test.ts` (15), `SafeMarkdown.render.test.tsx` (7), `ChatPanel.regression.test.tsx` (mensagem antiga).
+
+### ATL-034 — Classificação de intenção · P1 · Confirmado · Corrigido (testes)
+- **Causa:** regex amplas: "explique" casava com follow-up; "como funciona" casava com ajuda do sistema sem citar o Atlas.
+- **Correção:** `classifyIntent` novo: saudação removida antes de classificar o resto; ajuda do sistema só com
+  vocabulário do Atlas; intenções `define`, `example`, `compare`, `deepen`; profundidade (breve/normal/detalhada).
+
+### ATL-037 — Contexto da conversa · P2 · Confirmado · Corrigido (testes)
+- **Correção:** `dialogue.ts` resolve o tema do turno pelas últimas 8 mensagens do usuário (anáforas, "e o/a…",
+  comparação "X e Y"), detecta troca de assunto e evita repetir frases da resposta anterior ao aprofundar.
+
+### ATL-008 / ATL-025 / ATL-023 — Corrigidos (testes)
+- **ATL-008:** estilos `.atlas-md` próprios (títulos, listas com marcador, tabelas, código, citações, fórmulas em bloco).
+- **ATL-025:** `excerpt()` e resumos usam `richText` (as fórmulas ficam inteiras).
+- **ATL-023:** a pergunta aparece na hora, com o indicador "Consultando seus materiais…". Na correção apareceu uma
+  condição de corrida: a primeira mensagem de uma conversa nova era apagada pelo carregamento do histórico (vazio).
+  A conversa criada pelo envio agora não recarrega o histórico, e respostas atrasadas de outra conversa são descartadas.
+  O teste falhou com a corrida e passa depois.
+
+### ATL-018 — Busca nos PDFs · Parcial
+- **Feito:** `document_search.rs` com comparação sem acentos, termos como prefixo de radical e ordenação BM25 (6 testes Rust).
+- **Falta:** índice (FTS5 ou tabela de termos). Hoje cada pergunta acadêmica lê todos os trechos ativos (limite de
+  4.000 candidatos em memória). Aceitável para acervos pessoais pequenos; medir com o acervo real.
+
+### ATL-038 — Unidade não mostra os conteúdos · P1 · Potencial · Pendente (0.5.2.6)
+- **Relato:** ao abrir uma unidade, os conteúdos não aparecem.
+- **A IATLAS não depende disso:** ela lê `listContents` por disciplina, então o problema ficou fora do escopo da 0.5.2.5.
+- **Hipóteses (não reproduzidas):** `UnitDetailPage.load()` não trata erro de `getUnit`/`getSubject`/`listContents` (uma
+  falha deixa a tela vazia); ou conteúdos com `unitId` nulo/diferente ficam de fora pelo filtro `c.unitId === u.id`.
+  Próximo passo: reproduzir com o banco do usuário (cópia na instância de teste) antes de corrigir.
 
 ---
 

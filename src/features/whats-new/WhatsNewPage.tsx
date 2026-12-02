@@ -1,9 +1,20 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.5.2.2";
+const CURRENT = "0.5.2.5";
 
 const RELEASES = [
+  {
+    version: "0.5.2.5",
+    title: "Intelligence & Stability Hotfix",
+    items: [
+      "IATLAS responde ao que foi perguntado: busca por relevância, sem misturar disciplinas",
+      "Respostas sem tags HTML: anotações do editor convertidas para texto formatado",
+      "Perguntas complementares: “me dá um exemplo”, “qual a relação disso com…”",
+      "Quando não encontra o assunto nos seus materiais, a IATLAS diz isso claramente",
+      "Mensagens mais legíveis: títulos, listas, tabelas e fórmulas; fontes abaixo da resposta",
+    ],
+  },
   {
     version: "0.5.2.2",
     title: "Stability & AI Response Refinement",

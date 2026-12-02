@@ -48,6 +48,22 @@ Cada fase precisa de autorização do usuário para começar. Nenhuma fase conta
 - [ ] **ATL-011 resolvido: bloqueia a próxima publicação**
 - [ ] ATL-032: liberar o espaço da cópia gerenciada do PDF após a exclusão definitiva (sem tocar no original nem em arquivos compartilhados)
 
+## ATLAS 0.5.2.5 — Intelligence & Stability Hotfix (semver instalador 0.5.8) — implementada, não validada
+
+- [x] Recuperação por relevância com limiar e foco de disciplina (ATL-036)
+- [x] Intenções e profundidade; "Explique…" não é follow-up (ATL-034)
+- [x] Contexto da conversa: exemplo, aprofundar, comparar, trocar de assunto (ATL-037)
+- [x] Markdown + LaTeX como formato interno; HTML convertido e nunca executado (ATL-035, ATL-008, ATL-025)
+- [x] Pergunta visível na hora + fontes por resposta (ATL-023)
+- [x] Busca em PDFs sem acentos e por relevância (ATL-018, parcial)
+- [ ] Validação no app real com o acervo do usuário (`TESTING.md` §4b)
+- [ ] Revisão do Cursor e do Codex
+
+## ATLAS 0.5.2.6 — planejado
+
+- [ ] ATL-038: a unidade não mostra os conteúdos (reproduzir com uma cópia dos dados na instância de teste, depois corrigir)
+- [ ] Demais itens da navegação acadêmica que aparecerem na validação da 0.5.2.5
+
 ## Família 0.5.x (planejado — 0.5.3 Knowledge Graph suspenso até estabilidade)
 
 ### 0.5.3 — Knowledge Graph

@@ -6,6 +6,77 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-02 — Claude → Cursor (revisão) / Codex · 0.5.2.5 Intelligence & Stability Hotfix
+
+| | |
+|---|---|
+| **De / para** | Claude → **Cursor** (revisão de integração/UI, pedida pelo usuário) e **Codex** (revisão independente e testes) |
+| **Branch / base** | `claude/iatlas-0525`, criada a partir da `main` @ `3e37d74` (0.5.2.2) |
+| **Worktree** | `%USERPROFILE%\Desktop\atlas-os\.claude\worktrees\iatlas-0525` |
+| **Estado Git** | **Sem commit** (aguarda autorização do usuário). Sem push, sem merge, sem release |
+| **Versão** | Interface **0.5.2.5** · instalador (semver) **0.5.8** (`SEMVER_TO_PUBLIC` atualizado) |
+| **Estado** | Testado automaticamente; **não validado no app real** |
+
+### Diagnóstico da arquitetura (antes)
+A IATLAS **não usa LLM**. Era um sistema de regras + recuperação lexical: classificador de intenção por regex;
+pontuação por substring (qualquer palavra da pergunta contava, inclusive "explique" e "um pouco"); "embeddings" por
+hash de palavras (256 dimensões, sem significado); modelos extrativos que copiavam o conteúdo inteiro, com o HTML do
+editor. GPT/Claude só entram se o usuário configurar o motor externo.
+
+### Causas e correções
+| Problema | Causa raiz | Correção |
+|---|---|---|
+| Resposta sem relação (ATL-036) | Sem limiar, palavras do pedido e genéricas pontuando, conteúdo inteiro no contexto, sem foco de disciplina | `ptText` → `passages` → `retrieval` (BM25F, cobertura ≥ 0,5, foco de disciplina) → `composer` (frases que respondem; "não encontrei" honesto) |
+| HTML literal (ATL-035) | Anotações TipTap em HTML copiadas para a resposta; `react-markdown` sem `rehype-raw` mostra as tags | Formato interno Markdown + LaTeX; `src/lib/richText.ts` (parser próprio e seguro); `SafeMarkdown` normaliza mensagens antigas |
+| Intenção errada (ATL-034) | Regex amplas ("explique" = follow-up; "como funciona" = ajuda do app) | `classifyIntent` novo com intenções `define/example/compare/deepen` e profundidade |
+| Sem contexto (ATL-037) | Follow-up só por regex, sem tema do turno | `dialogue.ts`: tema do turno, anáforas, comparação, troca de assunto |
+| Busca em PDFs (ATL-018, parcial) | `LIKE` + `lower()` só ASCII, ordem por página | `document_search.rs`: sem acentos, prefixo de radical, BM25 |
+| Pergunta some até a resposta (ATL-023) | `messages` só atualizado no fim | Mensagem otimista + indicador; corrigida a corrida da 1ª mensagem de conversa nova |
+
+### Arquivos
+- **Novos:** `src/ai/iatlas/text/ptText.ts`, `passages.ts`, `retrieval.ts`, `dialogue.ts`, `composer.ts`, `src/lib/richText.ts`,
+  `src-tauri/src/commands/document_search.rs`, `docs/IATLAS.md`; testes `iatlas.functional.test.ts` (+ `__fixtures__/academicCorpus.ts`,
+  sintético), `richText.test.ts`, `SafeMarkdown.render.test.tsx`.
+- **Alterados:** `conversationEngine.ts`, `knowledgeEngine.ts` (reescrito), `localReasoner.ts`, `src/ai/types.ts` (fonte com
+  disciplina/unidade/página), `SafeMarkdown.tsx`, `ChatPanel.tsx` (fontes por resposta, indicador, mensagem otimista),
+  `src/styles/index.css` (`.atlas-md`), `commands/documents.rs` + `mod.rs`, `systemKnowledge/catalog.ts` e `releases.ts`,
+  `WhatsNewPage.tsx`, versão (`package.json`, `tauri.conf.json`, `Cargo.toml`/`Cargo.lock`, `appVersion.ts`, `versionLabel.ts`,
+  `orchestrator.ts`); docs `BUGS.md`, `TESTING.md`, `CHANGELOG.md`, `ROADMAP.md`, `ARCHITECTURE.md`.
+- **Dependências:** nenhuma adicionada. Nenhum modelo baixado.
+
+### Testes (executados de fato, worktree, Node 26, Windows 11)
+| Verificação | Resultado |
+|---|---|
+| `npm test` (Vitest) | **128/128** (23 arquivos) |
+| `cargo test --locked` | **37/37** (6 novos) |
+| `tsc --noEmit` | Sem erros |
+| `cargo clippy --all-targets` | Nenhum aviso novo (3 preexistentes) |
+| Testes novos na base `3e37d74` | 18 de 31 falharam (17 IATLAS + 1 renderização), reproduzindo o relato |
+| Build de validação | `tauri build --no-bundle` com identificador `com.atlas.pls.test`: OK |
+| App real | **Não validado** |
+
+Executável de teste: `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.5.exe` (SHA-256 `8BF103E2…7D3992`). O anterior
+(`Atlas TESTE.exe`, Fase 0) foi mantido. Roteiro: `TESTING.md` §4b, incluindo como usar uma cópia dos dados reais.
+
+### Riscos e limitações
+- **Extrativa:** a qualidade depende das anotações terem frases claras; não há redação nova (sem LLM).
+- **Lexical, não semântica:** sinônimos ausentes dos materiais não são encontrados. Embeddings neurais locais exigem
+  autorização (download e hardware). Ver as opções em `docs/IATLAS.md`.
+- **Desempenho:** cada pergunta acadêmica faz uma chamada `listContents` por disciplina (ATL-019) e lê todos os trechos de PDF
+  no Rust (sem índice). Medir com o acervo real; se ficar lento, priorizar o FTS5 (migração atômica, ver ATL-017).
+- **Ajustes heurísticos** (limiares 0,5/0,2, pesos 0,4/0,7) foram calibrados com o acervo sintético e podem precisar de
+  ajuste com os dados reais. Estão centralizados em `retrieval.ts`.
+- **Mensagens antigas** são convertidas só na exibição; o banco não é alterado.
+
+### Pontos para revisão
+- **Cursor:** integração da UI do chat (fontes, indicador, `.atlas-md` versus o tema), `WhatsNewPage` e os textos de versão; se o
+  formato Markdown + LaTeX serve aos planos de produto; ATL-038 (unidade sem conteúdos) para a 0.5.2.6.
+- **Codex:** casos adversariais em `richText.ts` (HTML malformado, aninhamento profundo, entidades); falsos positivos/negativos de
+  `classifyIntent`; termos que existem em várias disciplinas; regressão de desempenho com muitos trechos de PDF.
+- **Usuário:** roteiro `TESTING.md` §4b com o seu acervo; depois, autorizar (ou não) o commit desta branch.
+
+---
+
 ## 2026-12-02 — Claude → Codex / Cursor · Integração local da Fase 0 na `main`
 
 | | |

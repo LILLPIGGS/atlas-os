@@ -2,6 +2,7 @@ mod academic;
 mod ai;
 mod backup;
 mod dashboard;
+mod document_search;
 mod documents;
 mod exercises;
 mod flashcards;

@@ -213,54 +213,11 @@ pub fn search_document_segments(
     subject_id: Option<String>,
     limit: Option<i64>,
 ) -> Result<Value, String> {
-    let lim = limit.unwrap_or(8).clamp(1, 40);
-    let tokens: Vec<String> = query
-        .split_whitespace()
-        .filter(|t| t.len() > 2)
-        .take(5)
-        .map(|t| format!("%{}%", t.to_lowercase()))
-        .collect();
-    if tokens.is_empty() {
-        return Ok(Value::Array(vec![]));
-    }
-    // Até 5 termos OR parametrizados
-    let t0 = tokens.first().cloned().unwrap_or_default();
-    let t1 = tokens.get(1).cloned().unwrap_or_else(|| t0.clone());
-    let t2 = tokens.get(2).cloned().unwrap_or_else(|| t0.clone());
-    let t3 = tokens.get(3).cloned().unwrap_or_else(|| t0.clone());
-    let t4 = tokens.get(4).cloned().unwrap_or_else(|| t0.clone());
+    // ATL-018: busca sem acentos e ordenada por relevância (BM25), ver `document_search`.
+    let lim = limit.unwrap_or(8);
     with_db(&state, |conn| {
-        let mut stmt = conn
-            .prepare(
-                "SELECT s.id, s.library_item_id, s.page_number, s.content, s.subject_id,
-                        COALESCE(l.title, 'Documento')
-                 FROM document_segments s
-                 LEFT JOIN library_items l ON l.id = s.library_item_id
-                 WHERE (l.deleted_at IS NULL)
-                   AND (
-                     lower(s.content) LIKE ?1 OR lower(s.content) LIKE ?2 OR lower(s.content) LIKE ?3
-                     OR lower(s.content) LIKE ?4 OR lower(s.content) LIKE ?5
-                   )
-                   AND (?6 IS NULL OR s.subject_id = ?6)
-                 ORDER BY s.page_number ASC
-                 LIMIT ?7",
-            )
-            .map_err(|e| e.to_string())?;
-        let mut rows = stmt
-            .query(params![t0, t1, t2, t3, t4, subject_id, lim])
-            .map_err(|e| e.to_string())?;
-        let mut out = Vec::new();
-        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-            out.push(json!({
-                "id": row.get::<_, String>(0).map_err(|e| e.to_string())?,
-                "libraryItemId": row.get::<_, String>(1).map_err(|e| e.to_string())?,
-                "pageNumber": row.get::<_, i64>(2).map_err(|e| e.to_string())?,
-                "content": row.get::<_, String>(3).map_err(|e| e.to_string())?,
-                "subjectId": row.get::<_, Option<String>>(4).ok().flatten(),
-                "documentTitle": row.get::<_, String>(5).map_err(|e| e.to_string())?,
-            }));
-        }
-        Ok(Value::Array(out))
+        super::document_search::search_segments(conn, &query, subject_id.as_deref(), lim)
+            .map(Value::Array)
     })
 }
 

@@ -1,7 +1,9 @@
-/** Reasoning Engine local — respostas naturais a partir do Knowledge Engine (0.5.1). */
+/** Reasoning Engine local — respostas a partir do Knowledge Engine (0.5.2.5). */
 import type { AiSource } from "@/ai/types";
-import type { RetrievedBundle } from "./knowledgeEngine";
+import { markdownToPlain, richTextToMarkdown } from "@/lib/richText";
+import { passageToSource, type RetrievedBundle } from "./knowledgeEngine";
 import { socialReply } from "./conversationEngine";
+import { composeAcademicAnswer } from "./composer";
 
 export type LocalAnswer = {
   content: string;
@@ -14,7 +16,8 @@ function bullets(titles: string[]): string {
 }
 
 function extractiveSummary(text: string, maxSentences = 4): string {
-  const plain = text.replace(/[#>*_`]/g, " ").replace(/\s+/g, " ").trim();
+  // ATL-035: anotações do editor são HTML — converter antes de resumir (nunca copiar tags).
+  const plain = markdownToPlain(richTextToMarkdown(text)).replace(/\s+/g, " ").trim();
   if (!plain) return "";
   const parts = plain.split(/(?<=[.!?])\s+/).filter((s) => s.length > 20);
   if (!parts.length) return plain.slice(0, 600);
@@ -156,6 +159,24 @@ export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
     intent.kind === "validation_help"
   ) {
     return answerFromSystem(bundle);
+  }
+
+  // 0.5.2.5: perguntas acadêmicas — composição a partir dos trechos relevantes.
+  if (bundle.academic) {
+    const plan = bundle.academic;
+    const composed = composeAcademicAnswer({
+      mode: plan.mode,
+      depth: plan.depth,
+      evidence: plan.evidence,
+      previousAnswer: plan.previousAnswer,
+      wantsFormula: plan.wantsFormula,
+    });
+    const used: AiSource[] = [];
+    for (const sp of composed.used) {
+      const s = passageToSource(sp);
+      if (!used.some((x) => x.type === s.type && x.id === s.id)) used.push(s);
+    }
+    return { content: composed.content, sources: used, grounded: composed.grounded && used.length > 0 };
   }
 
   if (intent.kind === "list_studying") {
@@ -329,7 +350,7 @@ export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
     }
     if (intent.reformat === "bullets" && contents[0]) {
       const c = contents[0];
-      const text = (c.notesMd || c.summaryMd || "").replace(/[#>*_`]/g, " ");
+      const text = markdownToPlain(richTextToMarkdown(c.notesMd || c.summaryMd || ""));
       const bits = text
         .split(/(?<=[.!?])\s+/)
         .map((s) => s.trim())

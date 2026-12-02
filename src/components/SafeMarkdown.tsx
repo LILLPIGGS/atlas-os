@@ -3,10 +3,18 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import { normalizeMessageMarkdown } from "@/lib/richText";
 
 /** Evita que $ incompleto / fences / math patológico derrubem o KaTeX/React. */
 export function sanitizeChatMarkdown(raw: string, opts?: { streaming?: boolean }): string {
   let text = (raw || "").replace(/\u0000/g, "");
+  // ATL-035: HTML estrutural (anotações do editor, PDFs, respostas antigas) vira Markdown.
+  // Código entre crases é preservado; nada de HTML é executado (sem rehype-raw).
+  try {
+    text = normalizeMessageMarkdown(text);
+  } catch {
+    /* mantém o texto original */
+  }
   if (opts?.streaming) {
     const dollars = (text.match(/\$/g) || []).length;
     if (dollars % 2 === 1) text += "…";
@@ -89,13 +97,13 @@ export function SafeMarkdown({ content, streaming, className }: Props) {
 
   const fallback = (
     <pre className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--color-text)]">
-      {content}
+      {safe}
     </pre>
   );
 
   if (streaming) {
     return (
-      <div className={className || "prose prose-sm max-w-none dark:prose-invert"}>
+      <div className={className || "atlas-md"}>
         <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed">
           {safe}
         </pre>
@@ -106,10 +114,7 @@ export function SafeMarkdown({ content, streaming, className }: Props) {
   return (
     <MarkdownErrorBoundary resetKey={safe.slice(0, 64) + String(safe.length)} fallback={fallback}>
       <div
-        className={
-          className ||
-          "prose prose-sm max-w-none space-y-3 leading-relaxed dark:prose-invert prose-headings:mb-2 prose-headings:mt-4 prose-p:my-2 prose-li:my-0.5"
-        }
+        className={className || "atlas-md"}
       >
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkMath]}

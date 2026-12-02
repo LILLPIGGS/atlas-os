@@ -69,6 +69,14 @@ Camada em `src/ai/` independente do modelo de linguagem:
 
 Provedores GPT/Claude em `src/ai/providers/` **não** recebem o acervo automaticamente.
 
+### Recuperação acadêmica (0.5.2.5)
+
+Desde a 0.5.2.5, perguntas acadêmicas seguem um fluxo próprio: termos do tema (sem palavras do pedido, com radical e
+sem acentos) → trechos com metadados (disciplina/unidade/conteúdo/página) → ranking BM25F com limiar mínimo e foco
+de disciplina → resposta montada com as frases que respondem (definição, exemplo, relação). O formato interno das
+mensagens é Markdown + LaTeX; HTML do editor é convertido por `src/lib/richText.ts` e nunca executado.
+Detalhes, limites e opções de evolução: [`docs/IATLAS.md`](docs/IATLAS.md).
+
 ## Segurança
 
 - APIs externas opcionais (OpenAI/Anthropic); IATLAS funciona offline com motor local.

@@ -130,3 +130,66 @@ describe("ChatPanel — recuperação após falhas", () => {
     await waitFor(() => expect(box).not.toBeDisabled());
   });
 });
+
+describe("ChatPanel — experiência da conversa (0.5.2.5)", () => {
+  it("ATL-023: a pergunta aparece imediatamente e há indicador enquanto a IATLAS consulta", async () => {
+    api.appendAiMessage.mockResolvedValue({ id: "u1", createdAt: "1" });
+    let finish: (v: unknown) => void = () => undefined;
+    orchestrator.runAssistantTurn.mockReturnValue(new Promise((r) => (finish = r)));
+    renderChat();
+    await typeAndSend("O que é eletronegatividade?");
+    expect(await screen.findByText("O que é eletronegatividade?")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/Consultando seus materiais/);
+    await act(async () => {
+      finish({ content: "ok", sources: [], model: "iatlas-local", grounded: false });
+    });
+  });
+
+  it("ATL-035: resposta antiga com HTML literal é exibida formatada", async () => {
+    api.listAiConversations.mockResolvedValue([
+      { id: "conv-old", assistant: "iatlas", title: "Antiga", createdAt: "1", updatedAt: "1" },
+    ]);
+    api.listAiMessages.mockResolvedValue([
+      {
+        id: "a1",
+        conversationId: "conv-old",
+        role: "assistant",
+        content: "<h2>Uso da vírgula</h2><p>A vírgula separa termos.</p>",
+        createdAt: "1",
+      },
+    ]);
+    const { container } = renderChat();
+    fireEvent.click(await screen.findByText("Antiga"));
+    expect(await screen.findByRole("heading", { name: "Uso da vírgula" })).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/<h2>|<\/p>/);
+  });
+
+  it("fontes aparecem de forma discreta abaixo da resposta", async () => {
+    api.listAiConversations.mockResolvedValue([
+      { id: "conv-old", assistant: "iatlas", title: "Com fontes", createdAt: "1", updatedAt: "1" },
+    ]);
+    api.listAiMessages.mockResolvedValue([
+      {
+        id: "a1",
+        conversationId: "conv-old",
+        role: "assistant",
+        content: "A eletronegatividade é…",
+        sourcesJson: JSON.stringify([
+          {
+            type: "content",
+            id: "c1",
+            title: "Eletronegatividade",
+            subjectName: "Química",
+            unitName: "Ligações químicas",
+            href: "#/study/c1",
+          },
+        ]),
+        createdAt: "1",
+      },
+    ]);
+    renderChat();
+    fireEvent.click(await screen.findByText("Com fontes"));
+    const links = await screen.findAllByText("Química › Ligações químicas › Eletronegatividade");
+    expect(links.length).toBeGreaterThan(0);
+  });
+});

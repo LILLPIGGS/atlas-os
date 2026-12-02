@@ -1,4 +1,4 @@
-/** Conversation Engine — intenções, follow-ups e respostas sociais (IATLAS 0.5.1). */
+/** Conversation Engine — intenções, follow-ups e respostas sociais (IATLAS 0.5.2.5). */
 
 export type IntentKind =
   | "greeting"
@@ -18,6 +18,10 @@ export type IntentKind =
   | "search_notes"
   | "search_documents"
   | "follow_up"
+  | "define"
+  | "example"
+  | "compare"
+  | "deepen"
   | "ambiguous"
   | "out_of_scope"
   | "academic_general";
@@ -32,6 +36,10 @@ export type ConversationIntent = {
   reformat?: "shorter" | "bullets" | "explain_more";
   social: boolean;
   needsRetrieval: boolean;
+  /** Profundidade pedida: pergunta simples → resposta simples. */
+  depth?: "brief" | "normal" | "detailed";
+  /** O usuário pediu explicitamente fórmula/cálculo. */
+  wantsFormula?: boolean;
 };
 
 const STOP = new Set([
@@ -92,118 +100,187 @@ export function extractSubjectHint(q: string, knownNames: string[]): string | un
   return best;
 }
 
+const GREETING_RE =
+  /^(ola|oi|oie|hey|hello|eai|e ai|bom dia|boa tarde|boa noite|saudacoes|tudo bem|tudo bom)\b[\s,!.?]*/;
+const ATLAS_VOCAB =
+  /\b(atlas|iatlas|app|aplicativo|programa|biblioteca|pdfs?|backup|widget|widgets|flashcards?|tela|botao|menu|importar|exportar|configurac\w*|preferencias|lixeira|painel|dashboard|cronograma|central|atualizac\w*|instalador|chat|conversas?|cadastr\w*|sidebar|barra lateral|modo escuro|tema do app)\b/;
+
+/** Profundidade pedida pelo usuário ("um pouco" ≠ "em detalhes"). */
+function detectDepth(q: string): NonNullable<ConversationIntent["depth"]> {
+  if (
+    /\b(detalhad\w*|em detalhes?|aprofund\w*|explica(r)? melhor|explique melhor|mais detalhes|a fundo|completo|completa|passo a passo|tudo sobre|fala mais|me fala mais|elabor\w*)\b/.test(
+      q,
+    )
+  )
+    return "detailed";
+  if (
+    /\b(resumidamente|resumo|resuma|rapidamente|em poucas palavras|curto|curta|breve|brevemente|so a definicao|uma frase|sucinto|sucinta)\b/.test(
+      q,
+    ) ||
+    /^(o )?que (e|sao|significa)\b/.test(q)
+  )
+    return "brief";
+  return "normal";
+}
+
+/**
+ * Classificação de intenção (0.5.2.5). Ordem: social puro → sistema/versão (só com vocabulário do
+ * Atlas) → listagens explícitas → pedidos acadêmicos (comparar, exemplo, aprofundar, resumir,
+ * definir, explicar). Diferente da versão anterior, "Explique X" não é tratado como follow-up e
+ * "como funciona a ligação iônica" não vai para a ajuda do aplicativo.
+ */
 export function classifyIntent(
   raw: string,
   opts?: { knownSubjectNames?: string[] },
 ): ConversationIntent {
-  const q = normalizeQuery(raw);
+  const full = normalizeQuery(raw).replace(/\s+/g, " ");
   const subjectHint = extractSubjectHint(raw, opts?.knownSubjectNames ?? []);
 
-  if (/^(ola|olá|oi|hey|eai|e ai|bom dia|boa tarde|boa noite)\b/.test(q) || q === "ola" || q === "olá" || q === "oi") {
-    return { kind: "greeting", social: true, needsRetrieval: false };
+  // Cumprimento puro; se houver pergunta depois ("Oi, o que é X?"), classifica o resto.
+  const greet = full.match(GREETING_RE);
+  const q = greet ? full.slice(greet[0].length).trim() : full;
+  if (greet && q.replace(/[^a-z0-9]/g, "").length < 3) {
+    return { kind: "greeting", social: true, needsRetrieval: false, depth: "brief" };
   }
-  if (/^(tchau|ate logo|até logo|flw|falou)\b/.test(q)) {
-    return { kind: "farewell", social: true, needsRetrieval: false };
+  if (/^(tchau|ate logo|ate mais|flw|falou|adeus)\b/.test(q)) {
+    return { kind: "farewell", social: true, needsRetrieval: false, depth: "brief" };
   }
-  if (/^(obrigad[oa]|valeu|thanks|brigad[oa])\b/.test(q)) {
-    return { kind: "thanks", social: true, needsRetrieval: false };
-  }
-  if (
-    /o que voce (consegue|pode)|o que você (consegue|pode)|quem e voce|quem é você|suas capacidades|o que voce faz|o que você faz|suas limitacoes|suas limitações/.test(
-      q,
-    )
-  ) {
-    return { kind: "meta", social: false, needsRetrieval: true };
-  }
-  if (
-    /versao|versão|changelog|novidades|o que mudou|o que foi adicionado|proxima atualizacao|próxima atualização|roadmap|0\.5\.\d/.test(
-      q,
-    )
-  ) {
-    return { kind: "version_info", social: false, needsRetrieval: true };
-  }
-  if (
-    /como (eu )?testo|como validar|como verificar se|roteiro de teste|processamento de pdfs foi corrigido|como confirmo/.test(
-      q,
-    )
-  ) {
-    return { kind: "validation_help", social: false, needsRetrieval: true };
-  }
-  if (
-    /como (funciona|uso|adicionar|adiciono|organizar|organizo|encontrar|encontrou|utilizo)|onde (fico|fica|encontro|acho)|central de duvidas|central de dúvidas|ajuda do atlas|configuracoes|configurações/.test(
-      q,
-    )
-  ) {
-    return { kind: "system_help", social: false, needsRetrieval: true };
+  if (/^(muito )?(obrigad[oa]|valeu|thanks|brigad[oa]|agradeco)\b/.test(q) && q.split(" ").length <= 6) {
+    return { kind: "thanks", social: true, needsRetrieval: false, depth: "brief" };
   }
 
-  // Follow-ups
-  const ordinalMatch = q.match(/\b(primeiro|segunda?|terceir[oa]|quart[oa]|quint[oa]|1[oº]?|2[oº]?|3[oº]?|4[oº]?|5[oº]?)\b/);
+  const depth = detectDepth(q);
+  const base = { social: false, needsRetrieval: true, subjectHint, depth } as const;
+
   if (
-    /^(e )?(agora )?(resume|resuma|explica|explique|detalha)/.test(q) ||
-    /^(explica|explique) melhor/.test(q) ||
-    /resume (a|o) (resposta|anterior)/.test(q) ||
-    /em tres topicos|em três tópicos|em 3 topicos/.test(q) ||
-    /quais (sao|são) as formulas|e as formulas|e as fórmulas/.test(q) ||
-    /de qual pagina|de qual página/.test(q) ||
-    /o (primeiro|segundo|terceiro)|a (primeira|segunda|terceira)/.test(q) ||
-    (/^(e )\w+/.test(q) && ordinalMatch)
+    /o que (voce|vc) (consegue|pode|sabe)|quem (e|eh) (voce|vc)|suas (capacidades|funcoes|limitacoes)|o que (voce|vc) faz|como (voce|vc) funciona|voce (usa|e) (uma )?(ia|internet|chatgpt|gpt|claude)|quais sao suas limitacoes/.test(
+      q,
+    )
   ) {
-    let ordinal: number | undefined;
-    if (/primeiro|1[oº]?|primeira/.test(q)) ordinal = 1;
-    else if (/segundo|2[oº]?|segunda/.test(q)) ordinal = 2;
-    else if (/terceir|3[oº]?/.test(q)) ordinal = 3;
-    else if (/quart|4[oº]?/.test(q)) ordinal = 4;
-    else if (/quint|5[oº]?/.test(q)) ordinal = 5;
+    return { kind: "meta", ...base };
+  }
+  if (
+    /\b(versao|changelog|novidades|o que mudou|o que foi adicionado|proxima atualizacao|roadmap)\b|\b0\.5\.\d/.test(q) &&
+    !/\bversao (de|da|do) (um|uma|o|a)\b/.test(q)
+  ) {
+    return { kind: "version_info", ...base };
+  }
+  if (
+    /como (eu )?(testo|testar|valido|validar|verifico|confirmo)|roteiro de teste|processamento de pdfs? foi corrigido/.test(q) &&
+    ATLAS_VOCAB.test(q)
+  ) {
+    return { kind: "validation_help", ...base };
+  }
+  if (
+    (/como (funciona|uso|usar|adiciono|adicionar|organizo|organizar|encontro|encontrar|utilizo|importo|importar|exporto|exportar|apago|excluo|restauro|crio|criar|faco|configuro)|onde (fica|encontro|acho|vejo)|da pra|e possivel/.test(
+      q,
+    ) &&
+      ATLAS_VOCAB.test(q)) ||
+    /central de duvidas|ajuda do atlas/.test(q)
+  ) {
+    return { kind: "system_help", ...base };
+  }
+
+  // Follow-up ordinal sobre uma lista da resposta anterior ("resuma o segundo").
+  const ordinalWord = q.match(/\b(?:o|a) (primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa])\b/);
+  if (ordinalWord && /^(e )?(agora )?(resum|explic|detalh|abr|mostr|fal|e |o |a )/.test(q)) {
+    const w = ordinalWord[1];
+    const ordinal = w.startsWith("primeir")
+      ? 1
+      : w.startsWith("segund")
+        ? 2
+        : w.startsWith("terceir")
+          ? 3
+          : w.startsWith("quart")
+            ? 4
+            : 5;
     let reformat: ConversationIntent["reformat"];
-    if (/explica melhor|explique melhor|detalha/.test(q)) reformat = "explain_more";
-    else if (/tres topicos|três tópicos|3 topicos|lista/.test(q)) reformat = "bullets";
-    else if (/resume|resuma|mais curto/.test(q)) reformat = "shorter";
+    if (/explica melhor|explique melhor|detalh/.test(q)) reformat = "explain_more";
+    else if (/topicos|lista/.test(q)) reformat = "bullets";
+    else if (/resum|mais curto/.test(q)) reformat = "shorter";
+    return { kind: "follow_up", ...base, ordinal, reformat };
+  }
+
+  // Listagens explícitas do acervo.
+  const listVerb = /\b(quais|liste|listar|lista|mostre|mostrar|mostra|quantas|quantos)\b/;
+  if (
+    /(estou estudando|em estudo|em andamento|cursando|materias atuais|disciplinas atuais|o que tenho para estudar|conteudos em andamento)/.test(
+      q,
+    )
+  ) {
+    return { kind: "list_studying", ...base };
+  }
+  if (/\bunidades\b/.test(q) && (listVerb.test(q) || /^unidades\b/.test(q) || /\b(existem|tem|ha)\b/.test(q))) {
+    return { kind: "list_units", ...base };
+  }
+  if (
+    /\b(disciplinas|materias)\b/.test(q) &&
+    (listVerb.test(q) || /\b(minhas|meus|tenho|cadastrad\w*)\b/.test(q))
+  ) {
+    return { kind: "list_subjects", ...base };
+  }
+  if (/\b(conteudos|aulas)\b/.test(q) && (listVerb.test(q) || /\b(tenho|cadastrad\w*)\b/.test(q))) {
+    return { kind: "list_contents", ...base };
+  }
+  if (/\bformulas\b/.test(q) && (listVerb.test(q) || /\b(minhas|tenho|cadastrad\w*|anotad\w*)\b/.test(q))) {
+    return { kind: "list_formulas", ...base };
+  }
+  if (
+    /\b(pdfs?|documentos?|apostilas?|livros?)\b/.test(q) &&
+    /\b(pagina|no pdf|na apostila|no documento|nos documentos|nos pdfs|no livro|nas apostilas)\b/.test(q)
+  ) {
+    return { kind: "search_documents", ...base };
+  }
+
+  // Pedidos acadêmicos.
+  const wantsFormula = /\bformula\b|\bequacao\b|\bcomo (se )?calcul/.test(q);
+  if (
+    /\bdiferenc\w* entre\b|\bcompar\w*|\bversus\b|\bvs\.?\s|\brelac\w* entre\b|\brelac\w* (disso|dele|dela|desse|dessa|deste|desta|com)\b|\bqual a relac|\btem a ver\b|\bdiferencia\w*|\bse relacion\w*|\bem que (se )?difer/.test(
+      q,
+    )
+  ) {
+    return { kind: "compare", ...base, wantsFormula };
+  }
+  if (/\b(exemplo|exemplos|exemplifi\w*|caso pratico|aplicac\w* pratica|na pratica)\b/.test(q)) {
+    return { kind: "example", ...base, wantsFormula };
+  }
+  if (
+    /^(e )?(me )?(explica|explique|fala|detalha|aprofunda|elabora)( (isso|melhor|mais))*[\s?!.]*$/.test(q) ||
+    /\b(explica(r)? melhor|explique melhor|mais detalhes|aprofund\w*|nao entendi|como assim|pode elaborar|fala mais|me fala mais|continua|continue)\b/.test(
+      q,
+    )
+  ) {
+    return { kind: "deepen", ...base, depth: "detailed", wantsFormula };
+  }
+  if (/\b(resum\w*|sintetiz\w*|principais pontos|pontos principais|em topicos)\b/.test(q)) {
     return {
-      kind: "follow_up",
-      social: false,
-      needsRetrieval: true,
-      ordinal,
-      reformat,
-      subjectHint,
+      kind: "summarize_notes",
+      ...base,
+      depth: depth === "detailed" ? "detailed" : "brief",
+      wantsFormula,
     };
   }
-
-  if (/formula|fórmula/.test(q)) {
-    return { kind: "list_formulas", social: false, needsRetrieval: true, subjectHint };
-  }
-  if (/resum|anota/.test(q) && /resum|principais|pontos/.test(q)) {
-    return { kind: "summarize_notes", social: false, needsRetrieval: true, subjectHint };
-  }
-  if (/pdf|documento|apostila|pagina|página/.test(q)) {
-    return { kind: "search_documents", social: false, needsRetrieval: true, subjectHint };
-  }
-  if (/explic|como funciona|o que e |o que é /.test(q)) {
-    return { kind: "explain", social: false, needsRetrieval: true, subjectHint };
-  }
-  if (/unidade/.test(q)) {
-    return { kind: "list_units", social: false, needsRetrieval: true, subjectHint };
-  }
   if (
-    /estudando|em estudo|em andamento|cursando|materias atuais|matérias atuais|disciplinas atuais|o que tenho para estudar|conteudos em andamento|conteúdos em andamento/.test(
+    /^(e )?(o )?que (e|eh|sao|significa)\b|\bo que (e|eh|sao)\b|\bo que significa\b|\bsignificado de\b|\bdefin\w*|\bconceito de\b|\bquem (foi|e)\b/.test(
       q,
     )
   ) {
-    return { kind: "list_studying", social: false, needsRetrieval: true, subjectHint };
+    return { kind: "define", ...base, wantsFormula };
   }
-  if (/disciplina|materia|matéria/.test(q)) {
-    return { kind: "list_subjects", social: false, needsRetrieval: true, subjectHint };
+  if (
+    /\bexplic\w*|\bcomo funciona\b|\bpor ?que\b|\bcomo (ocorre|acontece|se forma|se calcula|calcular|resolver|resolvo|determinar)\b|\bfale sobre\b|\bfala sobre\b|\bme fala\b/.test(
+      q,
+    )
+  ) {
+    return { kind: "explain", ...base, wantsFormula };
   }
-  if (/conteudo|conteúdo|aula/.test(q)) {
-    return { kind: "list_contents", social: false, needsRetrieval: true, subjectHint };
+  if (/\b(disciplina|materia)\b/.test(q) && listVerb.test(q)) {
+    return { kind: "list_subjects", ...base };
   }
-  if (/anota|resumo|conceito/.test(q)) {
-    return { kind: "search_notes", social: false, needsRetrieval: true, subjectHint };
+  if (q.replace(/[^a-z0-9]/g, "").length < 3) {
+    return { kind: "ambiguous", social: false, needsRetrieval: false, depth: "brief" };
   }
-  if (q.length < 3) {
-    return { kind: "ambiguous", social: false, needsRetrieval: false };
-  }
-  return { kind: "academic_general", social: false, needsRetrieval: true, subjectHint };
+  return { kind: "academic_general", ...base, wantsFormula };
 }
 
 export function socialReply(kind: IntentKind): string {

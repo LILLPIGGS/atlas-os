@@ -7,6 +7,7 @@ const SEMVER_TO_PUBLIC: Record<string, string> = {
   "0.5.5": "0.5.2.1",
   "0.5.6": "0.5.2.2",
   "0.5.7": "0.5.2.2",
+  "0.5.8": "0.5.2.5",
 };
 
 /** Extrai "0.5.2.2" de notes tipo "Atlas 0.5.2.2". */
