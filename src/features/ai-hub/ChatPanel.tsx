@@ -25,6 +25,7 @@ import { useToast } from "@/components/ui/Toast";
 import { SafeMarkdown } from "@/components/SafeMarkdown";
 import { errorMessage, isAbortError } from "@/lib/errors";
 import type { Course, Subject, Unit } from "@/types/models";
+import type { IatlasDraftState } from "@/domain/doubtActions";
 import "katex/dist/katex.min.css";
 
 const SOURCE_LABEL: Record<AiSource["type"], string> = {
@@ -86,13 +87,19 @@ const SUGGESTIONS = [
   "Como testar a leitura de PDFs?",
 ];
 
-export function ChatPanel() {
+export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftState | null } = {}) {
   const toast = useToast();
+  /**
+   * "Perguntar ao IATLAS" a partir de uma dúvida (0.5.2.6): abre uma conversa nova com a mensagem
+   * pronta no campo, editável, com o escopo acadêmico aplicado. Nunca envia sozinho.
+   */
+  const draftRef = useRef<IatlasDraftState | null>(initialDraft);
+  const [draftOrigin, setDraftOrigin] = useState(initialDraft?.iatlasOrigin ?? null);
   const [assistant, setAssistant] = useState<AssistantId>("iatlas");
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialDraft?.iatlasDraft ?? "");
   const [streaming, setStreaming] = useState("");
   const [busy, setBusy] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -106,7 +113,7 @@ export function ChatPanel() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
-  const [scope, setScope] = useState<AiContextScope>({ mode: "all" });
+  const [scope, setScope] = useState<AiContextScope>(initialDraft?.iatlasScope ?? { mode: "all" });
 
   const reloadConversations = async (a = assistant) => {
     const rows = (await api.listAiConversations(a)) as ChatConversation[];
@@ -130,7 +137,17 @@ export function ChatPanel() {
   useEffect(() => {
     void (async () => {
       const rows = await reloadConversations(assistant);
-      if (rows[0]) {
+      if (draftRef.current) {
+        // Rascunho vindo de uma dúvida: começa uma conversa nova (criada só ao enviar).
+        draftRef.current = null;
+        setActiveId(null);
+        setMessages([]);
+        window.setTimeout(() => {
+          const box = document.getElementById("atlas-chat-composer") as HTMLTextAreaElement | null;
+          box?.focus();
+          box?.setSelectionRange(box.value.length, box.value.length);
+        }, 0);
+      } else if (rows[0]) {
         setActiveId(rows[0].id);
       } else {
         setActiveId(null);
@@ -507,7 +524,26 @@ export function ChatPanel() {
         </div>
 
         <div className="border-t border-[var(--color-border-subtle)] p-3">
+          {draftOrigin && (
+            <div
+              role="status"
+              className="mb-2 flex items-center justify-between gap-2 rounded-md bg-[var(--color-bg-soft)] px-2 py-1 text-xs text-[var(--color-text-muted)]"
+            >
+              <span>
+                Dúvida de “{draftOrigin.contentTitle ?? "anotação"}”. Revise a mensagem e envie quando
+                quiser.
+              </span>
+              <button
+                type="button"
+                className="shrink-0 underline"
+                onClick={() => setDraftOrigin(null)}
+              >
+                Ocultar
+              </button>
+            </div>
+          )}
           <Textarea
+            id="atlas-chat-composer"
             rows={3}
             value={input}
             disabled={busy}

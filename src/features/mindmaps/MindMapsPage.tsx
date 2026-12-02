@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GitBranch, Plus, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "@/services/api";
 import type { MindMap } from "@/services/db/browserV40";
 import { Button } from "@/components/ui/Button";
@@ -112,6 +113,20 @@ export function MindMapsPage() {
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
+
+  // Aberto a partir de "Praticar este conteúdo" (0.5.2.6): /tools/mindmaps?map=ID
+  const [params] = useSearchParams();
+  const wantedMap = params.get("map");
+  const openedFromParam = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wantedMap || openedFromParam.current === wantedMap) return;
+    const m = maps.find((x) => x.id === wantedMap);
+    if (m) {
+      openedFromParam.current = wantedMap;
+      openMap(m);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maps, wantedMap]);
 
   const selectedNodes =
     selection?.kind === "nodes"

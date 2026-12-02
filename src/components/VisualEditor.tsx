@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -34,6 +35,42 @@ import { mdToEditorHtml } from "@/lib/mdBridge";
 import { FormulaModal } from "@/components/FormulaModal";
 import { DoubtMark } from "@/components/editor/DoubtMark";
 
+/** Operações sobre as marcações de dúvida, expostas para a página (0.5.2.6). */
+export type DoubtMarkController = {
+  /** Remove só o destaque da dúvida; o texto da anotação fica intacto. */
+  removeDoubtMark: (doubtId: string) => boolean;
+  /** Rola até a marcação e a destaca brevemente. */
+  focusDoubt: (doubtId: string) => boolean;
+};
+
+/** Intervalos do documento marcados com a dúvida `doubtId`. */
+export function doubtMarkRanges(editor: Editor, doubtId: string): { from: number; to: number }[] {
+  const ranges: { from: number; to: number }[] = [];
+  editor.state.doc.descendants((node, pos) => {
+    if (!node.isText) return;
+    if (node.marks.some((m) => m.type.name === "doubtMark" && m.attrs.doubtId === doubtId)) {
+      const last = ranges[ranges.length - 1];
+      if (last && last.to === pos) last.to = pos + node.nodeSize;
+      else ranges.push({ from: pos, to: pos + node.nodeSize });
+    }
+  });
+  return ranges;
+}
+
+export function removeDoubtMarkById(editor: Editor, doubtId: string): boolean {
+  const ranges = doubtMarkRanges(editor, doubtId);
+  const type = editor.schema.marks.doubtMark;
+  if (!ranges.length || !type) return false;
+  // Remove só a marca desta dúvida: outra dúvida sobreposta ao mesmo trecho continua marcada.
+  const mark = type.create({ doubtId });
+  let tr = editor.state.tr;
+  for (const r of ranges) {
+    tr = tr.removeMark(r.from, r.to, mark);
+  }
+  editor.view.dispatch(tr);
+  return true;
+}
+
 export function VisualEditor({
   value,
   onChange,
@@ -41,6 +78,8 @@ export function VisualEditor({
   className,
   onAddDoubt,
   hideDoubtMarks = false,
+  onDoubtClick,
+  doubtController,
 }: {
   value: string;
   onChange: (html: string) => void;
@@ -49,8 +88,21 @@ export function VisualEditor({
   /** Quando o usuário pede "Adicionar dúvida" sobre a seleção. */
   onAddDoubt?: (selectedText: string, applyMark: (doubtId: string) => void) => void;
   hideDoubtMarks?: boolean;
+  /** Clique (ou Shift+F10) numa marcação de dúvida: posição na tela para o menu. */
+  onDoubtClick?: (doubtId: string, anchor: { top: number; left: number; bottom: number }) => void;
+  doubtController?: React.MutableRefObject<DoubtMarkController | null>;
 }) {
   const [formulaOpen, setFormulaOpen] = useState(false);
+  const doubtClickRef = useRef(onDoubtClick);
+  doubtClickRef.current = onDoubtClick;
+  const openDoubtMenuFor = (el: Element | null | undefined) => {
+    const mark = el?.closest?.("mark[data-doubt-id]");
+    const id = mark?.getAttribute("data-doubt-id");
+    if (!mark || !id || !doubtClickRef.current) return false;
+    const r = mark.getBoundingClientRect();
+    doubtClickRef.current(id, { top: r.top, left: r.left, bottom: r.bottom });
+    return true;
+  };
   const [bubble, setBubble] = useState<{ top: number; left: number; text: string } | null>(null);
 
   const editor = useEditor({
@@ -77,6 +129,22 @@ export function VisualEditor({
         ),
       },
       handleDOMEvents: {
+        click: (view, event) => {
+          // Só abre o menu num clique simples (sem seleção de texto em andamento).
+          if (!view.state.selection.empty) return false;
+          return openDoubtMenuFor(event.target as Element);
+        },
+        keydown: (view, event) => {
+          // Acessibilidade: Shift+F10 ou tecla de menu com o cursor dentro de uma dúvida.
+          if (!(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return false;
+          const at = view.domAtPos(view.state.selection.from);
+          const node = at.node.nodeType === 3 ? at.node.parentElement : (at.node as Element);
+          if (openDoubtMenuFor(node)) {
+            event.preventDefault();
+            return true;
+          }
+          return false;
+        },
         contextmenu: (view, event) => {
           const sel = view.state.selection;
           const text = view.state.doc.textBetween(sel.from, sel.to, " ").trim();
@@ -137,6 +205,30 @@ export function VisualEditor({
     if (!editor) return;
     editor.view.dom.classList.toggle("atlas-hide-doubts", !!hideDoubtMarks);
   }, [hideDoubtMarks, editor]);
+
+  useEffect(() => {
+    if (!doubtController) return;
+    if (!editor) {
+      doubtController.current = null;
+      return;
+    }
+    doubtController.current = {
+      removeDoubtMark: (id) => removeDoubtMarkById(editor, id),
+      focusDoubt: (id) => {
+        const ranges = doubtMarkRanges(editor, id);
+        if (!ranges.length) return false;
+        editor.commands.setTextSelection(ranges[0].from);
+        const el = editor.view.dom.querySelector(`mark[data-doubt-id="${CSS.escape(id)}"]`);
+        el?.scrollIntoView({ block: "center", behavior: "smooth" });
+        el?.classList.add("atlas-doubt-flash");
+        window.setTimeout(() => el?.classList.remove("atlas-doubt-flash"), 1800);
+        return true;
+      },
+    };
+    return () => {
+      doubtController.current = null;
+    };
+  }, [editor, doubtController]);
 
   if (!editor) return null;
 

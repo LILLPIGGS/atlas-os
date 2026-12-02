@@ -505,6 +505,32 @@ export const api = {
     isTauri()
       ? call<import("@/types/v2").StatsPayload>("get_stats", { subjectId, days })
       : browserApi.getStats(subjectId, days),
+  // ---- 0.5.2.6 Study Flow: sessões, domínio, relações, navegação ----
+  // Regras de domínio ficam no host (Rust). No modo navegador estas funções não existem:
+  // a interface mostra que o recurso só funciona no aplicativo instalado.
+  startStudySession: (kind: import("@/types/study").StudySessionKind, contentId: string | null, itemIds: string[]) =>
+    call<import("@/types/study").StudySession>("start_study_session", { kind, contentId, itemIds }),
+  recordSessionAnswer: (input: {
+    sessionId: string;
+    itemId: string;
+    rating?: "again" | "hard" | "good" | "easy";
+    isCorrect?: boolean;
+    answerGiven?: string;
+  }) => call<import("@/types/study").SessionAnswerResult>("record_session_answer", { input }),
+  finishStudySession: (sessionId: string, endedEarly: boolean) =>
+    call<import("@/types/study").SessionSummary>("finish_study_session", { sessionId, endedEarly }),
+  getStudySessionSummary: (sessionId: string) =>
+    call<import("@/types/study").SessionSummary>("get_study_session_summary", { sessionId }),
+  listRelatedMaterials: (contentId: string) =>
+    isTauri()
+      ? call<import("@/types/study").RelatedMaterials>("list_related_materials", { contentId })
+      : browserRelatedMaterials(contentId),
+  linkMaterials: (input: import("@/types/study").LinkInput) => call<string>("link_materials", { input }),
+  unlinkMaterial: (id: string) => call<void>("unlink_material", { id }),
+  getContentNeighbors: (contentId: string) =>
+    isTauri()
+      ? call<import("@/types/study").ContentNeighbors>("get_content_neighbors", { contentId })
+      : browserContentNeighbors(contentId),
   getAppVersion: () =>
     isTauri() ? call<string>("get_app_version") : Promise.resolve("0.4.0-web"),
   logUpdateCheck: (input: {
@@ -917,3 +943,38 @@ export const api = {
       ? call<void>("clear_knowledge_vectors_for_library", { libraryItemId })
       : Promise.resolve(browserKnowledge.clearLibrary(libraryItemId)),
 };
+
+/** Modo navegador: só a associação direta por conteúdo (sem tabela de relações). */
+async function browserRelatedMaterials(contentId: string): Promise<import("@/types/study").RelatedMaterials> {
+  const content = await browserApi.getContent(contentId);
+  const exercises = content ? await browserApi.listExercises(content.subjectId, contentId) : [];
+  const cards = await browserApi.listFlashcards();
+  return {
+    contentId,
+    exerciseIds: exercises.map((e) => e.id),
+    flashcardIds: cards.filter((c) => c.contentId === contentId).map((c) => c.id),
+    mindMaps: [],
+    doubtIds: [],
+  };
+}
+
+async function browserContentNeighbors(contentId: string): Promise<import("@/types/study").ContentNeighbors> {
+  const content = await browserApi.getContent(contentId);
+  if (!content) throw new Error("Conteúdo não encontrado");
+  const { sortByAcademicOrder } = await import("@/domain/academicOrder");
+  const list = sortByAcademicOrder(
+    (await browserApi.listContents(content.subjectId)).filter((c) =>
+      content.unitId ? c.unitId === content.unitId : !c.unitId,
+    ),
+  );
+  const index = Math.max(0, list.findIndex((c) => c.id === contentId));
+  const pick = (c?: Content) => (c ? { id: c.id, title: c.title } : null);
+  return {
+    subjectId: content.subjectId,
+    unitId: content.unitId ?? null,
+    index,
+    total: list.length,
+    previous: pick(list[index - 1]),
+    next: pick(list[index + 1]),
+  };
+}

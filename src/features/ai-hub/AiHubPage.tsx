@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/appVersion";
 import { ChatPanel } from "./ChatPanel";
 import { AiImportPanel } from "./AiImportPanel";
+import { readIatlasDraftState } from "@/domain/doubtActions";
 
 const TABS = [
   { id: "chat", label: "Assistentes" },
@@ -11,7 +13,16 @@ const TABS = [
 ] as const;
 
 export function AiHubPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Rascunho de "Perguntar ao IATLAS" (lido uma vez; o estado da navegação é limpo em seguida
+  // para que voltar/recarregar não preencha a mensagem de novo).
+  const [draft] = useState(() => readIatlasDraftState(location.state));
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("chat");
+  useEffect(() => {
+    if (location.state && draft) navigate(location.pathname + location.search, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="space-y-4">
@@ -41,7 +52,7 @@ export function AiHubPage() {
           </button>
         ))}
       </div>
-      {tab === "chat" ? <ChatPanel /> : <AiImportPanel />}
+      {tab === "chat" ? <ChatPanel initialDraft={draft} /> : <AiImportPanel />}
     </div>
   );
 }

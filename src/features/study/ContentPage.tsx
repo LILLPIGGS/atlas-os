@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  BookCopy,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
+  CornerLeftUp,
+  Dumbbell,
   Eye,
   EyeOff,
   GitCompare,
   HelpCircle,
+  Network,
   Trash2,
 } from "lucide-react";
 import { api } from "@/services/api";
@@ -17,7 +21,12 @@ import { MASTERY_LABELS } from "@/types/models";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Markdown } from "@/components/Markdown";
-import { VisualEditor } from "@/components/VisualEditor";
+import { VisualEditor, type DoubtMarkController } from "@/components/VisualEditor";
+import { DoubtMarkMenu, type DoubtMenuAction } from "./DoubtMarkMenu";
+import { doubtDetailPath, iatlasDraftState } from "@/domain/doubtActions";
+import { sortByAcademicOrder } from "@/domain/academicOrder";
+import type { RelatedMaterials } from "@/types/study";
+import { isTauri } from "@/lib/utils";
 import { ContentVersionCompare } from "@/components/ContentVersionCompare";
 import { MasteryBadge } from "@/components/MasteryBadge";
 import { BackButton } from "@/components/BackButton";
@@ -57,6 +66,13 @@ export function ContentPage() {
   const [doubtQuestion, setDoubtQuestion] = useState("");
   const [pendingDoubts, setPendingDoubts] = useState(0);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [related, setRelated] = useState<RelatedMaterials | null>(null);
+  const [doubtMenu, setDoubtMenu] = useState<{
+    doubtId: string;
+    anchor: { top: number; left: number; bottom: number };
+  } | null>(null);
+  const [removeDoubtId, setRemoveDoubtId] = useState<string | null>(null);
+  const doubtCtl = useRef<DoubtMarkController | null>(null);
   const timer = useRef<number | null>(null);
   const startedOnce = useRef<string | null>(null);
 
@@ -74,10 +90,15 @@ export function ContentPage() {
       if (c.unitId) setUnit(await api.getUnit(c.unitId));
       else setUnit(null);
       const all = await api.listContents(c.subjectId);
-      const sib = all
-        .filter((x) => (c.unitId ? x.unitId === c.unitId : !x.unitId))
-        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      // Ordem acadêmica cadastrada (posição → criação → id), a mesma do host.
+      const sib = sortByAcademicOrder(
+        all.filter((x) => (c.unitId ? x.unitId === c.unitId : !x.unitId)),
+      );
       setSiblings(sib);
+      api
+        .listRelatedMaterials(c.id)
+        .then(setRelated)
+        .catch(() => setRelated(null));
       const doubts = await api.listDoubts({ contentId: c.id, status: "pending" });
       setPendingDoubts(doubts.length);
       setErrorDetail(null);
@@ -110,6 +131,19 @@ export function ContentPage() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // "Ir para o trecho" (Caderno de Dúvidas / volta da dúvida): rola até a marcação.
+  const focusDoubtParam = search.get("doubt");
+  useEffect(() => {
+    if (!content || !focusDoubtParam) return;
+    const t = window.setTimeout(() => {
+      if (doubtCtl.current && !doubtCtl.current.focusDoubt(focusDoubtParam)) {
+        toast.push("A marcação desta dúvida não está nesta seção da anotação.", "info");
+      }
+    }, 250);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [content?.id, focusDoubtParam, tab]);
 
   const index = useMemo(
     () => (content ? siblings.findIndex((s) => s.id === content.id) : -1),
@@ -155,6 +189,97 @@ export function ContentPage() {
       return;
     }
     navigate(`/study/${target.id}`);
+  };
+
+  /** Salva as anotações antes de sair da página. false = falhou (fica na página). */
+  const saveBeforeLeaving = async (): Promise<boolean> => {
+    if (!content) return false;
+    if (timer.current) window.clearTimeout(timer.current);
+    try {
+      await flushSave(content);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const onDoubtAction = async (action: DoubtMenuAction) => {
+    const menu = doubtMenu;
+    setDoubtMenu(null);
+    if (!menu || !content) return;
+    if (action === "remove") {
+      setRemoveDoubtId(menu.doubtId);
+      return;
+    }
+    if (!(await saveBeforeLeaving())) return;
+    if (action === "open") {
+      navigate(
+        doubtDetailPath(menu.doubtId, `/study/${content.id}?section=${tab}&doubt=${menu.doubtId}`),
+      );
+      return;
+    }
+    // Perguntar ao IATLAS: mensagem editável + contexto interno; nada é enviado sozinho.
+    let selectedText = "";
+    let question: string | null = null;
+    try {
+      const doubts = await api.listDoubts({ contentId: content.id });
+      const d = doubts.find((x) => x.id === menu.doubtId);
+      selectedText = d?.selectedText ?? "";
+      question = d?.question ?? null;
+    } catch {
+      /* usa o texto da marcação */
+    }
+    if (!selectedText) {
+      selectedText =
+        document.querySelector(`mark[data-doubt-id="${CSS.escape(menu.doubtId)}"]`)
+          ?.textContent ?? "";
+    }
+    navigate("/ai", {
+      state: iatlasDraftState(
+        {
+          selectedText,
+          question,
+          courseId: subject?.courseId,
+          subjectId: content.subjectId,
+          unitId: content.unitId,
+          contentId: content.id,
+          subjectName: subject?.name,
+          unitName: unit?.name,
+          contentTitle: content.title,
+        },
+        menu.doubtId,
+      ),
+    });
+  };
+
+  const removeDoubtMark = async (alsoDelete: boolean) => {
+    const doubtId = removeDoubtId;
+    setRemoveDoubtId(null);
+    if (!doubtId) return;
+    const removed = doubtCtl.current?.removeDoubtMark(doubtId) ?? false;
+    if (!removed) {
+      toast.push("Não encontrei a marcação nesta seção.", "error");
+      return;
+    }
+    if (!alsoDelete) {
+      toast.push("Marcação removida. A dúvida continua no Caderno de Dúvidas.");
+      return;
+    }
+    try {
+      await api.deleteDoubt(doubtId);
+      setPendingDoubts((n) => Math.max(0, n - 1));
+      toast.push("Marcação removida e dúvida excluída");
+    } catch (e) {
+      toast.push(
+        `A marcação foi removida, mas a dúvida não pôde ser excluída: ${e instanceof Error ? e.message : String(e)}`,
+        "error",
+      );
+    }
+  };
+
+  const startPractice = async (kind: "exercises" | "flashcards") => {
+    if (!content || !(await saveBeforeLeaving())) return;
+    navigate(`/study/session?kind=${kind}&content=${content.id}`);
   };
 
   const saveAndAdvance = async () => {
@@ -348,6 +473,17 @@ export function ContentPage() {
             >
               Próxima aula <ChevronRight size={14} />
             </Button>
+            {unit && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  if (await saveBeforeLeaving()) navigate(`/units/${unit.id}`);
+                }}
+              >
+                <CornerLeftUp size={14} /> Voltar à unidade
+              </Button>
+            )}
           </div>
           <div className="mt-2 grid gap-1 text-xs text-[var(--color-text-muted)] sm:grid-cols-2">
             <div>{prev ? `← ${prev.title}` : "—"}</div>
@@ -462,7 +598,54 @@ export function ContentPage() {
             setDoubtQuestion("");
             setDoubtDraft({ text, applyMark });
           }}
+          onDoubtClick={(doubtId, anchor) => setDoubtMenu({ doubtId, anchor })}
+          doubtController={doubtCtl}
         />
+      </section>
+
+      <section
+        aria-label="Praticar este conteúdo"
+        className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4"
+      >
+        <h3 className="mb-1 text-sm font-semibold">Praticar este conteúdo</h3>
+        <p className="mb-3 text-xs text-[var(--color-text-muted)]">
+          Só aparecem materiais associados a “{content.title}”.
+        </p>
+        {!related ? (
+          <p className="text-xs text-[var(--color-text-faint)]">
+            {isTauri() ? "Carregando materiais relacionados…" : "Disponível no aplicativo instalado."}
+          </p>
+        ) : related.exerciseIds.length + related.flashcardIds.length + related.mindMaps.length ===
+          0 ? (
+          <p className="text-sm text-[var(--color-text-muted)]">
+            Ainda não há exercícios, flashcards ou mapas mentais associados a este conteúdo.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {related.exerciseIds.length > 0 && (
+              <Button size="sm" variant="primary" onClick={() => void startPractice("exercises")}>
+                <Dumbbell size={14} /> Exercícios relacionados ({related.exerciseIds.length})
+              </Button>
+            )}
+            {related.flashcardIds.length > 0 && (
+              <Button size="sm" onClick={() => void startPractice("flashcards")}>
+                <BookCopy size={14} /> Revisar flashcards ({related.flashcardIds.length})
+              </Button>
+            )}
+            {related.mindMaps.map((m) => (
+              <Button
+                key={m.id}
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  if (await saveBeforeLeaving()) navigate(`/tools/mindmaps?map=${m.id}`);
+                }}
+              >
+                <Network size={14} /> {m.title}
+              </Button>
+            ))}
+          </div>
+        )}
       </section>
 
       <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
@@ -577,6 +760,55 @@ export function ContentPage() {
         </div>
       )}
 
+      {doubtMenu && (
+        <DoubtMarkMenu
+          anchor={doubtMenu.anchor}
+          onAction={(a) => void onDoubtAction(a)}
+          onClose={() => setDoubtMenu(null)}
+        />
+      )}
+
+      {removeDoubtId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="remove-doubt-title"
+          onKeyDown={(e) => e.key === "Escape" && setRemoveDoubtId(null)}
+        >
+          <div className="w-full max-w-md space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 shadow-xl">
+            <h3 id="remove-doubt-title" className="font-semibold">
+              Remover marcação
+            </h3>
+            <p className="text-sm text-[var(--color-text-muted)]">
+              O texto da anotação não muda: só o destaque amarelo sai.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button variant="primary" autoFocus onClick={() => void removeDoubtMark(false)}>
+                Remover só a marcação (manter a dúvida no caderno)
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Excluir também a dúvida do Caderno de Dúvidas? A pergunta e a explicação registradas deixam de aparecer e não podem ser restauradas pela Lixeira.",
+                    )
+                  ) {
+                    void removeDoubtMark(true);
+                  }
+                }}
+              >
+                Remover a marcação e excluir a dúvida
+              </Button>
+              <Button variant="ghost" onClick={() => setRemoveDoubtId(null)}>
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {finishOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-lg space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-4 shadow-xl">
@@ -598,8 +830,20 @@ export function ContentPage() {
                 </Button>
               )}
               <Button onClick={() => navigate("/doubts")}>Caderno de Dúvidas</Button>
-              <Button onClick={() => navigate("/exercises")}>Exercícios</Button>
-              <Button onClick={() => navigate("/flashcards")}>Flashcards</Button>
+              {related && related.exerciseIds.length > 0 ? (
+                <Button onClick={() => void startPractice("exercises")}>
+                  Exercícios desta aula
+                </Button>
+              ) : (
+                <Button onClick={() => navigate("/exercises")}>Exercícios</Button>
+              )}
+              {related && related.flashcardIds.length > 0 ? (
+                <Button onClick={() => void startPractice("flashcards")}>
+                  Flashcards desta aula
+                </Button>
+              ) : (
+                <Button onClick={() => navigate("/flashcards")}>Flashcards</Button>
+              )}
               <Button onClick={() => setFinishOpen(false)}>Fechar</Button>
             </div>
           </div>

@@ -298,6 +298,11 @@ mark.atlas-doubt-mark {
   background: transparent !important;
   border-bottom: none !important;
 }
+mark.atlas-doubt-mark.atlas-doubt-flash {
+  outline: 2px solid color-mix(in srgb, #f59e0b 80%, transparent);
+  outline-offset: 2px;
+  transition: outline-color 0.6s ease;
+}
 
 @keyframes fade-up {
   from {

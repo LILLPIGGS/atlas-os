@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Copy, HelpCircle, Sparkles } from "lucide-react";
+import { Copy, CornerDownLeft, HelpCircle, Sparkles } from "lucide-react";
+import { iatlasDraftState, safeReturnPath } from "@/domain/doubtActions";
 import { api } from "@/services/api";
 import type { StudyDoubt } from "@/domain/studyDoubts";
 import {
@@ -18,7 +19,11 @@ import type { Content, Course, Subject, Unit } from "@/types/models";
 export function DoubtsPage() {
   const toast = useToast();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // Dúvida específica aberta a partir da marcação na anotação (0.5.2.6).
+  const focusId = params.get("doubt");
+  const returnTo = safeReturnPath(params.get("from"));
+  const [loaded, setLoaded] = useState(false);
   const [rows, setRows] = useState<StudyDoubt[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -38,6 +43,7 @@ export function DoubtsPage() {
         contentId: params.get("contentId") || undefined,
       }),
     );
+    setLoaded(true);
   };
 
   useEffect(() => {
@@ -71,6 +77,7 @@ export function DoubtsPage() {
   }, [subjectId]);
 
   const filtered = useMemo(() => {
+    if (focusId) return rows.filter((d) => d.id === focusId);
     const needle = q.trim().toLowerCase();
     if (!needle) return rows;
     return rows.filter(
@@ -78,7 +85,36 @@ export function DoubtsPage() {
         d.selectedText.toLowerCase().includes(needle) ||
         (d.question ?? "").toLowerCase().includes(needle),
     );
-  }, [rows, q]);
+  }, [rows, q, focusId]);
+
+  const showAll = () => {
+    const next = new URLSearchParams(params);
+    next.delete("doubt");
+    next.delete("from");
+    setParams(next, { replace: true });
+  };
+
+  const askIatlas = async (d: StudyDoubt) => {
+    const sub = subjects.find((s) => s.id === d.subjectId);
+    const content =
+      contents.find((c) => c.id === d.contentId) ??
+      (d.contentId ? await api.getContent(d.contentId).catch(() => null) : null);
+    navigate("/ai", {
+      state: iatlasDraftState(
+        {
+          selectedText: d.selectedText,
+          question: d.question,
+          courseId: d.courseId ?? sub?.courseId,
+          subjectId: d.subjectId,
+          unitId: d.unitId,
+          contentId: d.contentId,
+          subjectName: sub?.name,
+          contentTitle: content?.title,
+        },
+        d.id,
+      ),
+    });
+  };
 
   const labelSubject = (id?: string | null) =>
     subjects.find((s) => s.id === id)?.name ?? "—";
@@ -125,6 +161,31 @@ export function DoubtsPage() {
         <Button onClick={() => navigate("/study")}>Ir para estudos</Button>
       </div>
 
+      {focusId && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+        >
+          <span>
+            {!loaded
+              ? "Carregando a dúvida…"
+              : filtered.length
+                ? "Mostrando a dúvida marcada na anotação."
+                : "Esta dúvida não existe mais (pode ter sido excluída)."}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {returnTo && (
+              <Button size="sm" variant="primary" onClick={() => navigate(returnTo)}>
+                <CornerDownLeft size={14} /> Voltar à anotação
+              </Button>
+            )}
+            <Button size="sm" onClick={showAll}>
+              Mostrar todas as dúvidas
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-3 md:grid-cols-4">
         <Field label="Busca">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Trecho ou pergunta…" />
@@ -152,7 +213,7 @@ export function DoubtsPage() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {focusId && filtered.length === 0 ? null : filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm text-[var(--color-text-muted)]">
           Nenhuma dúvida ainda. Na Central de Estudos, selecione um trecho e use “Adicionar dúvida”.
         </div>
@@ -199,6 +260,9 @@ export function DoubtsPage() {
                     Ir para o trecho
                   </Button>
                 )}
+                <Button size="sm" variant="ghost" onClick={() => void askIatlas(d)}>
+                  <Sparkles size={14} /> Perguntar ao IATLAS
+                </Button>
                 {d.status !== "resolved" ? (
                   <Button
                     size="sm"

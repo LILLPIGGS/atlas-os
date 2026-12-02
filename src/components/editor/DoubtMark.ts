@@ -32,7 +32,7 @@ export const DoubtMark = Mark.create({
       "mark",
       mergeAttributes(HTMLAttributes, {
         class: "atlas-doubt-mark",
-        title: "Dúvida registrada",
+        title: "Dúvida registrada — clique para ver as opções",
       }),
       0,
     ];
