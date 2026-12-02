@@ -50,12 +50,12 @@ export async function processDocumentForIatlas(
 }
 
 export const DOCUMENT_ENGINE_STATUS = {
-  version: "0.5.2.1",
+  version: "0.5.2.2",
   ocr: false,
   ocrDefault: false,
   textExtraction: true,
   pageReferences: true,
-  vectorIndex: true,
+  vectorIndex: false,
   hybridSearch: true,
-  note: "0.5.2.1: extração PDF no host Rust (sem pdf.js no Processar); OCR off; chat isolado.",
+  note: "0.5.2.2: host Rust extract + Abrir via asset://; OCR off; chat isolado; vetores fora do Processar.",
 } as const;

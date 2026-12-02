@@ -1,17 +1,25 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.5.2.1";
+const CURRENT = "0.5.2.2";
 
 const RELEASES = [
   {
-    version: "0.5.2.1",
+    version: "0.5.2.2",
     title: "Stability & AI Response Refinement",
     items: [
-      "Hotfix de estabilidade: Processar PDF e chat não devem mais fechar o app",
-      "Diagnóstico por etapa no processamento; OCR pausado nesta correção",
-      "Markdown/LaTeX seguros (streaming sem derrubar a interface)",
-      "Respostas do IATLAS mais limpas e adaptadas à pergunta",
+      "Processar IATLAS no host Rust (fora do WebView) + diagnóstico por etapa",
+      "Abrir PDF via asset:// — sem IPC gigante / pdf.js no caminho crítico",
+      "ErrorBoundary + Markdown/LaTeX seguros; chat isolado de falhas de documento",
+      "Rótulo de versão público 0.5.2.2 (semver interno do instalador separado)",
+    ],
+  },
+  {
+    version: "0.5.2.1",
+    title: "Stability (primeira passagem)",
+    items: [
+      "Extração PDF no host; SafeMarkdown; chat sem reindexação lateral",
+      "Correção do get_app_version hardcoded em 0.5.1",
     ],
   },
   {

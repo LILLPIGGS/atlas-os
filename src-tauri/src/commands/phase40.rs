@@ -486,10 +486,14 @@ pub fn read_library_file(app: AppHandle, path: String) -> Result<Vec<u8>, String
              Se o PDF original foi movido, use Importar PDF de novo."
         ));
     }
-    // Limite defensivo 100 MiB
+    // Limite baixo: o visualizador desktop NÃO deve usar este comando (usa asset://).
+    // Mantido só como fallback / ferramentas — evita OOM no IPC JSON.
     let meta = fs::metadata(&allowed).map_err(|e| e.to_string())?;
-    if meta.len() > 100 * 1024 * 1024 {
-        return Err("Arquivo da biblioteca excede 100 MiB.".into());
+    if meta.len() > 16 * 1024 * 1024 {
+        return Err(
+            "Arquivo grande demais para leitura via IPC (máx. 16 MiB). Use Abrir no sistema / asset protocol."
+                .into(),
+        );
     }
     fs::read(&allowed).map_err(|e| {
         format!(

@@ -79,12 +79,10 @@ fn extract_text_safe(bytes: &[u8]) -> Result<String, String> {
     }
 }
 
-/// Extrai texto de um PDF da biblioteca. Nunca deve derrubar o processo.
-#[tauri::command]
-pub fn extract_library_pdf_text(app: AppHandle, path: String) -> Result<Value, String> {
-    let cleaned = normalize_windows_path(&path);
+fn extract_library_pdf_text_inner(app: &AppHandle, path: &str) -> Result<Value, String> {
+    let cleaned = normalize_windows_path(path);
     let p = Path::new(&cleaned);
-    let lib = library_dir(&app)?;
+    let lib = library_dir(app)?;
     let allowed = ensure_under_dir(&lib, p)?;
     if !allowed.is_file() {
         return Err(format!(
@@ -92,20 +90,22 @@ pub fn extract_library_pdf_text(app: AppHandle, path: String) -> Result<Value, S
         ));
     }
     let meta = std::fs::metadata(&allowed).map_err(|e| e.to_string())?;
-    if meta.len() > 60 * 1024 * 1024 {
-        return Err("PDF maior que 60 MiB — divida o material.".into());
+    if meta.len() > 40 * 1024 * 1024 {
+        return Err("PDF maior que 40 MiB — divida o material.".into());
     }
 
     let bytes = std::fs::read(&allowed).map_err(|e| format!("Sem permissão para ler o PDF ({e})"))?;
-
     let text = extract_text_safe(&bytes)?;
-    let pages = split_pages(&text);
+    // Limite de caracteres totais para evitar OOM em split_pages
+    let capped: String = text.chars().take(1_500_000).collect();
+    let pages = split_pages(&capped);
     let page_objs: Vec<Value> = pages
         .iter()
+        .take(200)
         .map(|(n, t)| {
             json!({
                 "pageNumber": n,
-                "text": t.chars().take(40_000).collect::<String>(),
+                "text": t.chars().take(20_000).collect::<String>(),
                 "charCount": t.chars().count(),
             })
         })
@@ -114,10 +114,24 @@ pub fn extract_library_pdf_text(app: AppHandle, path: String) -> Result<Value, S
     Ok(json!({
         "ok": true,
         "pagesTotal": page_objs.len(),
-        "charTotal": text.chars().count(),
+        "charTotal": capped.chars().count(),
         "pages": page_objs,
         "engine": "rust-pdf-extract",
+        "stage": "extract",
     }))
+}
+
+/// Extrai texto de um PDF da biblioteca. Nunca deve derrubar o processo.
+#[tauri::command]
+pub fn extract_library_pdf_text(app: AppHandle, path: String) -> Result<Value, String> {
+    let result = catch_unwind(AssertUnwindSafe(|| extract_library_pdf_text_inner(&app, &path)));
+    match result {
+        Ok(inner) => inner,
+        Err(_) => Err(
+            "Panic isolado na extração PDF (arquivo incompatível). O original foi preservado."
+                .into(),
+        ),
+    }
 }
 
 /// Atalho: extrai + grava páginas/segmentos/job em uma única chamada (menos IPC).
@@ -127,37 +141,37 @@ pub fn process_library_pdf_host(
     state: State<DbState>,
     input: Value,
 ) -> Result<Value, String> {
-    let library_item_id = input
-        .get("libraryItemId")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "libraryItemId obrigatório".to_string())?;
-    let path = input
-        .get("path")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "path obrigatório".to_string())?;
-    let subject_id = input.get("subjectId").and_then(|v| v.as_str());
-    let content_id = input.get("contentId").and_then(|v| v.as_str());
+    let outer = catch_unwind(AssertUnwindSafe(|| {
+        let library_item_id = input
+            .get("libraryItemId")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "libraryItemId obrigatório".to_string())?;
+        let path = input
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "path obrigatório".to_string())?;
+        let subject_id = input.get("subjectId").and_then(|v| v.as_str());
+        let content_id = input.get("contentId").and_then(|v| v.as_str());
 
-    // Extrai primeiro — se falhar, NÃO limpa índice antigo
-    let extracted = extract_library_pdf_text(app.clone(), path.to_string())?;
-    let pages = extracted
-        .get("pages")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    if pages.is_empty() {
-        return Ok(json!({
-            "status": "failed",
-            "stage": "extract",
-            "progress": 1.0,
-            "pagesTotal": 0,
-            "pagesDone": 0,
-            "message": "[extract] Nenhum texto nativo encontrado no PDF (OCR desativado). O original foi preservado.",
-            "segments": 0,
-        }));
-    }
+        // Extrai primeiro — se falhar, NÃO limpa índice antigo
+        let extracted = extract_library_pdf_text_inner(&app, path)?;
+        let pages = extracted
+            .get("pages")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        if pages.is_empty() {
+            return Ok(json!({
+                "status": "failed",
+                "stage": "extract",
+                "progress": 1.0,
+                "pagesTotal": 0,
+                "pagesDone": 0,
+                "message": "[extract] Nenhum texto nativo encontrado no PDF (OCR desativado). O original foi preservado.",
+                "segments": 0,
+            }));
+        }
 
-    let persist = catch_unwind(AssertUnwindSafe(|| {
         with_db(&state, |conn| {
             let ts = chrono::Utc::now().to_rfc3339();
             // limpa índice
@@ -288,11 +302,11 @@ pub fn process_library_pdf_host(
         })
     }));
 
-    match persist {
+    match outer {
         Ok(Ok(v)) => Ok(v),
         Ok(Err(e)) => Err(e),
         Err(_) => Err(
-            "Falha interna ao gravar o índice (panic isolado). O PDF original foi preservado."
+            "Falha interna no Processar IATLAS (panic isolado). O PDF original e o chat foram preservados."
                 .into(),
         ),
     }

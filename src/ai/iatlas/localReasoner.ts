@@ -369,7 +369,7 @@ export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
         grounded: false,
         sources: [],
         content:
-          "Não tenho trechos indexados desse documento ainda. Na Biblioteca, use **Processar IATLAS** no PDF (OCR opcional) e tente de novo — sem processar, eu não leio o arquivo.",
+          "Não tenho trechos indexados desse documento ainda. Na Biblioteca, use **Processar IATLAS** no PDF e tente de novo — sem processar, eu não leio o arquivo. (OCR está pausado nesta versão por estabilidade.)",
       };
     }
     const parts = documentHits.map(

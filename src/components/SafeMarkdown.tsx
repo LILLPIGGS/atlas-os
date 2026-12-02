@@ -4,33 +4,67 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 
-/** Evita que $ incompleto durante streaming derrube o KaTeX/React. */
+/** Evita que $ incompleto / fences / math patológico derrubem o KaTeX/React. */
 export function sanitizeChatMarkdown(raw: string, opts?: { streaming?: boolean }): string {
-  let text = raw.replace(/\u0000/g, "");
+  let text = (raw || "").replace(/\u0000/g, "");
   if (opts?.streaming) {
-    // Durante streaming: não parsear math — escapa $ soltos
     const dollars = (text.match(/\$/g) || []).length;
     if (dollars % 2 === 1) text += "…";
-    // Evita fences abertas
     const fences = (text.match(/```/g) || []).length;
     if (fences % 2 === 1) text += "\n```";
+    return text.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
   }
-  // Remove HTML cru perigoso simples
+
+  // Fecha fences abertas
+  const fences = (text.match(/```/g) || []).length;
+  if (fences % 2 === 1) text += "\n```";
+
+  // Balanceia $$ ... $$
+  const display = (text.match(/\$\$/g) || []).length;
+  if (display % 2 === 1) text += "\n$$";
+
+  // Balanceia $ inline (ignorando $$)
+  const withoutDisplay = text.replace(/\$\$[\s\S]*?\$\$/g, "");
+  const inlineDollars = (withoutDisplay.match(/\$/g) || []).length;
+  if (inlineDollars % 2 === 1) text += "$";
+
+  // \begin sem \end — evita KaTeX throw em ambientes
+  const begins = (text.match(/\\begin\{/g) || []).length;
+  const ends = (text.match(/\\end\{/g) || []).length;
+  if (begins > ends) {
+    text += "\n\\end{aligned}".repeat(begins - ends);
+  }
+
+  // Cap segmentos de math muito longos (protege WebView)
+  text = text.replace(/\$\$([\s\S]{0,8000}?)\$\$/g, (_m, body: string) => {
+    if (body.length > 4000) return "$$\\text{(fórmula omitida — muito longa)}$$";
+    return `$$${body}$$`;
+  });
+
   text = text.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
   return text;
 }
 
 class MarkdownErrorBoundary extends Component<
-  { fallback: ReactNode; children: ReactNode },
+  { resetKey: string; fallback: ReactNode; children: ReactNode },
   { error: boolean }
 > {
   state = { error: false };
+
   static getDerivedStateFromError() {
     return { error: true };
   }
+
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: false });
+    }
+  }
+
   componentDidCatch(_e: Error, _info: ErrorInfo) {
     /* isolado — não propaga */
   }
+
   render() {
     if (this.state.error) return this.props.fallback;
     return this.props.children;
@@ -54,12 +88,11 @@ export function SafeMarkdown({ content, streaming, className }: Props) {
   }
 
   const fallback = (
-    <pre className="whitespace-pre-wrap break-words text-sm text-[var(--color-text)]">
+    <pre className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--color-text)]">
       {content}
     </pre>
   );
 
-  // Em streaming: texto simples (evita KaTeX em LaTeX incompleto)
   if (streaming) {
     return (
       <div className={className || "prose prose-sm max-w-none dark:prose-invert"}>
@@ -71,11 +104,16 @@ export function SafeMarkdown({ content, streaming, className }: Props) {
   }
 
   return (
-    <MarkdownErrorBoundary fallback={fallback}>
-      <div className={className || "prose prose-sm max-w-none dark:prose-invert leading-relaxed"}>
+    <MarkdownErrorBoundary resetKey={safe.slice(0, 64) + String(safe.length)} fallback={fallback}>
+      <div
+        className={
+          className ||
+          "prose prose-sm max-w-none space-y-3 leading-relaxed dark:prose-invert prose-headings:mb-2 prose-headings:mt-4 prose-p:my-2 prose-li:my-0.5"
+        }
+      >
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkMath]}
-          rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: "ignore" }]]}
+          rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: "ignore", output: "html" }]]}
         >
           {safe}
         </ReactMarkdown>

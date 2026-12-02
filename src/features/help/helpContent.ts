@@ -456,7 +456,7 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
       },
       {
         heading: "Processar IATLAS",
-        body: "Depois de importar, clique em Processar IATLAS. O Atlas extrai texto localmente (pdf.js). Na 0.5.2.1 o OCR está pausado por estabilidade; o status mostra a etapa (read/parse/page/persist). Se falhar, o arquivo original permanece, o chat continua usable e você pode tentar de novo.",
+        body: "Depois de importar, clique em Processar IATLAS. No desktop a extração roda no host Rust (fora do WebView). OCR pausado por estabilidade; o status mostra a etapa (init/extract/done). Abrir PDF usa asset:// (sem carregar o arquivo inteiro na memória do app). Se falhar, o original permanece, o chat continua usable e você pode tentar de novo.",
       },
       {
         heading: "Como o IATLAS usa o PDF",

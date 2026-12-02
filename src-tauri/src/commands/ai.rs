@@ -338,7 +338,7 @@ pub fn get_diagnostics(app: AppHandle, state: State<DbState>) -> Result<Value, S
         );
 
         Ok(json!({
-            "version": "0.5.2.1",
+            "version": "0.5.2.2",
             "dbPath": path.to_string_lossy(),
             "dbSizeBytes": db_size,
             "counts": {

@@ -120,27 +120,8 @@ async function processOnHost(
     };
     report(done);
 
-    // Embeddings opcionais — isolados; nunca derrubam o fluxo
-    if (done.status === "completed" || done.status === "partial") {
-      try {
-        report({
-          ...done,
-          progress: 0.96,
-          stage: "embed",
-          message: "[embed] Indexação vetorial opcional…",
-        });
-        const segs = await api.searchDocumentSegments({
-          query: opts?.title || item.title || "documento",
-          limit: 1,
-        });
-        void segs;
-        // Reindex a partir do que já está no SQLite via busca vazia não serve —
-        // embeddings ficam para próxima consulta lexical; skip pesado aqui.
-      } catch {
-        /* ignore */
-      }
-    }
-
+    // Embeddings vetoriais: não rodam no Processar (0.5.2.2) — evita IPC/CPU sob o WebView.
+    // Busca lexical nos segmentos já cobre o chat; hybrid degrada sem vetores.
     return done;
   } catch (e) {
     const fail: ProcessProgress = {

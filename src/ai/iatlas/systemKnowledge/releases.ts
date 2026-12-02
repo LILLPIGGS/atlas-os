@@ -11,25 +11,35 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: "0.5.2.1",
+    version: "0.5.2.2",
     name: "Stability & AI Response Refinement",
     highlights: [
-      "Diagnóstico por etapa no processamento de PDF",
-      "Isolamento de falhas: chat não depende de índice/vetores intactos",
-      "Renderização segura de Markdown/LaTeX (sem derrubar o app)",
-      "Respostas locais mais limpas e adaptadas à pergunta",
+      "Processar IATLAS 100% no host Rust com catch_unwind total",
+      "Abrir PDF sem IPC number[] (asset protocol + leitor do sistema)",
+      "AppErrorBoundary + SafeMarkdown com reset e math sanitizado",
+      "Versão pública correta na UI (sem hardcode 0.5.1)",
     ],
     fixes: [
-      "Crash persistente no Processar IATLAS (worker pdf.js + IPC/embeddings)",
-      "Crash ao conversar após falha de PDF (recuperação + side-effects no chat removidos)",
-      "KaTeX/streaming quebrando a UI",
-      "OCR desativado nesta hotfix até validação dedicada",
+      "Crash ao Abrir/Processar PDF (pdf.js + bytes via invoke)",
+      "Crash de chat pós-PDF (isolamento + boundary)",
+      "Rótulo mentiroso 0.5.1 / 0.5.4 no painel de Atualizações",
+      "OCR pausado; embeddings vetoriais fora do Processar",
     ],
     pending: [
-      "Validação manual Windows: PDF de Química + chat após falha",
-      "Reativar OCR com caminho isolado após evidência de estabilidade",
+      "Validação manual Windows: Processar + Abrir + chat após falha",
+      "Reativar OCR/embeddings com caminho isolado",
     ],
     validationStatus: "user_pending",
+  },
+  {
+    version: "0.5.2.1",
+    name: "Stability (primeira passagem)",
+    highlights: [
+      "Extração PDF no host; SafeMarkdown; chat sem reindex lateral",
+    ],
+    fixes: ["Mitigações iniciais Processar/chat"],
+    pending: ["Superseded by 0.5.2.2"],
+    validationStatus: "implemented",
   },
   {
     version: "0.5.2",

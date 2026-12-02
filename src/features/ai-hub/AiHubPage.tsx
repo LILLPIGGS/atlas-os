@@ -19,7 +19,7 @@ export function AiHubPage() {
           <Sparkles size={22} /> Central de IA
         </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          <strong>IATLAS</strong> (0.5.2.1) · GPT · Claude — estabilidade, acervo e busca híbrida
+          <strong>IATLAS</strong> (0.5.2.2) · GPT · Claude — estabilidade, acervo e busca híbrida
           processados localmente; APIs externas opcionais.
         </p>
       </div>

@@ -1,25 +1,25 @@
 # Changelog
 
-## 0.5.2.1 — 2026-12-02 — Stability & AI Response Refinement
+## 0.5.2.2 — 2026-12-02 — Stability & AI Response Refinement
 
-Tag/release GitHub: **v0.5.2.1** (não usar v0.5.3). Instalador/updater semver: **0.5.5** (Tauri exige 3 números; UI sempre mostra 0.5.2.1).
+Tag/release: **v0.5.2.2**. Instalador/updater semver: **0.5.6**. UI: **0.5.2.2**. Sem roadmap 0.5.3.
 
-### Correção de rótulo
-- `get_app_version` estava **hardcoded em 0.5.1** — por isso Preferências mentia após atualizar
-- Painel de Atualizações mostra a versão pública (0.5.2.1), não o semver interno do instalador
+### Causas reais dos crashes (auditoria)
+1. **Processar:** pdf.js/worker + OCR no WebView; IPC/embeddings sob carga.
+2. **Abrir PDF:** `read_library_file` enviava até ~100 MiB como `number[]` + pdf.js/canvas — mesma família de OOM.
+3. **Chat:** reindexação lateral + KaTeX no streaming; ausência de ErrorBoundary de app.
+4. **Rótulo:** `get_app_version` hardcoded em 0.5.1 (mentia após update).
 
-### Causas reais dos crashes
-1. **PDF:** OCR (0.5.1) + worker `pdf.js` no WebView (0.5.2) — a extração no front ainda derrubava o app.
-2. **Chat:** side-effects/KaTeX no streaming — corrigido (chat estável).
+### Correções 0.5.2.2
+- Processar: host Rust com `catch_unwind` total; caps de tamanho/páginas/segmentos
+- Abrir: `convertFileSrc` / asset protocol + “Abrir no sistema”; sem IPC gigante
+- `AppErrorBoundary` + SafeMarkdown com reset e sanitização de math
+- Atualizações mostram versão pública (não 0.5.6 interno)
+- OCR e embeddings vetoriais fora do Processar
 
-### Correções (PDF definitivo)
-- Extração no **host Rust** (`pdf-extract` + `process_library_pdf_host`) — **pdf.js não processa mais no desktop**
-- `panic = "unwind"` + `catch_unwind` para não abortar o processo
-- Índice só gravado após extração OK; OCR pausado
-- Chat: SafeMarkdown + isolamento (já validado pelo usuário)
+## 0.5.2.1 — 2026-12-02 — Stability (primeira passagem)
 
-### Não incluído
-- Sem Knowledge Graph / roadmap 0.5.3+
+Host extract inicial + SafeMarkdown; rótulo 0.5.2.1; semver instalador 0.5.4/0.5.5.
 
 ## 0.5.2 — 2026-12-01 — Knowledge Engine & System Awareness
 

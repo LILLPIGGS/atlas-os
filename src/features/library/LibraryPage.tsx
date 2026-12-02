@@ -22,6 +22,7 @@ type ViewerState = {
   item: LibraryItem;
   data?: ArrayBuffer | null;
   url?: string | null;
+  localPath?: string | null;
 };
 
 export function LibraryPage() {
@@ -152,29 +153,32 @@ export function LibraryPage() {
         return;
       }
 
+      // Desktop: NUNCA carregar PDF inteiro via IPC (number[]) — usa asset:// + iframe
       if (isTauri() && path && !looksLikeHttpUrl(path)) {
-        const bytes = await api.readLibraryFile(path);
-        setViewer({ item: it, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), url: null });
+        const { convertFileSrc } = await import("@tauri-apps/api/core");
+        const assetUrl = convertFileSrc(path);
+        setViewer({ item: it, data: null, url: assetUrl, localPath: path });
         return;
       }
 
       if (url && looksLikeHttpUrl(url)) {
-        setViewer({ item: it, data: null, url });
+        setViewer({ item: it, data: null, url, localPath: null });
         return;
       }
 
       if (path && looksLikeHttpUrl(path)) {
-        setViewer({ item: it, data: null, url: path });
+        setViewer({ item: it, data: null, url: path, localPath: null });
         return;
       }
 
       if (path && looksLikeLocalPath(path)) {
         if (isTauri()) {
-          const bytes = await api.readLibraryFile(path);
+          const { convertFileSrc } = await import("@tauri-apps/api/core");
           setViewer({
             item: it,
-            data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-            url: null,
+            data: null,
+            url: convertFileSrc(path),
+            localPath: path,
           });
           return;
         }
@@ -325,7 +329,7 @@ export function LibraryPage() {
             onChange={(e) => setEnableOcr(e.target.checked)}
             disabled
           />
-          OCR temporariamente desativado (0.5.2.1 — estabilidade)
+          OCR temporariamente desativado (0.5.2.2 — estabilidade)
         </label>
       </div>
 
@@ -437,6 +441,7 @@ export function LibraryPage() {
           title={viewer.item.title}
           data={viewer.data}
           url={viewer.url}
+          localPath={viewer.localPath}
           initialPage={viewer.item.lastPage ?? 1}
           onBack={() => setViewer(null)}
           onPageChange={(page) => {

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Loader2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { isTauri } from "@/lib/utils";
 
 type Props = {
-  /** ArrayBuffer do PDF local importado */
+  /** ArrayBuffer só para preview browser / arquivos pequenos */
   data?: ArrayBuffer | null;
-  /** URL http(s) quando não há bytes locais */
+  /** URL http(s) ou asset:// (desktop) — preferido: evita IPC gigante + pdf.js */
   url?: string | null;
+  /** Caminho local (desktop) — abrir no leitor do SO se o embed falhar */
+  localPath?: string | null;
   title: string;
   initialPage?: number;
   onPageChange?: (page: number) => void;
@@ -14,9 +17,12 @@ type Props = {
   onError?: (message: string) => void;
 };
 
+const MAX_PDFJS_BYTES = 12 * 1024 * 1024; // pdf.js no WebView só até 12 MiB
+
 export function PdfViewer({
   data,
   url,
+  localPath,
   title,
   initialPage = 1,
   onPageChange,
@@ -29,9 +35,27 @@ export function PdfViewer({
   const [pageCount, setPageCount] = useState(0);
   const [page, setPage] = useState(Math.max(1, initialPage));
   const [scale, setScale] = useState(1.15);
-  const [mode, setMode] = useState<"canvas" | "iframe">("canvas");
+  const [mode, setMode] = useState<"canvas" | "iframe">("iframe");
   const pdfRef = useRef<import("pdfjs-dist").PDFDocumentProxy | null>(null);
-  const iframeUrl = url && /^https?:\/\//i.test(url) ? url : null;
+
+  const embedUrl =
+    url &&
+    (/^https?:\/\//i.test(url) ||
+      url.startsWith("asset:") ||
+      url.includes("asset.localhost") ||
+      url.startsWith("http://asset"))
+      ? url
+      : null;
+
+  const openExternally = async () => {
+    if (!isTauri() || !localPath) return;
+    try {
+      const { openPath } = await import("@tauri-apps/plugin-opener");
+      await openPath(localPath);
+    } catch (e) {
+      onError?.(e instanceof Error ? e.message : "Não foi possível abrir no leitor do sistema.");
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +65,20 @@ export function PdfViewer({
       setLoading(true);
       setError(null);
       try {
+        // Preferência: embed por URL (asset/http) — sem bytes via IPC, sem pdf.js
+        if (embedUrl) {
+          setMode("iframe");
+          setPageCount(0);
+          setLoading(false);
+          return;
+        }
+
         if (data && data.byteLength > 0) {
+          if (data.byteLength > MAX_PDFJS_BYTES) {
+            throw new Error(
+              `PDF grande demais para o visualizador interno (${Math.round(data.byteLength / 1024 / 1024)} MiB). Use «Abrir no sistema» ou Processar IATLAS.`,
+            );
+          }
           const { loadPdfDocument } = await import("@/lib/pdfjs");
           const doc = await loadPdfDocument(new Uint8Array(data));
           if (cancelled) {
@@ -55,14 +92,9 @@ export function PdfViewer({
           setLoading(false);
           return;
         }
-        if (iframeUrl) {
-          setMode("iframe");
-          setPageCount(0);
-          setLoading(false);
-          return;
-        }
+
         throw new Error(
-          "Nenhum PDF carregável. Importe o arquivo com «Importar PDF» ou informe uma URL https válida.",
+          "Nenhum PDF carregável. Importe o arquivo com «Importar PDF» ou use Abrir no sistema.",
         );
       } catch (err) {
         const message =
@@ -84,7 +116,7 @@ export function PdfViewer({
       pdfRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, iframeUrl]);
+  }, [data, embedUrl]);
 
   useEffect(() => {
     const doc = pdfRef.current;
@@ -97,12 +129,16 @@ export function PdfViewer({
       try {
         const pg = await doc!.getPage(page);
         if (cancelled) return;
-        const viewport = pg.getViewport({ scale });
-        const ctx = canvas!.getContext("2d");
+        const viewport = pg.getViewport({ scale: Math.min(scale, 2) });
+        const ctx = canvas!.getContext("2d", { alpha: false });
         if (!ctx) throw new Error("Canvas indisponível");
+        // Limite soft de pixels (evita OOM no WebView)
+        if (viewport.width * viewport.height > 8_000_000) {
+          throw new Error("Página grande demais para renderizar aqui. Use Abrir no sistema.");
+        }
         canvas!.height = viewport.height;
         canvas!.width = viewport.width;
-        await pg.render({ canvasContext: ctx, viewport }).promise;
+        await pg.render({ canvasContext: ctx, viewport, canvas: canvas! } as never).promise;
         if (!cancelled) {
           setLoading(false);
           onPageChange?.(page);
@@ -128,13 +164,14 @@ export function PdfViewer({
           ← Voltar
         </Button>
         <div className="min-w-0 flex-1 truncate font-medium">{title}</div>
+        {isTauri() && localPath && (
+          <Button size="sm" onClick={() => void openExternally()}>
+            <ExternalLink size={14} /> Abrir no sistema
+          </Button>
+        )}
         {mode === "canvas" && pageCount > 0 && (
           <>
-            <Button
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
+            <Button size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
               <ChevronLeft size={14} />
             </Button>
             <span className="text-xs text-[var(--color-text-muted)]">
@@ -150,17 +187,15 @@ export function PdfViewer({
             <Button size="sm" onClick={() => setScale((s) => Math.max(0.5, s - 0.15))}>
               <ZoomOut size={14} />
             </Button>
-            <span className="text-xs text-[var(--color-text-muted)]">
-              {Math.round(scale * 100)}%
-            </span>
-            <Button size="sm" onClick={() => setScale((s) => Math.min(3, s + 0.15))}>
+            <span className="text-xs text-[var(--color-text-muted)]">{Math.round(scale * 100)}%</span>
+            <Button size="sm" onClick={() => setScale((s) => Math.min(2, s + 0.15))}>
               <ZoomIn size={14} />
             </Button>
           </>
         )}
         {mode === "iframe" && (
           <span className="text-xs text-[var(--color-text-muted)]">
-            Visualização via URL (zoom/páginas no leitor do navegador)
+            Visualização embutida (sem carregar o PDF inteiro na memória do app)
           </span>
         )}
       </div>
@@ -174,6 +209,11 @@ export function PdfViewer({
         {error && (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
             <p className="max-w-md text-sm text-[var(--color-danger)]">{error}</p>
+            {isTauri() && localPath && (
+              <Button onClick={() => void openExternally()}>
+                <ExternalLink size={14} /> Abrir no leitor do sistema
+              </Button>
+            )}
             <Button onClick={onBack}>Voltar à biblioteca</Button>
           </div>
         )}
@@ -182,24 +222,19 @@ export function PdfViewer({
             <canvas ref={canvasRef} className="max-w-full shadow-lg" />
           </div>
         )}
-        {!error && mode === "iframe" && iframeUrl && (
+        {!error && mode === "iframe" && embedUrl && (
           <iframe
             title={title}
-            src={iframeUrl}
+            src={embedUrl}
             className="h-full min-h-[70vh] w-full border-0 bg-[var(--color-bg-elevated)]"
             onLoad={() => setLoading(false)}
             onError={() => {
               setError(
-                "Não foi possível embutir esta URL (CORS ou bloqueio do site). Abra o link no navegador ou importe o PDF.",
+                "Não foi possível embutir este PDF. Use «Abrir no sistema» ou importe de novo.",
               );
               setLoading(false);
             }}
           />
-        )}
-        {!loading && !error && !data && !iframeUrl && (
-          <div className="flex h-full items-center justify-center p-8 text-sm text-[var(--color-text-muted)]">
-            Sem conteúdo para exibir.
-          </div>
         )}
       </div>
     </div>

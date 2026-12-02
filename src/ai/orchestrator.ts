@@ -22,7 +22,7 @@ Formatação:
 - Evite excesso de negrito, títulos e listas.
 - Não invente Markdown quebrado.`;
 
-const MODEL_LOCAL = "iatlas-local-0.5.2.1";
+const MODEL_LOCAL = "iatlas-local-0.5.2.2";
 
 export type ChatTurnResult = {
   content: string;
