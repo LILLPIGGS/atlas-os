@@ -17,9 +17,11 @@ independente e validação são do **Codex**. Aprovações (commit, merge, push,
 
 1. `git status`, branch atual, alterações não commitadas e `git log --oneline -15`. Nunca descarte trabalho alheio.
 2. Ler [`HANDOFF.md`](HANDOFF.md) (últimas entregas) e [`BUGS.md`](BUGS.md) (problemas e estados).
-3. Trabalhar em branch `claude/*`, de preferência num worktree separado (`.claude/worktrees/<nome>`). Não editar a pasta
-   principal enquanto outros agentes a usam.
-4. Não fazer commit sem autorização. Não fazer push, merge, release nem mudar a versão sem autorização do usuário.
+3. Trabalhar **diretamente na pasta principal física** (`%USERPROFILE%\Desktop\atlas-os`), na branch `main`. Sem
+   branches `claude/*`, worktrees, bundles, patches ou cópias paralelas (AGENTS.md, protocolo 3). Se houver alterações
+   não commitadas de outro agente, preservá-las e não editar os mesmos arquivos sem perguntar.
+4. Não fazer commit sem autorização. **Nunca fazer push**: o Cursor revisa na mesma pasta e envia ao GitHub
+   (`git push github main`). Release e mudança de versão só com autorização do usuário.
 
 ## Regras de correção
 

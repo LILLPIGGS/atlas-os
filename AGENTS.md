@@ -42,14 +42,19 @@ Não crie documentos redundantes: amplie os existentes.
    igual ao de uma conversa anterior.
 2. **Nunca sobrescreva, descarte ou reverta alterações de outro agente** sem autorização do usuário. Se encontrar
    mudanças desconhecidas, investigue a finalidade e pergunte.
-3. **Isolamento:** use branches próprias (`cursor/*`, `claude/*`, `codex/*`) e, para trabalho paralelo, `git worktree`.
-   Dois agentes não editam ao mesmo tempo o mesmo diretório de trabalho nem os mesmos arquivos.
-   Crie worktrees **fora do repositório** ou dentro de `.claude/`, `.cursor/`, `.codex/` ou `.worktrees/`: essas pastas são
-   excluídas do Vitest (`vite.config.ts`). Em qualquer outro lugar da pasta, os testes da outra cópia seriam executados junto (ATL-033).
-   Nunca adicione essas pastas a commits.
-4. **Commits separados e descritivos**, um por contribuição lógica, identificando o agente (prefixo da branch e
-   linha `Co-Authored-By` quando aplicável). Commits só com autorização do usuário.
-5. **Sem merge, push, release ou mudança de versão** sem autorização explícita do usuário.
+3. **Pasta única (decisão do usuário, 2026-12-02):** todo o desenvolvimento acontece na **pasta principal física** do
+   Atlas (`%USERPROFILE%\Desktop\atlas-os`), na branch **`main`**. Não use branches intermediárias de transferência,
+   worktrees, bundles, patches nem cópias paralelas do projeto (inclusive cópias em nuvem do agente).
+   - Um agente de cada vez edita a pasta. Antes de começar, rode `git status`: alterações não commitadas de outro agente
+     são preservadas. Não edite os mesmos arquivos; pergunte ao usuário.
+   - Claude e Codex fazem commits locais na `main` (com autorização). O **Cursor** revisa as alterações nessa mesma pasta
+     e faz o push para o GitHub.
+   - Push sempre explícito: `git push github main`. Nunca use `git push` sem argumentos: o upstream configurado da
+     `main` local aponta para outra branch, em outro remoto.
+   - As pastas `.claude/`, `.cursor/`, `.codex/` e `.worktrees/` continuam excluídas do Vitest (ATL-033) e nunca entram em commits.
+4. **Commits separados e descritivos**, um por contribuição lógica, identificando o agente (mensagem e linha
+   `Co-Authored-By` quando aplicável). Commits só com autorização do usuário.
+5. **Sem push, release ou mudança de versão** sem autorização explícita do usuário. O push é feito pelo Cursor.
 6. **Evidência antes de declarar resolvido:** todo bug corrigido tem teste de regressão que falha antes e passa depois.
    Diferencie sempre **testes automatizados** de **validação no aplicativo real**; só o usuário (ou um roteiro manual
    executado e registrado) eleva um bug para *Validado*. Compilar não significa estar estável.
