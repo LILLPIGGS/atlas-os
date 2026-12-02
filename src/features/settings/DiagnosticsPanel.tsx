@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/services/api";
 import { getAiSecrets, maskConfigured, setAiSecret } from "@/ai/credentials";
 import { APP_FULL_LABEL } from "@/lib/appVersion";
+import { toPublicVersion } from "@/lib/versionLabel";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
@@ -51,7 +52,7 @@ export function DiagnosticsPanel() {
       {diag && (
         <section className="grid gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4 text-sm md:grid-cols-2">
           <div>
-            Versão: <code>{diag.version}</code>
+            Versão: <code>{toPublicVersion(String(diag.version))}</code>
           </div>
           <div>
             DB: <code className="break-all text-xs">{diag.dbPath}</code>

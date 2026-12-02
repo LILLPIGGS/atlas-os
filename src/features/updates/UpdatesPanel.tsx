@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { formatDate, isTauri } from "@/lib/utils";
 import { toPublicVersion } from "@/lib/versionLabel";
 import type { UpdateHistoryItem } from "@/types/v2";
+import { runUpdateCheck } from "./updateStatus";
 
 type UpdateState =
   | { kind: "idle" }
@@ -16,8 +17,10 @@ type UpdateState =
   | { kind: "available"; version: string; notes: string; date?: string }
   | { kind: "downloading"; progress: number }
   | { kind: "ready"; version: string }
-  | { kind: "error"; message: string }
-  | { kind: "setupNeeded" };
+  /** Não foi possível verificar (rede, manifesto, assinatura…) — nunca vira "atualizado". */
+  | { kind: "error"; message: string; detail?: string }
+  /** Modo navegador: não há atualizador. */
+  | { kind: "unavailable" };
 
 export function UpdatesPanel() {
   const copy = t().updates;
@@ -29,8 +32,12 @@ export function UpdatesPanel() {
   const [state, setState] = useState<UpdateState>({ kind: "idle" });
 
   const refreshMeta = useCallback(async () => {
-    // Sempre rótulo público (0.5.2.2) — nunca o semver interno do instalador (0.5.7).
-    setInstalled(toPublicVersion(await api.getAppVersion()));
+    // Versão real do executável (semver) convertida para o rótulo público.
+    try {
+      setInstalled(toPublicVersion(await api.getAppVersion()));
+    } catch {
+      setInstalled("desconhecida");
+    }
     const auto = await api.getSetting("auto_check_updates");
     setAutoCheck(auto === "true");
     setLastCheck(await api.getSetting("last_update_check"));
@@ -40,72 +47,35 @@ export function UpdatesPanel() {
   const check = useCallback(async () => {
     setState({ kind: "checking" });
     const now = new Date().toISOString();
-    await api.setSetting("last_update_check", now);
     setLastCheck(now);
+    api.setSetting("last_update_check", now).catch(() => undefined);
 
     if (!isTauri()) {
-      setState({ kind: "setupNeeded" });
-      await api.logUpdateCheck({
-        fromVersion: installed,
-        status: "browser_preview",
-        notes: "Verificação indisponível no modo navegador",
-      });
-      await refreshMeta();
+      setState({ kind: "unavailable" });
       return;
     }
 
-    try {
+    const outcome = await runUpdateCheck(async () => {
       const { check: checkUpdate } = await import("@tauri-apps/plugin-updater");
-      const update = await checkUpdate();
-      if (!update) {
-        setState({ kind: "upToDate" });
-        await api.logUpdateCheck({
-          fromVersion: installed,
-          toVersion: installed,
-          status: "up_to_date",
-        });
-        toast.push(copy.upToDate);
-      } else {
-        const publicVer = toPublicVersion(update.version, update.body);
-        setState({
-          kind: "available",
-          version: publicVer,
-          notes: update.body ?? "",
-          date: update.date,
-        });
-        await api.logUpdateCheck({
-          fromVersion: installed,
-          toVersion: publicVer,
-          notes: update.body ?? undefined,
-          status: "available",
-        });
-        toast.push(`${copy.available}: ${publicVer}`, "info");
-      }
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      // Missing release manifest / network — expected until first published release
-      if (
-        message.includes("404") ||
-        message.includes("Could not fetch") ||
-        message.includes("error sending request") ||
-        message.includes("latest.json")
-      ) {
-        setState({ kind: "setupNeeded" });
-        await api.logUpdateCheck({
-          fromVersion: installed,
-          status: "setup_needed",
-          notes: message,
-        });
-      } else {
-        setState({ kind: "error", message });
-        await api.logUpdateCheck({
-          fromVersion: installed,
-          status: "error",
-          notes: message,
-        });
-      }
+      return checkUpdate();
+    });
+    setState(outcome);
+    if (outcome.kind === "upToDate") {
+      toast.push(copy.upToDate);
+    } else if (outcome.kind === "available") {
+      toast.push(`${copy.available}: ${outcome.version}`, "info");
     }
-    await refreshMeta();
+    // Registrar o histórico nunca pode mudar o resultado mostrado.
+    api
+      .logUpdateCheck({
+        fromVersion: installed,
+        toVersion:
+          outcome.kind === "available" ? outcome.version : outcome.kind === "upToDate" ? installed : undefined,
+        status: outcome.kind === "available" ? "available" : outcome.kind === "upToDate" ? "up_to_date" : "error",
+        notes: outcome.kind === "error" ? outcome.detail : outcome.kind === "available" ? outcome.notes : undefined,
+      })
+      .catch(() => undefined);
+    await refreshMeta().catch(() => undefined);
   }, [copy.available, copy.upToDate, installed, refreshMeta, toast]);
 
   useEffect(() => {
@@ -230,15 +200,16 @@ export function UpdatesPanel() {
         >
           <Download size={14} /> {copy.download}
         </Button>
-        {(state.kind === "ready" || state.kind === "available") && (
+        {state.kind === "ready" && (
           <Button onClick={() => void restart()}>
             <RotateCcw size={14} /> {copy.restart}
           </Button>
         )}
       </div>
 
+      <div role="status" aria-live="polite">
       {state.kind === "checking" && (
-        <p className="text-sm text-[var(--color-text-muted)]">Verificando…</p>
+        <p className="text-sm text-[var(--color-text-muted)]">{copy.checking}</p>
       )}
       {state.kind === "upToDate" && (
         <Badge tone="success">{copy.upToDate}</Badge>
@@ -271,32 +242,21 @@ export function UpdatesPanel() {
         <Badge tone="success">Instalação concluída — reinicie para aplicar {state.version}</Badge>
       )}
       {state.kind === "error" && (
-        <p className="text-sm text-[var(--color-danger)]">{state.message}</p>
-      )}
-      {state.kind === "setupNeeded" && (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-xs text-[var(--color-text-muted)]">
-          <p className="mb-2 font-medium text-[var(--color-text)]">{copy.setupNeeded}</p>
-          <ol className="list-decimal space-y-1 pl-4">
-            <li>
-              Gere uma chave de assinatura uma vez:{" "}
-              <code className="font-mono">npx tauri signer generate -w ~/.tauri/atlas.key</code>
-            </li>
-            <li>
-              Guarde a chave privada fora do repositório e configure{" "}
-              <code className="font-mono">TAURI_SIGNING_PRIVATE_KEY</code> ao publicar.
-            </li>
-            <li>
-              Publique um GitHub Release em{" "}
-              <code className="font-mono">LILLPIGGS/atlas-os</code> com o instalador e{" "}
-              <code className="font-mono">latest.json</code> gerados pelo{" "}
-              <code className="font-mono">tauri build</code>.
-            </li>
-            <li>
-              Detalhes em <code className="font-mono">docs/UPDATES.md</code>.
-            </li>
-          </ol>
+        <div className="rounded-lg border border-[var(--color-danger)]/40 p-3 text-sm">
+          <p className="font-medium text-[var(--color-danger)]">{copy.checkFailed}</p>
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]">{state.message}</p>
+          {state.detail && (
+            <details className="mt-1 text-[11px] text-[var(--color-text-faint)]">
+              <summary className="cursor-pointer">Detalhes técnicos</summary>
+              <code className="break-all">{state.detail}</code>
+            </details>
+          )}
         </div>
       )}
+      {state.kind === "unavailable" && (
+        <p className="text-sm text-[var(--color-text-muted)]">{copy.unavailable}</p>
+      )}
+      </div>
 
       <div>
         <div className="mb-2 text-sm font-medium">{copy.history}</div>

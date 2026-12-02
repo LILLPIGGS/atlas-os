@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { APP_VERSION } from "@/lib/appVersion";
 import { ChatPanel } from "./ChatPanel";
 import { AiImportPanel } from "./AiImportPanel";
 
@@ -19,8 +20,8 @@ export function AiHubPage() {
           <Sparkles size={22} /> Central de IA
         </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          <strong>IATLAS</strong> (0.5.2.2) · GPT · Claude — estabilidade, acervo e busca híbrida
-          processados localmente; APIs externas opcionais.
+          <strong>IATLAS</strong> ({APP_VERSION}) · GPT · Claude — acervo e busca processados localmente;
+          APIs externas opcionais.
         </p>
       </div>
       <div className="flex flex-wrap gap-1 border-b border-[var(--color-border-subtle)] pb-2">

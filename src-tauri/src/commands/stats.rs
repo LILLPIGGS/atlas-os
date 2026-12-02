@@ -358,10 +358,14 @@ pub fn get_stats(
     })
 }
 
-/// Versão pública (tag/UI). O semver do instalador fica em Cargo.toml / tauri.conf.
+/// Versão **real** do executável em execução (semver do instalador, vinda de `tauri.conf.json`
+/// no momento do build). O frontend converte para o rótulo público (`toPublicVersion`).
+///
+/// 0.5.2.6: antes devolvia o texto fixo "0.5.2.2", então o 0.5.2.5 instalado (0.5.8) mostrava
+/// "0.5.2.2" em Atualizações e o updater (corretamente) dizia que não havia nada mais novo.
 #[tauri::command]
-pub fn get_app_version() -> String {
-    "0.5.2.2".to_string()
+pub fn get_app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 #[tauri::command]

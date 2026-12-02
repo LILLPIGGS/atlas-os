@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { describeUpdateError, runUpdateCheck } from "./updateStatus";
+
+describe("verificação de atualizações (0.5.2.6)", () => {
+  it("sem versão mais nova (check → null): 'atualizado'", async () => {
+    expect(await runUpdateCheck(async () => null)).toEqual({ kind: "upToDate" });
+  });
+
+  it("atualização disponível: rótulo público, nunca o semver do instalador", async () => {
+    const r = await runUpdateCheck(async () => ({ version: "0.5.9", body: "Atlas 0.5.2.6", date: "2026-12-03" }));
+    expect(r).toEqual({ kind: "available", version: "0.5.2.6", notes: "Atlas 0.5.2.6", date: "2026-12-03" });
+  });
+
+  it.each([
+    ["error sending request for url (https://github.com/...)", /Sem conexão/],
+    ["Could not fetch a valid release JSON from the remote", /Sem conexão/],
+    ["HTTP status client error (404 Not Found)", /não encontrou o arquivo de versão/],
+    ["the signature verification failed: minisign", /assinatura/],
+    ["failed to deserialize update response: invalid type", /formato inválido/],
+    ["algo totalmente diferente", /erro inesperado/],
+  ])("falha '%s' vira 'não foi possível verificar', nunca 'atualizado'", async (raw, msg) => {
+    const r = await runUpdateCheck(async () => {
+      throw new Error(raw);
+    });
+    expect(r.kind).toBe("error");
+    if (r.kind === "error") {
+      expect(r.message).toMatch(msg);
+      expect(r.detail).toBe(raw);
+    }
+  });
+
+  it("erro em string (formato do IPC do Tauri) também é tratado", async () => {
+    const r = await runUpdateCheck(() => Promise.reject("error sending request"));
+    expect(r.kind).toBe("error");
+  });
+
+  it("resposta indefinida ou sem versão não é tratada como 'atualizado'", async () => {
+    expect((await runUpdateCheck(async () => undefined)).kind).toBe("error");
+    expect((await runUpdateCheck(async () => ({ version: "" }))).kind).toBe("error");
+  });
+
+  it("describeUpdateError não lança com texto vazio", () => {
+    expect(describeUpdateError("")).toMatch(/erro inesperado/);
+  });
+});

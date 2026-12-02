@@ -105,10 +105,11 @@ export const ptBR = {
     auto: "Verificar automaticamente ao abrir",
     progress: "Progresso do download",
     restart: "Reiniciar o Atlas",
-    upToDate: "Você já está na versão mais recente.",
-    available: "Nova versão disponível",
-    setupNeeded:
-      "O atualizador está pronto no app. Ainda é necessário publicar releases assinadas (configuração única — veja a documentação).",
+    checking: "Verificando atualizações…",
+    upToDate: "Você está atualizado.",
+    available: "Atualização disponível",
+    checkFailed: "Não foi possível verificar atualizações.",
+    unavailable: "A verificação de atualizações só funciona no aplicativo instalado (não no modo navegador).",
   },
 } as const;
 
