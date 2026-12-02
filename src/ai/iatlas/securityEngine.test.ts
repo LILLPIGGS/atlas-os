@@ -30,9 +30,12 @@ describe("IATLAS security", () => {
       contents: [],
       studyingContents: [],
       documentHits: [],
+      hybridHits: [],
+      systemHits: [],
       sources: [{ type: "content", id: "real", title: "Real" }],
       contextText: "",
       listedTitles: [],
+      versionLabel: "ATLAS 0.5.2",
     };
     const { sources, allValid } = validateSources(
       [

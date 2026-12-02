@@ -49,11 +49,23 @@ export const browserAi = {
     save(s);
     return row;
   },
-  updateConversation(id: string, patch: Partial<ChatConversation>) {
+  updateConversation(
+    id: string,
+    patch: Partial<ChatConversation> & { titleLocked?: boolean },
+  ) {
     const s = load();
     const row = s.conversations.find((c) => c.id === id);
     if (!row) throw new Error("Conversa não encontrada");
-    Object.assign(row, patch, { updatedAt: nowIso() });
+    if (
+      patch.title !== undefined &&
+      row.titleLocked &&
+      patch.titleLocked === undefined
+    ) {
+      // preserva título personalizado
+      Object.assign(row, { contextJson: patch.contextJson ?? row.contextJson, updatedAt: nowIso() });
+    } else {
+      Object.assign(row, patch, { updatedAt: nowIso() });
+    }
     save(s);
     return row;
   },

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.2 — 2026-12-01 — Knowledge Engine & System Awareness
+
+### Correção crítica (PDF)
+- **Causa do crash 0.5.1:** OCR com `tesseract.js` + canvas em cascata em PDFs acadêmicos com pouco texto nativo (ex.: Química com geometria/polaridade) esgotava memória do WebView Tauri e encerrava o app
+- OCR agora é **opt-in**, limitado (máx. 3 páginas, canvas limitado), com yield/cleanup e `try/catch` — falha vira mensagem, documento original preservado
+- UI: checkbox “OCR ao processar”; processamento nativo é o padrão
+
+### Knowledge Engine
+- Embeddings locais determinísticos (feature hashing) + tabela `knowledge_vectors` (`009_phase52.sql`)
+- Busca híbrida (lexical + semântica) com reranking
+- Indexação incremental ao processar PDFs e ao consultar conteúdos
+- RAG: só trechos relevantes entram no contexto; fontes com nome + página
+
+### System Awareness
+- Catálogo estruturado (não um prompt único): app, features, limitações, releases, validações
+- Integração com Central de Dúvidas (`helpContent`) e versão instalada real
+- Orienta testes (PDF, busca, rename, versão) sem afirmar validação sem evidência
+
+### Chat
+- Renomear conversas (Enter confirma / Esc cancela); `title_locked` impede sobrescrita automática
+
+### Preservado
+- Naturalidade do Conversation Engine 0.5.1
+- Sem 0.5.3 Knowledge Graph / 0.5.4 Memory / 0.5.5 Tools / sync nuvem
+
 ## 0.5.1 — 2026-12-01 — Document Intelligence & IATLAS Refinement
 
 ### IATLAS

@@ -5,6 +5,9 @@ export type IntentKind =
   | "farewell"
   | "thanks"
   | "meta"
+  | "system_help"
+  | "version_info"
+  | "validation_help"
   | "list_subjects"
   | "list_studying"
   | "list_units"
@@ -106,11 +109,32 @@ export function classifyIntent(
     return { kind: "thanks", social: true, needsRetrieval: false };
   }
   if (
-    /o que voce (consegue|pode)|o que você (consegue|pode)|quem e voce|quem é você|como funciona|suas capacidades|o que voce faz|o que você faz/.test(
+    /o que voce (consegue|pode)|o que você (consegue|pode)|quem e voce|quem é você|suas capacidades|o que voce faz|o que você faz|suas limitacoes|suas limitações/.test(
       q,
     )
   ) {
-    return { kind: "meta", social: true, needsRetrieval: false };
+    return { kind: "meta", social: false, needsRetrieval: true };
+  }
+  if (
+    /versao|versão|changelog|novidades|o que mudou|o que foi adicionado|proxima atualizacao|próxima atualização|roadmap|0\.5\.\d/.test(
+      q,
+    )
+  ) {
+    return { kind: "version_info", social: false, needsRetrieval: true };
+  }
+  if (
+    /como (eu )?testo|como validar|como verificar se|roteiro de teste|processamento de pdfs foi corrigido|como confirmo/.test(
+      q,
+    )
+  ) {
+    return { kind: "validation_help", social: false, needsRetrieval: true };
+  }
+  if (
+    /como (funciona|uso|adicionar|adiciono|organizar|organizo|encontrar|encontrou|utilizo)|onde (fico|fica|encontro|acho)|central de duvidas|central de dúvidas|ajuda do atlas|configuracoes|configurações/.test(
+      q,
+    )
+  ) {
+    return { kind: "system_help", social: false, needsRetrieval: true };
   }
 
   // Follow-ups
@@ -192,13 +216,14 @@ export function socialReply(kind: IntentKind): string {
       return "Por nada! Se precisar de mais alguma coisa nos seus materiais, estou por aqui.";
     case "meta":
       return [
-        "Sou o **IATLAS**, assistente acadêmico do ATLAS (fase Alpha).",
+        "Sou o **IATLAS**, assistente acadêmico do ATLAS.",
         "",
-        "Consigo, com base no seu acervo local:",
+        "Consigo, com base no seu acervo local e no conhecimento do próprio Atlas:",
         "- Listar cursos, disciplinas, unidades e conteúdos",
         "- Separar o que está cadastrado do que está em estudo",
         "- Localizar e resumir anotações/fórmulas",
-        "- Consultar PDFs processados na Biblioteca (texto extraído localmente)",
+        "- Consultar PDFs **já processados** na Biblioteca (com página)",
+        "- Explicar funcionalidades, novidades e como testar recursos",
         "",
         "Não busco na internet e não invento matéria que não esteja nos seus materiais. GPT e Claude são assistentes separados.",
       ].join("\n");

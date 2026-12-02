@@ -192,6 +192,10 @@ pub fn clear_document_index(state: State<DbState>, library_item_id: String) -> R
             params![library_item_id],
         )
         .map_err(|e| e.to_string())?;
+        let _ = conn.execute(
+            "DELETE FROM knowledge_vectors WHERE library_item_id = ?1",
+            params![library_item_id],
+        );
         Ok(())
     })
 }

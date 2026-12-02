@@ -8,6 +8,7 @@ const MIGRATION_005: &str = include_str!("../migrations/005_phase40.sql");
 const MIGRATION_006: &str = include_str!("../migrations/006_phase045.sql");
 const MIGRATION_007: &str = include_str!("../migrations/007_phase50.sql");
 const MIGRATION_008: &str = include_str!("../migrations/008_phase51.sql");
+const MIGRATION_009: &str = include_str!("../migrations/009_phase52.sql");
 
 fn apply(conn: &Connection, version: i64, sql: &str) -> Result<(), String> {
     conn.execute_batch(sql)
@@ -61,6 +62,9 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     }
     if current < 8 {
         apply(conn, 8, MIGRATION_008)?;
+    }
+    if current < 9 {
+        apply(conn, 9, MIGRATION_009)?;
     }
 
     Ok(())

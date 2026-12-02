@@ -19,7 +19,7 @@ export function AiHubPage() {
           <Sparkles size={22} /> Central de IA
         </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          <strong>IATLAS</strong> (Alpha · 0.5.1) · GPT · Claude — conversa natural, anotações e PDFs
+          <strong>IATLAS</strong> (0.5.2) · GPT · Claude — acervo, PDFs, busca híbrida e consciência do Atlas
           processados localmente; APIs externas opcionais.
         </p>
       </div>

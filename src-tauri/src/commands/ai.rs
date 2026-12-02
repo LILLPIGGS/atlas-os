@@ -11,7 +11,8 @@ pub fn list_ai_conversations(
 ) -> Result<Value, String> {
     with_db(&state, |conn| {
         let mut sql = String::from(
-            "SELECT id, assistant, title, context_json, created_at, updated_at
+            "SELECT id, assistant, title, context_json, created_at, updated_at,
+                    COALESCE(title_locked, 0)
              FROM ai_conversations WHERE deleted_at IS NULL",
         );
         if assistant.as_deref().filter(|s| !s.is_empty()).is_some() {
@@ -33,6 +34,7 @@ pub fn list_ai_conversations(
                 "contextJson": row.get::<_, Option<String>>(3).ok().flatten(),
                 "createdAt": row.get::<_, String>(4).map_err(|e| e.to_string())?,
                 "updatedAt": row.get::<_, String>(5).map_err(|e| e.to_string())?,
+                "titleLocked": row.get::<_, i64>(6).unwrap_or(0) != 0,
             }));
         }
         Ok(Value::Array(out))
@@ -65,7 +67,8 @@ pub fn create_ai_conversation(state: State<DbState>, input: Value) -> Result<Val
             "title": title,
             "contextJson": context,
             "createdAt": ts,
-            "updatedAt": ts
+            "updatedAt": ts,
+            "titleLocked": false
         }))
     })
 }
@@ -79,9 +82,29 @@ pub fn update_ai_conversation(
     with_db(&state, |conn| {
         let ts = now();
         if let Some(t) = patch.get("title").and_then(|v| v.as_str()) {
+            let lock_explicit = patch.get("titleLocked").and_then(|v| v.as_bool());
+            let currently_locked: i64 = conn
+                .query_row(
+                    "SELECT COALESCE(title_locked, 0) FROM ai_conversations WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            // Auto-título (sem titleLocked) não sobrescreve título personalizado
+            if currently_locked != 0 && lock_explicit.is_none() {
+                // skip title change
+            } else {
+                let lock = lock_explicit.unwrap_or(false);
+                conn.execute(
+                    "UPDATE ai_conversations SET title = ?1, title_locked = ?2, updated_at = ?3 WHERE id = ?4",
+                    params![t, if lock { 1 } else { 0 }, ts, id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        } else if let Some(lock) = patch.get("titleLocked").and_then(|v| v.as_bool()) {
             conn.execute(
-                "UPDATE ai_conversations SET title = ?1, updated_at = ?2 WHERE id = ?3",
-                params![t, ts, id],
+                "UPDATE ai_conversations SET title_locked = ?1, updated_at = ?2 WHERE id = ?3",
+                params![if lock { 1 } else { 0 }, ts, id],
             )
             .map_err(|e| e.to_string())?;
         }
@@ -315,7 +338,7 @@ pub fn get_diagnostics(app: AppHandle, state: State<DbState>) -> Result<Value, S
         );
 
         Ok(json!({
-            "version": "0.5.1",
+            "version": "0.5.2",
             "dbPath": path.to_string_lossy(),
             "dbSizeBytes": db_size,
             "counts": {

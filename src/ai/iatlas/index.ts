@@ -1,5 +1,5 @@
 /**
- * IATLAS Core — núcleo modular (0.5.1 Document Intelligence & Refinement).
+ * IATLAS Core — núcleo modular (0.5.2 Knowledge Engine & System Awareness).
  */
 export { retrieveAcademicKnowledge } from "./knowledgeEngine";
 export type { RetrievedBundle } from "./knowledgeEngine";
@@ -34,3 +34,10 @@ export {
   type IntentKind,
 } from "./conversationEngine";
 export { processLibraryPdf } from "./pdfProcessor";
+export { hybridRetrieve } from "./hybridSearch";
+export { embedText, cosineSimilarity } from "./embeddings";
+export {
+  buildSystemKnowledgeEntries,
+  searchSystemKnowledge,
+  getInstalledVersionInfo,
+} from "./systemKnowledge/catalog";

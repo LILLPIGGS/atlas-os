@@ -2,16 +2,12 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.5.1 — Document Intelligence & IATLAS Refinement
+## Versão atual: 0.5.2 — Knowledge Engine & System Awareness
 
-(Base 0.5.0 + Security Patch 0.5.0.1 preservado. Entrega local — publicar só com autorização.)
-
-- Símbolo oficial do Atlas no app e no instalador
-- Navegação contínua entre aulas + Caderno de Dúvidas
-- Biblioteca, mapas mentais, ferramentas de engenharia, semestres/notas
-- Central de IA com destino hierárquico (0.3.6) preservada
-- Editor visual, lixeira, flashcards, widgets, atualizador in-app
-- Backup / exportação, temas escuro/claro, pesquisa (`Ctrl+K`), pt-BR
+- Correção do crash ao processar PDFs (OCR opt-in / OOM)
+- Busca híbrida + embeddings locais + System Awareness (Central de Dúvidas / changelog)
+- Renomear conversas no IATLAS; naturalidade 0.5.1 preservada
+- Biblioteca, mapas, ferramentas, backup, atualizador in-app
 
 ## Stack
 

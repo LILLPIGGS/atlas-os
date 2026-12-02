@@ -4,6 +4,7 @@ import { browserApi } from "@/services/db/browserStore";
 import { browserV40 } from "@/services/db/browserV40";
 import { browserAi } from "@/services/db/browserAi";
 import { browserDocuments } from "@/services/db/browserDocuments";
+import { browserKnowledge } from "@/services/db/browserKnowledge";
 import type { AssistantId } from "@/ai/types";
 import type {
   Assessment,
@@ -699,7 +700,7 @@ export const api = {
       : Promise.resolve(browserAi.createConversation(input)),
   updateAiConversation: (
     id: string,
-    patch: { title?: string; contextJson?: string | null },
+    patch: { title?: string; contextJson?: string | null; titleLocked?: boolean },
   ) =>
     isTauri()
       ? call("update_ai_conversation", { id, patch })
@@ -739,7 +740,7 @@ export const api = {
           providers: Record<string, unknown>;
         }>("get_diagnostics")
       : Promise.resolve({
-          version: "0.5.1-browser",
+          version: "0.5.2-browser",
           dbPath: "localStorage",
           dbSizeBytes: 0,
           counts: {},
@@ -840,4 +841,50 @@ export const api = {
           const items = await browserV40.listLibrary();
           return browserDocuments.listStatus(items.map((i) => ({ id: i.id, title: i.title })));
         })(),
+
+  replaceKnowledgeVectors: (input: {
+    sourceType?: string;
+    libraryItemId?: string | null;
+    contentId?: string | null;
+    vectors: {
+      sourceType: string;
+      sourceId: string;
+      libraryItemId?: string | null;
+      contentId?: string | null;
+      subjectId?: string | null;
+      pageNumber?: number | null;
+      title: string;
+      excerpt: string;
+      embeddingJson: string;
+      embeddingVersion?: string;
+    }[];
+  }) =>
+    isTauri()
+      ? call("replace_knowledge_vectors", { input })
+      : Promise.resolve(browserKnowledge.replaceVectors(input)),
+  searchKnowledgeVectors: (input: {
+    queryEmbeddingJson: string;
+    subjectId?: string;
+    limit?: number;
+  }) =>
+    isTauri()
+      ? call<
+          {
+            sourceType: string;
+            sourceId: string;
+            libraryItemId?: string | null;
+            contentId?: string | null;
+            subjectId?: string | null;
+            pageNumber?: number | null;
+            title: string;
+            excerpt: string;
+            embeddingJson: string;
+            score?: number;
+          }[]
+        >("search_knowledge_vectors", { input })
+      : Promise.resolve(browserKnowledge.search(input)),
+  clearKnowledgeVectorsForLibrary: (libraryItemId: string) =>
+    isTauri()
+      ? call<void>("clear_knowledge_vectors_for_library", { libraryItemId })
+      : Promise.resolve(browserKnowledge.clearLibrary(libraryItemId)),
 };

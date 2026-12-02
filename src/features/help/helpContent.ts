@@ -447,12 +447,20 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "library-pdf",
     title: "Biblioteca e PDFs",
     category: "Estudos",
-    summary: "Importar PDF para a pasta do Atlas e visualizar.",
+    summary: "Importar, processar para o IATLAS e consultar com fontes por página.",
     route: "/library",
     sections: [
       {
         heading: "Importar PDF",
-        body: "Use Importar PDF. O arquivo é copiado para o armazenamento do Atlas e continua abrindo depois de reiniciar, mesmo se o original mudar de pasta. Evite colar caminhos C:\\… no campo de URL.",
+        body: "Use Importar PDF. O arquivo é copiado para o armazenamento do Atlas e continua abrindo depois de reiniciar. Evite colar caminhos C:\\… no campo de URL.",
+      },
+      {
+        heading: "Processar IATLAS",
+        body: "Depois de importar, clique em Processar IATLAS. O Atlas extrai texto localmente (pdf.js). OCR é opcional e limitado — deixe desligado em PDFs com texto nativo para evitar lentidão. Se falhar, o arquivo original permanece e você pode tentar de novo.",
+      },
+      {
+        heading: "Como o IATLAS usa o PDF",
+        body: "Só documentos processados entram na busca. Pergunte no chat; respostas citam o nome do arquivo e a página quando disponíveis. Sem processar, a IA não afirma ter lido o PDF.",
       },
       {
         heading: "Visualizador",
@@ -464,20 +472,24 @@ export const HELP_TUTORIALS: HelpTutorial[] = [
     id: "ai-hub",
     title: "Como utilizar a Central de IA",
     category: "Central de IA",
-    summary: "Fluxo manual com Claude ou ChatGPT.",
+    summary: "IATLAS, GPT, Claude, rename de conversas e conhecimento do Atlas.",
     route: "/ai",
     sections: [
       {
-        heading: "Produção e destino",
-        body: "Escolha independentemente o que produzir (disciplina, unidade, fórmulas, exercícios…) e onde adicionar na hierarquia Curso → Disciplina → Unidade → Conteúdo. O caminho do destino aparece abaixo dos seletores.",
+        heading: "IATLAS",
+        body: "Consulta o acervo local (anotações, fórmulas, PDFs processados) com busca híbrida. Também explica o próprio Atlas, a Central de Dúvidas, a versão instalada e roteiros de teste. Não usa internet.",
       },
       {
-        heading: "Fluxo",
-        body: "1) Modalidade. 2) Destino hierárquico (e materiais do pacote, se aplicável). 3) Contexto e copiar prompt. 4) Enviar à IA. 5) Colar JSON. 6) Pré-visualizar e, se preciso, corrigir o destino. 7) Confirmar — o Atlas prioriza IDs reais, não nomes inventados pela IA.",
+        heading: "Renomear conversas",
+        body: "Na lista lateral, use o lápis, digite o título, Enter confirma e Esc cancela. Títulos personalizados não são sobrescritos pelas primeiras mensagens.",
       },
       {
-        heading: "Limitações",
-        body: "Não há API paga embutida: a integração é manual e offline após a importação.",
+        heading: "Produção e destino (importação)",
+        body: "Escolha o que produzir e onde adicionar na hierarquia Curso → Disciplina → Unidade → Conteúdo. O caminho do destino aparece abaixo dos seletores.",
+      },
+      {
+        heading: "GPT e Claude",
+        body: "Assistentes externos via API oficial. Não recebem automaticamente o acervo do Atlas. Configure chaves em Diagnóstico / IA.",
       },
     ],
   },

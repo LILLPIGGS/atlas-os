@@ -7,6 +7,7 @@ import rehypeKatex from "rehype-katex";
 import {
   Copy,
   Loader2,
+  Pencil,
   Plus,
   Sparkles,
   Square,
@@ -55,9 +56,9 @@ const ASSISTANTS: {
 const SUGGESTIONS = [
   "Olá",
   "Quais disciplinas estou estudando?",
-  "Quais conteúdos estão cadastrados?",
-  "Resuma minhas anotações",
-  "Quais unidades existem?",
+  "O que você consegue fazer?",
+  "O que mudou nesta atualização?",
+  "Como testar a leitura de PDFs?",
 ];
 
 export function ChatPanel() {
@@ -69,8 +70,11 @@ export function ChatPanel() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState("");
   const [busy, setBusy] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -180,11 +184,14 @@ export function ChatPanel() {
         model: result.model,
       });
       if (messages.length === 0) {
-        await api.updateAiConversation(convId, {
-          title: content.slice(0, 48) || "Conversa",
-          contextJson: JSON.stringify(scope),
-        });
-        await reloadConversations();
+        const current = conversations.find((c) => c.id === convId);
+        if (!current?.titleLocked) {
+          await api.updateAiConversation(convId, {
+            title: content.slice(0, 48) || "Conversa",
+            contextJson: JSON.stringify(scope),
+          });
+          await reloadConversations();
+        }
       }
       const msgs = (await api.listAiMessages(convId)) as ChatMessage[];
       setMessages(msgs);
@@ -261,16 +268,54 @@ export function ChatPanel() {
         <ul className="max-h-[360px] space-y-1 overflow-auto text-sm">
           {conversations.map((c) => (
             <li key={c.id} className="flex gap-1">
+              {renamingId === c.id ? (
+                <input
+                  ref={renameInputRef}
+                  className="min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm outline-none focus:border-[var(--color-accent)]"
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onKeyDown={async (e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const title = renameDraft.trim() || "Conversa";
+                      await api.updateAiConversation(c.id, {
+                        title,
+                        titleLocked: true,
+                      });
+                      setRenamingId(null);
+                      await reloadConversations();
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      setRenamingId(null);
+                    }
+                  }}
+                  autoFocus
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left ${
+                    activeId === c.id
+                      ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                      : "hover:bg-[var(--color-bg-soft)]"
+                  }`}
+                  onClick={() => setActiveId(c.id)}
+                  title={c.titleLocked ? `${c.title} (personalizado)` : c.title}
+                >
+                  {c.title}
+                </button>
+              )}
               <button
                 type="button"
-                className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left ${
-                  activeId === c.id
-                    ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
-                    : "hover:bg-[var(--color-bg-soft)]"
-                }`}
-                onClick={() => setActiveId(c.id)}
+                className="rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+                title="Renomear"
+                onClick={() => {
+                  setRenamingId(c.id);
+                  setRenameDraft(c.title);
+                  setTimeout(() => renameInputRef.current?.focus(), 0);
+                }}
               >
-                {c.title}
+                <Pencil size={14} />
               </button>
               <button
                 type="button"

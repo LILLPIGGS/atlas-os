@@ -37,6 +37,8 @@ export function LibraryPage() {
     Record<string, { status: string; progress: number; pagesIndexed: number }>
   >({});
   const [processingId, setProcessingId] = useState<string | null>(null);
+  /** OCR opt-in — padrão false (evita crash OOM em PDFs com imagens/fórmulas). */
+  const [enableOcr, setEnableOcr] = useState(false);
   const [form, setForm] = useState({
     title: "",
     kind: "link",
@@ -301,7 +303,7 @@ export function LibraryPage() {
         </div>
       </section>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <Input
           className="max-w-xs"
           value={q}
@@ -316,6 +318,14 @@ export function LibraryPage() {
           <option value="image">Imagem</option>
           <option value="other">Outro</option>
         </Select>
+        <label className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+          <input
+            type="checkbox"
+            checked={enableOcr}
+            onChange={(e) => setEnableOcr(e.target.checked)}
+          />
+          OCR ao processar (opcional, limitado — use só se o PDF for escaneado)
+        </label>
       </div>
 
       {opening && (
@@ -364,7 +374,7 @@ export function LibraryPage() {
                     setProcessingId(it.id);
                     try {
                       const result = await processDocumentForIatlas(it.id, {
-                        enableOcr: true,
+                        enableOcr,
                         onProgress: (p) => {
                           setDocStatus((prev) => ({
                             ...prev,
@@ -376,10 +386,18 @@ export function LibraryPage() {
                           }));
                         },
                       });
-                      toast.push(result.message || `Processamento: ${result.status}`);
+                      toast.push(
+                        result.message || `Processamento: ${result.status}`,
+                        result.status === "failed" ? "error" : undefined,
+                      );
                       await reload();
                     } catch (e) {
-                      toast.push(e instanceof Error ? e.message : String(e), "error");
+                      toast.push(
+                        e instanceof Error
+                          ? `${e.message} (o arquivo original foi preservado)`
+                          : "Falha no processamento. O arquivo original foi preservado.",
+                        "error",
+                      );
                     } finally {
                       setProcessingId(null);
                     }

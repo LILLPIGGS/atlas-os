@@ -182,6 +182,10 @@ pub fn run() {
             commands::clear_document_index,
             commands::search_document_segments,
             commands::list_document_status,
+            // knowledge 0.5.2
+            commands::replace_knowledge_vectors,
+            commands::search_knowledge_vectors,
+            commands::clear_knowledge_vectors_for_library,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas");

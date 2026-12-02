@@ -29,4 +29,11 @@ describe("conversationEngine", () => {
     const items = parseListedItems("- Química.\n- Física.\n- Cálculo.");
     expect(items).toEqual(["Química", "Física", "Cálculo"]);
   });
+
+  it("classifica system awareness e validação", () => {
+    expect(classifyIntent("O que você consegue fazer?").kind).toBe("meta");
+    expect(classifyIntent("Como adiciono um PDF?").kind).toBe("system_help");
+    expect(classifyIntent("O que mudou na versão 0.5.2?").kind).toBe("version_info");
+    expect(classifyIntent("Como testo a leitura de PDFs?").kind).toBe("validation_help");
+  });
 });

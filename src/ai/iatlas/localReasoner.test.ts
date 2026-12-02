@@ -14,9 +14,12 @@ function bundle(partial: Partial<RetrievedBundle> & { query: string }): Retrieve
     contents: [],
     studyingContents: [],
     documentHits: [],
+    hybridHits: [],
+    systemHits: [],
     sources: [],
     contextText: "",
     listedTitles: [],
+    versionLabel: "ATLAS 0.5.2 — Knowledge Engine & System Awareness",
     ...partial,
   };
 }

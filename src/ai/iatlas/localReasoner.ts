@@ -21,16 +21,144 @@ function extractiveSummary(text: string, maxSentences = 4): string {
   return parts.slice(0, maxSentences).join(" ");
 }
 
-export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
-  const { intent, subjects, studyingSubjects, units, contents, studyingContents, documentHits, sources } =
-    bundle;
+function answerFromSystem(bundle: RetrievedBundle): LocalAnswer {
+  const { intent, systemHits, sources, versionLabel } = bundle;
+  const sysSources = sources.filter((s) => s.type === "system" || s.type === "help");
 
-  if (intent.social || intent.kind === "greeting" || intent.kind === "farewell" || intent.kind === "thanks" || intent.kind === "meta" || intent.kind === "ambiguous") {
+  if (intent.kind === "meta") {
+    const caps = systemHits.find((h) => h.id === "iatlas-capabilities");
+    const limits = systemHits.find((h) => h.id === "iatlas-limits");
+    return {
+      grounded: true,
+      sources: sysSources,
+      content: [
+        socialReply("meta"),
+        "",
+        `Estou rodando no **${versionLabel}**.`,
+        caps ? `\n${caps.body}` : "",
+        limits ? `\n**Limitações:** ${limits.body}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    };
+  }
+
+  if (intent.kind === "version_info") {
+    const releases = systemHits.filter((h) => h.kind === "release");
+    if (!releases.length) {
+      return {
+        grounded: true,
+        sources: sysSources,
+        content: `A versão instalada é **${versionLabel}**. Não encontrei notas extras na base interna — confira também Novidades no menu.`,
+      };
+    }
+    const lines = releases.slice(0, 5).map((r) => {
+      const st =
+        r.status === "planned"
+          ? "planejado"
+          : r.status === "validated"
+            ? "validado nos testes internos"
+            : r.status === "known_issue"
+              ? "com ressalvas"
+              : "implementado (confirmação manual do usuário pode estar pendente)";
+      return `- **${r.title}** (${st}): ${r.body.slice(0, 320)}`;
+    });
+    return {
+      grounded: true,
+      sources: sysSources,
+      content: [
+        `Versão em execução: **${versionLabel}**.`,
+        "",
+        "O que a base interna do Atlas registra:",
+        "",
+        ...lines,
+        "",
+        "Não trato “está no changelog” como prova de que o instalador no seu PC já foi atualizado — confira Preferências → Atualizações / Novidades.",
+      ].join("\n"),
+    };
+  }
+
+  if (intent.kind === "validation_help") {
+    const procs = systemHits.filter((h) => h.kind === "validation");
+    if (!procs.length) {
+      return {
+        grounded: false,
+        sources: [],
+        content:
+          "Ainda não tenho um roteiro interno para esse teste. Em geral: Biblioteca → Processar IATLAS → perguntar no chat citando o tema do PDF.",
+      };
+    }
+    return {
+      grounded: true,
+      sources: sysSources,
+      content: [
+        "Posso te guiar nos testes. Procedimentos disponíveis:",
+        "",
+        ...procs.slice(0, 3).map((p) => `### ${p.title}\n${p.body}`),
+        "",
+        "Se eu não conseguir ler o estado real de um documento, digo isso claramente.",
+      ].join("\n"),
+    };
+  }
+
+  // system_help
+  if (!systemHits.length) {
     return {
       grounded: false,
       sources: [],
-      content: socialReply(intent.kind === "ambiguous" ? "ambiguous" : intent.kind),
+      content:
+        "Não encontrei esse tópico na Central de Dúvidas nem na base interna. Tente perguntar de outro jeito ou abra Configurações → Ajuda.",
     };
+  }
+  const top = systemHits.slice(0, 3);
+  return {
+    grounded: true,
+    sources: sysSources,
+    content: [
+      "Com base na Central de Dúvidas e no conhecimento interno do Atlas:",
+      "",
+      ...top.map((h) => `### ${h.title}\n${h.body.slice(0, 700)}`),
+      "",
+      top[0]?.route ? `Caminho sugerido no app: \`${top[0].route}\`.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
+export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
+  const {
+    intent,
+    subjects,
+    studyingSubjects,
+    units,
+    contents,
+    studyingContents,
+    documentHits,
+    hybridHits,
+    sources,
+  } = bundle;
+
+  if (
+    intent.kind === "greeting" ||
+    intent.kind === "farewell" ||
+    intent.kind === "thanks" ||
+    intent.kind === "ambiguous"
+  ) {
+    return {
+      grounded: false,
+      sources: [],
+      content: socialReply(intent.kind),
+    };
+  }
+
+  if (
+    intent.kind === "meta" ||
+    intent.kind === "system_help" ||
+    intent.kind === "version_info" ||
+    intent.kind === "validation_help"
+  ) {
+    return answerFromSystem(bundle);
   }
 
   if (intent.kind === "list_studying") {
@@ -251,7 +379,7 @@ export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
         grounded: false,
         sources: [],
         content:
-          "Ainda não há trechos indexados que respondam a isso. Na Biblioteca, use **Processar para IATLAS** em um PDF e tente de novo.",
+          "Não tenho trechos indexados desse documento ainda. Na Biblioteca, use **Processar IATLAS** no PDF (OCR opcional) e tente de novo — sem processar, eu não leio o arquivo.",
       };
     }
     const parts = documentHits.map(
@@ -266,6 +394,24 @@ export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
         ...parts,
         "",
         "Posso tentar organizar os pontos principais se você pedir um resumo.",
+      ].join("\n"),
+    };
+  }
+
+  if (hybridHits?.length && !contents.length && !documentHits.length) {
+    const parts = hybridHits.slice(0, 5).map((h) => {
+      const page = h.page ? ` (p. ${h.page})` : "";
+      return `- **${h.title}**${page}: ${h.excerpt.slice(0, 200)}`;
+    });
+    return {
+      grounded: true,
+      sources,
+      content: [
+        "Encontrei estes trechos via busca híbrida no seu acervo:",
+        "",
+        ...parts,
+        "",
+        "Se algo parecer fora do contexto, refine a pergunta ou o escopo (disciplina).",
       ].join("\n"),
     };
   }

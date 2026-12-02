@@ -36,12 +36,31 @@ export async function runAssistantTurn(opts: {
     const bundle = await retrieveAcademicKnowledge(opts.userMessage, opts.scope, {
       history: opts.history,
     });
-    const useLocal = secrets.iatlasEngine === "local" || !secrets.allowExternalReasoning;
+    const systemIntent =
+      bundle.intent.kind === "meta" ||
+      bundle.intent.kind === "system_help" ||
+      bundle.intent.kind === "version_info" ||
+      bundle.intent.kind === "validation_help";
+    const useLocal =
+      secrets.iatlasEngine === "local" ||
+      !secrets.allowExternalReasoning ||
+      systemIntent ||
+      bundle.intent.social;
 
-    if (useLocal || bundle.intent.social) {
+    if (useLocal || bundle.intent.social || systemIntent) {
       const local = reasonLocally(bundle);
       if (local.grounded) {
         const validated = validateSources(local.sources, bundle);
+        if (systemIntent) {
+          opts.handlers?.onToken?.(local.content);
+          opts.handlers?.onDone?.(local.content);
+          return {
+            content: local.content,
+            sources: validated.sources,
+            model: "iatlas-local-0.5.2",
+            grounded: true,
+          };
+        }
         const gate = requireGrounding(true, validated.sources);
         const content = gate.ok ? local.content : gate.message!;
         opts.handlers?.onToken?.(content);
@@ -49,7 +68,7 @@ export async function runAssistantTurn(opts: {
         return {
           content,
           sources: gate.ok ? validated.sources : [],
-          model: "iatlas-local-0.5.1",
+          model: "iatlas-local-0.5.2",
           grounded: gate.ok,
         };
       }
@@ -58,17 +77,24 @@ export async function runAssistantTurn(opts: {
       return {
         content: local.content,
         sources: [],
-        model: "iatlas-local-0.5.1",
+        model: "iatlas-local-0.5.2",
         grounded: false,
       };
     }
 
-    if (!bundle.sources.length && !bundle.contents.length && !bundle.subjects.length && !bundle.documentHits.length) {
+    if (
+      !bundle.sources.length &&
+      !bundle.contents.length &&
+      !bundle.subjects.length &&
+      !bundle.documentHits.length &&
+      !bundle.systemHits.length &&
+      !bundle.hybridHits.length
+    ) {
       const msg =
         "Não encontrei informações suficientes nos seus materiais para responder a essa pergunta. Você pode adicionar um documento ou uma anotação sobre esse conteúdo.";
       opts.handlers?.onToken?.(msg);
       opts.handlers?.onDone?.(msg);
-      return { content: msg, sources: [], model: "iatlas-local-0.5.1", grounded: false };
+      return { content: msg, sources: [], model: "iatlas-local-0.5.2", grounded: false };
     }
 
     const contextBlock = buildReasoningContext(bundle);
@@ -124,7 +150,7 @@ export async function runAssistantTurn(opts: {
     return {
       content: local.content,
       sources: local.sources,
-      model: "iatlas-local-0.5.1",
+      model: "iatlas-local-0.5.2",
       grounded: local.grounded,
     };
   }

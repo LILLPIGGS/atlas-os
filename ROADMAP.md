@@ -9,25 +9,25 @@
 - [x] IATLAS Core Alpha — conhecimento fechado + recuperação local
 - [x] Credenciais fora de backups acadêmicos / listagens mascaradas
 
-## ATLAS 0.5.0.1 — Security Patch ✅ (local; sem publicação remota neste ciclo)
+## ATLAS 0.5.0.1 — Security Patch ✅
 
 - [x] Cofre de API keys + proxy Rust + hardening backup/biblioteca/CSP
 - [x] `SECURITY_AUDIT.md` + comandos Gitleaks para o usuário
 
-## ATLAS 0.5.1 — Document Intelligence & IATLAS Refinement ✅ (local; sem push)
+## ATLAS 0.5.1 — Document Intelligence & IATLAS Refinement ✅
 
 - [x] Conversation Engine + naturalidade / sem IDs
 - [x] Contexto acadêmico (cadastrado vs em estudo) + follow-ups
 - [x] Extração PDF + OCR opcional + índice textual
-- [x] `IATLAS_DOCUMENT_INTELLIGENCE.md`
 
-## Família 0.5.x (planejado — não iniciar 0.5.2 sem autorização)
+## ATLAS 0.5.2 — Knowledge Engine & System Awareness ✅
 
-### 0.5.1 — Document Intelligence
-Entregue localmente (ver acima)
+- [x] Correção crash PDF (OCR/OOM)
+- [x] Embeddings locais + vetores + busca híbrida + rerank + RAG
+- [x] System Awareness estruturado + Central de Dúvidas + changelog
+- [x] Procedimentos de validação + rename de conversas
 
-### 0.5.2 — Knowledge Engine
-Busca semântica, embeddings, vetores
+## Família 0.5.x (planejado)
 
 ### 0.5.3 — Knowledge Graph
 Relações acadêmicas, mapas gerados

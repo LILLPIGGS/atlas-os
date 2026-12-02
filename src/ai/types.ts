@@ -9,7 +9,16 @@ export type AiContextScope = {
 };
 
 export type AiSource = {
-  type: "course" | "subject" | "unit" | "content" | "note" | "library" | "setting";
+  type:
+    | "course"
+    | "subject"
+    | "unit"
+    | "content"
+    | "note"
+    | "library"
+    | "setting"
+    | "help"
+    | "system";
   id: string;
   title: string;
   subjectId?: string | null;
@@ -36,6 +45,8 @@ export type ChatConversation = {
   contextJson?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Título editado manualmente — não sobrescrever automaticamente. */
+  titleLocked?: boolean;
 };
 
 export type ProviderStatus = {

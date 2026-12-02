@@ -1,9 +1,19 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
 
-const CURRENT = "0.5.1";
+const CURRENT = "0.5.2";
 
 const RELEASES = [
+  {
+    version: "0.5.2",
+    title: "Knowledge Engine & System Awareness",
+    items: [
+      "Correção do crash ao Processar IATLAS em PDFs acadêmicos (OCR/OOM)",
+      "Busca híbrida com embeddings locais e indexação incremental",
+      "IATLAS conhece o próprio Atlas, Central de Dúvidas, changelog e roteiros de teste",
+      "Renomear conversas com título personalizado protegido",
+    ],
+  },
   {
     version: "0.5.1",
     title: "Document Intelligence & IATLAS Refinement",
