@@ -7,6 +7,8 @@ A fonte de verdade no código é:
 - `src/domain/atlasContract.ts` — preâmbulo, esquema documentado, modos de geração, `buildAtlasPrompt`
 - `src/domain/atlasFormat.ts` — validação Zod (`atlasAiPayloadSchema`), `parseAtlasPayload`, `summarizeAtlasPayload`, `buildImportTree`
 - `src/domain/aiDestination.ts` — destino hierárquico (produção × onde adicionar)
+- `src/domain/atlasRefs.ts` — referências locais e relações (validação e limpeza ao desmarcar seções)
+- `src-tauri/src/commands/import_relations.rs` — resolução das referências e gravação das relações no host
 
 ## Identificação
 
@@ -46,12 +48,52 @@ Curso → Período/semestre (opcional) → Disciplina → Unidade → Conteúdo 
 - `tasks[]` — tarefas de planejamento
 - `studyPlan` — plano sugerido (`contentTitles[]`)
 - `deckName` — nome do baralho ao importar flashcards
+- `mindMaps[]` — mapa mental em árvore: `title`, `root?`, `branches[{ label, children? }]` (até 5 níveis, 150 nós) (0.5.2.6)
+- `relations[]` — relações explícitas entre itens do pacote (0.5.2.6)
+
+## Referências locais e materiais relacionados (0.5.2.6)
+
+A IA externa **nunca** recebe nem inventa IDs do banco para ligar materiais entre si. Ela usa
+referências locais, válidas só dentro do mesmo JSON:
+
+| Onde | Campo | Significado |
+| --- | --- | --- |
+| conteúdos (em qualquer nível) | `ref` | identificador local do conteúdo, ex.: `"c-eletroneg"` |
+| exercícios, flashcards, mapas mentais | `ref` | identificador local do material |
+| exercícios, flashcards, mapas mentais | `contentRef` | conteúdo principal que o material treina |
+| exercícios, flashcards, mapas mentais | `contentRefs[]` | conteúdos adicionais (N:N) |
+| exercícios, flashcards, mapas mentais | `anchor` | trecho das anotações: `{ "section": "notes", "text": "…" }` |
+| raiz | `relations[]` | `{ "from": ref, "to": ref, "relation"?: "related" \| "prerequisite" \| "practice" \| "review" \| "explains", "anchor"? }` |
+
+Regras (iguais na prévia e no host):
+
+- `ref` é texto de 1 a 64 caracteres e **único** no pacote inteiro (conteúdos e materiais).
+- Todo `contentRef`/`contentRefs` precisa apontar para um conteúdo do próprio pacote; toda ponta de
+  `relations` precisa existir. Caso contrário a importação inteira é recusada **antes** de gravar.
+- Um item não pode ser relacionado a ele mesmo; tipos de relação fora da lista são recusados.
+- Na importação, cada `ref` vira o ID real criado na mesma transação. `contentRef` define o
+  `content_id` do material; `contentRefs` extras e `anchor` viram linhas em `material_links`
+  (relação idempotente: a mesma relação repetida no JSON é gravada uma vez).
+- **O destino escolhido no Atlas prevalece**: com um conteúdo de destino fixado, todo conteúdo do
+  pacote complementa esse conteúdo e todo material é associado a ele (`contentRef` não muda isso).
+- Ao desmarcar uma seção na prévia, referências e relações que apontavam para ela são removidas —
+  nunca redirecionadas para outro item.
+- Pacotes antigos, sem nenhum desses campos, são importados exatamente como antes.
+
+Exemplo completo e testado (frontend e host importam este arquivo nos testes):
+[`docs/examples/atlas-ai-v1-relacoes.json`](examples/atlas-ai-v1-relacoes.json).
+
+Os prompts de produção (unidade, disciplina, conteúdo, pacote de estudo, só exercícios/flashcards,
+complementação) incluem o guia "Materiais relacionados", que pede `ref`/`contentRef` e proíbe IDs
+inventados.
 
 ## Prioridade de associação
 
-1. IDs reais do destino / JSON (`courseId`, `subjectId`, `unitId`, `contentId`)
-2. Nomes **dentro do curso/disciplina de destino**
-3. Fallback legado (compatibilidade com pacotes antigos)
+1. Destino escolhido no Atlas (IDs reais selecionados pelo usuário)
+2. IDs reais informados no JSON (`courseId`, `subjectId`, `unitId`, `contentId`) — só os que o usuário forneceu
+3. Referências locais (`contentRef`) para conteúdos criados no mesmo pacote (0.5.2.6)
+4. Nomes **dentro do curso/disciplina de destino**
+5. Fallback legado (compatibilidade com pacotes antigos)
 
 Materiais em conteúdo existente usam **merge append** por padrão: não sobrescrevem anotações, progresso nem exercícios anteriores.
 

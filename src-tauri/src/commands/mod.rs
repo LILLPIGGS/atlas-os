@@ -6,6 +6,7 @@ mod document_search;
 mod documents;
 mod exercises;
 mod flashcards;
+mod import_relations;
 mod knowledge;
 mod pdf_extract_cmd;
 mod phase40;

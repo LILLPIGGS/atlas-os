@@ -36,7 +36,21 @@ Regras obrigatórias:
 7. Conteúdo didático, detalhado, organizado e em português brasileiro.
 8. Quando o usuário fornecer IDs reais (courseId, subjectId, unitId, contentId), use-os nos campos correspondentes do JSON e NÃO invente outras entidades de destino.
 9. Não altere o destino selecionado pelo usuário.
+10. NUNCA invente IDs do banco de dados. Para ligar materiais entre si, use referências locais:
+    dê a cada conteúdo um "ref" curto e único (ex.: "c-eletroneg") e ligue cada exercício,
+    flashcard e mapa mental ao conteúdo que ele treina com "contentRef" (ou "contentRefs" se
+    servir a mais de um). Essas referências valem só dentro deste JSON; o Atlas as converte.
 `;
+
+/** Orientação para modalidades que criam materiais de estudo (0.5.2.6). */
+export const ATLAS_AI_RELATIONS_GUIDE = `Materiais relacionados (obrigatório quando houver mais de um tipo de material):
+- Cada exercício, flashcard e mapa mental deve treinar um conteúdo específico deste pacote: aponte-o com "contentRef".
+- Se o destino já for um conteúdo existente (contentId informado), não é preciso contentRef: tudo vai para ele.
+- Quando um exercício ou flashcard treinar um trecho específico das anotações, inclua "anchor": { "section": "notes", "text": "<trecho exato das anotações>" }.
+- Use "relations" para ligações entre conteúdos (ex.: pré-requisito) ou entre materiais: { "from": "c-a", "to": "c-b", "relation": "prerequisite" }.
+  Tipos aceitos: related, prerequisite, practice, review, explains.
+- Mapas mentais: { "ref": "m-1", "title": "...", "contentRef": "c-...", "branches": [{ "label": "...", "children": [...] }] } (até 5 níveis).
+- Toda referência usada em contentRef/relations precisa existir neste JSON; referências repetidas fazem a importação ser recusada.`;
 
 export const ATLAS_AI_SCHEMA_DOC = `Esquema atlas-ai-v1 (campos omitíveis quando irrelevantes):
 
@@ -66,19 +80,27 @@ export const ATLAS_AI_SCHEMA_DOC = `Esquema atlas-ai-v1 (campos omitíveis quand
       "subjectId": "string?",
       "unitId": "string?",
       "unitName": "string?",
+      "ref": "string?",            // referência local (só neste JSON), ex.: "c-eletroneg"
       "notesMd": "string?", "summaryMd": "string?", "formulasMd": "string?", "examplesMd": "string?",
       "difficulty": 1-5, "priority": 1-5, "mastery": "..."
     }]
   }],
   "contents": [ /* mesmos campos */ ],
-  "exercises": [{ "title": "string", "stemMd": "string", "kind": "...", "subjectId": "string?", "contentId": "string?", "subjectName": "string?", "contentTitle": "string?", ... }],
-  "flashcards": [{ "frontMd": "string", "backMd": "string", "subjectId": "string?", "contentId": "string?", ... }],
+  "exercises": [{ "ref": "string?", "contentRef": "string?", "contentRefs": ["string"]?, "anchor": { "section": "notes", "text": "string" }?,
+                  "title": "string", "stemMd": "string", "kind": "...", "options": [{ "id": "A", "text": "...", "correct": true }]?,
+                  "answerMd": "string?", "solutionMd": "string?", "subjectId": "string?", "contentId": "string?", "contentTitle": "string?", ... }],
+  "flashcards": [{ "ref": "string?", "contentRef": "string?", "contentRefs": ["string"]?, "anchor": {...}?,
+                   "frontMd": "string", "backMd": "string", "subjectId": "string?", "contentId": "string?", ... }],
+  "mindMaps": [{ "ref": "string?", "contentRef": "string?", "title": "string", "root": "string?",
+                 "branches": [{ "label": "string", "children": [ /* mesmos campos */ ] }] }],
+  "relations": [{ "from": "ref", "to": "ref", "relation": "related|prerequisite|practice|review|explains", "anchor": {...}? }],
   "tasks": [...],
   "studyPlan": {...},
   "deckName": "string?"
 }
 
-Prioridade de associação: IDs reais > nomes. Pacotes antigos sem destination continuam válidos.`;
+Prioridade de associação: destino escolhido no Atlas > IDs reais informados pelo usuário > referências locais (ref/contentRef) > nomes.
+IDs reais só podem vir do destino informado pelo usuário — nunca invente um. Pacotes antigos sem destination/ref continuam válidos.`;
 
 export type GenerationMode =
   | "full_course"
@@ -114,14 +136,14 @@ export const GENERATION_MODES: {
     title: "Disciplina completa",
     description: "Uma disciplina com unidades e materiais.",
     instruction:
-      "Gere UMA disciplina completa com units[] e contents[] detalhados, exercises e flashcards associados.",
+      "Gere UMA disciplina completa com units[] e contents[] detalhados (cada conteúdo com \"ref\"), mais exercises, flashcards e, se útil, mindMaps ligados a cada conteúdo por contentRef.",
   },
   {
     id: "unit",
     title: "Unidade completa",
     description: "Uma unidade temática com seus conteúdos.",
     instruction:
-      "Gere uma unidade (units) com vários contents e materiais ligados. Não crie disciplina nova se o destino já existir.",
+      "Gere uma unidade (units) com vários contents (cada um com \"ref\") e, para cada conteúdo, exercícios e flashcards ligados por contentRef; use relations para pré-requisitos entre conteúdos. Não crie disciplina nova se o destino já existir.",
   },
   {
     id: "content",
@@ -135,7 +157,7 @@ export const GENERATION_MODES: {
     title: "Pacote completo de estudo",
     description: "Materiais escolhidos para um conteúdo existente.",
     instruction:
-      "Produza materiais para o conteúdo de destino. Respeite a lista de materiais selecionados pelo usuário.",
+      "Produza materiais para o conteúdo de destino. Respeite a lista de materiais selecionados pelo usuário. Quando exercícios ou flashcards treinarem um trecho das anotações, use \"anchor\".",
   },
   {
     id: "notes_only",
@@ -195,6 +217,18 @@ export const GENERATION_MODES: {
   },
 ];
 
+/** Modalidades em que a IA cria materiais que devem ficar ligados aos conteúdos. */
+export const MODES_WITH_RELATED_MATERIALS = new Set<GenerationMode>([
+  "full_course",
+  "full_subject",
+  "unit",
+  "content",
+  "full_study_pack",
+  "exercises_only",
+  "flashcards_only",
+  "complement_content",
+]);
+
 export function buildAtlasPrompt(opts: {
   mode: GenerationMode;
   vars: Record<string, string>;
@@ -213,6 +247,10 @@ export function buildAtlasPrompt(opts: {
   ]
     .filter(Boolean)
     .join("\n");
+
+  const relationsBlock = MODES_WITH_RELATED_MATERIALS.has(mode.id)
+    ? `\n${ATLAS_AI_RELATIONS_GUIDE}\n`
+    : "";
 
   const destBlock = opts.destination
     ? `\n${describeDestinationForPrompt(opts.destination, opts.mode)}\n`
@@ -247,7 +285,7 @@ ${JSON.stringify(
 
 Modalidade: ${mode.title}
 Instrução específica: ${mode.instruction}
-${destBlock}${packBlock}
+${destBlock}${packBlock}${relationsBlock}
 Contexto adicional do usuário:
 ${context || "(não informado)"}
 ${destJsonHint}

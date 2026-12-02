@@ -1,0 +1,68 @@
+{
+  "format": "atlas-ai-v1",
+  "version": 1,
+  "source": "claude",
+  "destination": {
+    "subjectName": "Química Geral",
+    "unitName": "Polaridade"
+  },
+  "contents": [
+    {
+      "ref": "c-eletroneg",
+      "title": "Eletronegatividade",
+      "notesMd": "# Eletronegatividade\n\nTendência periódica: aumenta ao longo do período e diminui ao descer no grupo.",
+      "summaryMd": "- Escala de Pauling: F = 4,0\n- Aumenta → no período; diminui ↓ no grupo"
+    },
+    {
+      "ref": "c-polaridade",
+      "title": "Polaridade das ligações",
+      "notesMd": "# Polaridade\n\nA diferença de eletronegatividade $\\Delta\\chi$ indica o caráter da ligação."
+    }
+  ],
+  "exercises": [
+    {
+      "ref": "e-tendencia",
+      "contentRef": "c-eletroneg",
+      "anchor": { "section": "notes", "text": "Tendência periódica" },
+      "title": "Tendência no período",
+      "stemMd": "Qual elemento é mais eletronegativo: Na ou Cl?",
+      "kind": "multiple_choice",
+      "options": [
+        { "id": "A", "text": "Na", "correct": false },
+        { "id": "B", "text": "Cl", "correct": true }
+      ],
+      "answerMd": "Cl",
+      "solutionMd": "No mesmo período, a eletronegatividade aumenta da esquerda para a direita."
+    },
+    {
+      "contentRef": "c-polaridade",
+      "title": "Classifique a ligação",
+      "stemMd": "Classifique a ligação H–Cl ($\\Delta\\chi = 0{,}9$).",
+      "kind": "discursive",
+      "answerMd": "Covalente polar."
+    }
+  ],
+  "flashcards": [
+    {
+      "ref": "f-pauling",
+      "contentRefs": ["c-eletroneg", "c-polaridade"],
+      "frontMd": "Qual o elemento mais eletronegativo na escala de Pauling?",
+      "backMd": "Flúor (4,0)."
+    }
+  ],
+  "mindMaps": [
+    {
+      "ref": "m-eletroneg",
+      "contentRef": "c-eletroneg",
+      "title": "Eletronegatividade",
+      "branches": [
+        { "label": "Escala de Pauling", "children": [{ "label": "F = 4,0" }, { "label": "Cs ≈ 0,8" }] },
+        { "label": "Tendências", "children": [{ "label": "Período: aumenta" }, { "label": "Grupo: diminui" }] }
+      ]
+    }
+  ],
+  "relations": [
+    { "from": "c-eletroneg", "to": "c-polaridade", "relation": "prerequisite" },
+    { "from": "e-tendencia", "to": "f-pauling", "relation": "review" }
+  ]
+}

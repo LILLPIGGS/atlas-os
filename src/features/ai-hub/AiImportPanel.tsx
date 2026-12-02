@@ -27,6 +27,7 @@ import {
   type AtlasAiPayload,
 } from "@/domain/atlasFormat";
 import { api } from "@/services/api";
+import { pruneDanglingRefs } from "@/domain/atlasRefs";
 import type { Content, Course, Subject, Unit } from "@/types/models";
 import { HelpTip } from "@/features/help/HelpTip";
 
@@ -46,6 +47,8 @@ const SUMMARY_LABELS: Record<string, string> = {
   exercises: "Exercícios",
   flashcards: "Flashcards",
   tasks: "Tarefas",
+  mindMaps: "Mapas mentais",
+  relations: "Relações",
   hasStudyPlan: "Plano de estudos",
 };
 
@@ -75,7 +78,11 @@ function filterPayload(data: AtlasAiPayload, sections: ImportSections): AtlasAiP
     next.tasks = data.tasks;
     next.studyPlan = data.studyPlan;
   }
-  return next;
+  // 0.5.2.6: mapas mentais e relações acompanham o pacote; referências a materiais
+  // desmarcados são retiradas (nunca redirecionadas para outro item).
+  if (data.mindMaps?.length) next.mindMaps = data.mindMaps;
+  if (data.relations?.length) next.relations = data.relations;
+  return pruneDanglingRefs(next);
 }
 
 export function AiImportPanel() {

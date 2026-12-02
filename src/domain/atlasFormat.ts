@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ATLAS_AI_FORMAT, EXERCISE_KINDS, MASTERY_VALUES } from "./atlasContract";
+import { validateAtlasRefs } from "./atlasRefs";
 
 export { ATLAS_AI_FORMAT };
 
@@ -9,7 +10,23 @@ const exerciseOptionSchema = z.object({
   correct: z.boolean().optional(),
 });
 
+/** Referência local (0.5.2.6): identifica o item só dentro deste JSON. Nunca é ID do banco. */
+const localRef = z.string().min(1).max(64);
+const anchorSchema = z.object({ section: z.string().optional(), text: z.string().optional() }).passthrough();
+const materialRefs = {
+  ref: localRef.optional(),
+  contentRef: localRef.optional(),
+  contentRefs: z.array(localRef).optional(),
+  anchor: anchorSchema.optional(),
+};
+
+type MindMapBranch = { label: string; children?: MindMapBranch[] };
+const mindMapBranch: z.ZodType<MindMapBranch> = z.lazy(() =>
+  z.object({ label: z.string(), children: z.array(mindMapBranch).optional() }),
+);
+
 const contentSchema = z.object({
+  ref: localRef.optional(),
   title: z.string(),
   contentId: z.string().optional(),
   subjectId: z.string().optional(),
@@ -99,6 +116,7 @@ export const atlasAiPayloadSchema = z.object({
         solutionMd: z.string().optional(),
         difficulty: z.number().int().min(1).max(5).optional(),
         tags: z.string().optional(),
+        ...materialRefs,
       }),
     )
     .optional(),
@@ -113,6 +131,27 @@ export const atlasAiPayloadSchema = z.object({
         contentId: z.string().optional(),
         contentTitle: z.string().optional(),
         tags: z.string().optional(),
+        ...materialRefs,
+      }),
+    )
+    .optional(),
+  mindMaps: z
+    .array(
+      z.object({
+        ...materialRefs,
+        title: z.string(),
+        root: z.string().optional(),
+        branches: z.array(mindMapBranch).optional(),
+      }),
+    )
+    .optional(),
+  relations: z
+    .array(
+      z.object({
+        from: localRef,
+        to: localRef,
+        relation: z.string().optional(),
+        anchor: anchorSchema.optional(),
       }),
     )
     .optional(),
@@ -177,6 +216,8 @@ export function parseAtlasPayload(raw: unknown): {
       error: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
     };
   }
+  const refError = validateAtlasRefs(result.data);
+  if (refError) return { ok: false, error: refError };
   return { ok: true, data: result.data };
 }
 
@@ -219,6 +260,8 @@ export function summarizeAtlasPayload(data: AtlasAiPayload) {
     exercises: data.exercises?.length ?? 0,
     flashcards: data.flashcards?.length ?? 0,
     tasks: data.tasks?.length ?? 0,
+    mindMaps: data.mindMaps?.length ?? 0,
+    relations: data.relations?.length ?? 0,
     hasStudyPlan: Boolean(data.studyPlan),
   };
 }
@@ -248,6 +291,8 @@ export function buildImportTree(data: AtlasAiPayload): string[] {
   for (const c of data.contents ?? []) lines.push(`Conteúdo: ${c.title}`);
   if (data.exercises?.length) lines.push(`Exercícios: ${data.exercises.length}`);
   if (data.flashcards?.length) lines.push(`Flashcards: ${data.flashcards.length}`);
+  if (data.mindMaps?.length) lines.push(`Mapas mentais: ${data.mindMaps.length}`);
+  if (data.relations?.length) lines.push(`Relações entre materiais: ${data.relations.length}`);
   if (data.tasks?.length) lines.push(`Tarefas: ${data.tasks.length}`);
   if (data.studyPlan) lines.push(`Plano: ${data.studyPlan.title}`);
   return lines;

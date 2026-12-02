@@ -75,5 +75,7 @@ Contexto: ${ctx.courseName} → ${ctx.subjectName} → ${ctx.unitName} → ${ctx
 Trecho: ${d.selectedText}
 Dúvida: ${d.question ?? "(trecho marcado)"}
 
-Inclua notesMd/summaryMd/examplesMd e opcionalmente exercises/flashcards ligados ao contentId.`;
+Inclua notesMd/summaryMd/examplesMd e opcionalmente exercises/flashcards ligados ao contentId.
+Nos exercises/flashcards que treinam exatamente este trecho, inclua "anchor": { "section": "notes", "text": ${JSON.stringify(d.selectedText.slice(0, 200))} }.
+Não invente outros IDs.`;
 }

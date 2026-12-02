@@ -319,14 +319,24 @@ pub fn import_atlas_payload(
     state: State<DbState>,
     input: AiImportPayload,
 ) -> Result<Value, String> {
+    with_db(&state, |conn| import_atlas_payload_on(conn, &input))
+}
+
+/// Importação atlas-ai-v1 numa conexão (testável sem o app). Tudo-ou-nada.
+pub(crate) fn import_atlas_payload_on(
+    conn: &rusqlite::Connection,
+    input: &AiImportPayload,
+) -> Result<Value, String> {
     validate_atlas_format(&input.payload)?;
-    let dest = resolve_import_destination(&input);
+    // 0.5.2.6: referências locais e relações — recusadas antes de gravar qualquer coisa.
+    super::import_relations::validate_refs(&input.payload)?;
+    let dest = resolve_import_destination(input);
     let merge_mode = input
         .merge_mode
         .clone()
         .unwrap_or_else(|| "append".to_string());
 
-    with_db(&state, |conn| {
+    {
         let import_id = new_id();
         let ts = now();
         let status = if input.apply { "applied" } else { "preview" };
@@ -371,8 +381,11 @@ pub fn import_atlas_payload(
                 "flashcards": 0,
                 "tasks": 0,
                 "studyPlans": 0,
-                "materialsMerged": 0
+                "materialsMerged": 0,
+                "mindMaps": 0,
+                "relations": 0
             });
+            let mut material_refs = super::import_relations::MaterialRefs::default();
             let mut subject_by_name: HashMap<String, String> = HashMap::new();
             let mut content_by_title: HashMap<String, String> = HashMap::new();
 
@@ -533,7 +546,12 @@ pub fn import_atlas_payload(
                         &subject_by_name,
                         Some(&target_course_id),
                     )?);
-                    let cid = dest.content_id.clone().or(resolve_named_content_scoped(
+                    let cid = super::import_relations::primary_content(
+                        dest.content_id.as_deref(),
+                        e,
+                        &content_by_title,
+                    )
+                    .or(resolve_named_content_scoped(
                         conn,
                         e,
                         &content_by_title,
@@ -562,6 +580,17 @@ pub fn import_atlas_payload(
                     )
                     .map_err(|e| e.to_string())?;
                     bump(&mut created, "exercises");
+                    material_refs.remember(e, "exercise", &eid);
+                    super::import_relations::link_material_to_contents(
+                        conn,
+                        e,
+                        "exercise",
+                        &eid,
+                        cid.as_deref(),
+                        dest.content_id.as_deref(),
+                        &content_by_title,
+                        &mut created,
+                    )?;
                 }
             }
 
@@ -617,18 +646,24 @@ pub fn import_atlas_payload(
                             &subject_by_name,
                             Some(&target_course_id),
                         )?);
-                        let cid = dest.content_id.clone().or(resolve_named_content_scoped(
+                        let cid = super::import_relations::primary_content(
+                            dest.content_id.as_deref(),
+                            fc,
+                            &content_by_title,
+                        )
+                        .or(resolve_named_content_scoped(
                             conn,
                             fc,
                             &content_by_title,
                             dest.subject_id.as_deref(),
                         )?);
+                        let card_id = new_id();
                         conn.execute(
                             "INSERT INTO flashcards (id, deck_id, front_md, back_md, extra_md, tags, subject_id, content_id,
                              ease_factor, interval_days, repetitions, lapses, due_at, last_reviewed_at, created_at, updated_at)
                              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 2.5, 0, 0, 0, ?9, NULL, ?9, ?9)",
                             params![
-                                new_id(),
+                                card_id,
                                 deck_id,
                                 front,
                                 back,
@@ -641,9 +676,38 @@ pub fn import_atlas_payload(
                         )
                         .map_err(|e| e.to_string())?;
                         bump(&mut created, "flashcards");
+                        material_refs.remember(fc, "flashcard", &card_id);
+                        super::import_relations::link_material_to_contents(
+                            conn,
+                            fc,
+                            "flashcard",
+                            &card_id,
+                            cid.as_deref(),
+                            dest.content_id.as_deref(),
+                            &content_by_title,
+                            &mut created,
+                        )?;
                     }
                 }
             }
+
+            super::import_relations::import_mind_maps(
+                conn,
+                &input.payload,
+                dest.subject_id.as_deref(),
+                dest.content_id.as_deref(),
+                &content_by_title,
+                &mut material_refs,
+                &ts,
+                &mut created,
+            )?;
+            super::import_relations::apply_relations(
+                conn,
+                &input.payload,
+                &material_refs,
+                &content_by_title,
+                &mut created,
+            )?;
 
             if let Some(plan) = input.payload.get("studyPlan") {
                 let plan_id = new_id();
@@ -715,7 +779,7 @@ pub fn import_atlas_payload(
                 Err(e)
             }
         }
-    })
+    }
 }
 
 fn bump(created: &mut Value, key: &str) {
@@ -820,6 +884,8 @@ fn summarize_payload(payload: &Value) -> Value {
         "exercises": payload.get("exercises").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
         "flashcards": payload.get("flashcards").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
         "tasks": payload.get("tasks").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
+        "mindMaps": payload.get("mindMaps").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
+        "relations": payload.get("relations").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0),
         "studyPlan": payload.get("studyPlan").is_some(),
     })
 }
@@ -1084,6 +1150,7 @@ fn merge_content_materials(
     if let Some(t) = c.get("title").and_then(|v| v.as_str()) {
         content_by_title.insert(t.to_string(), content_id.to_string());
     }
+    super::import_relations::remember_content_ref(content_by_title, c, content_id);
     bump(created, "materialsMerged");
     Ok(())
 }
@@ -1402,6 +1469,7 @@ fn insert_content(
     )
     .map_err(|e| e.to_string())?;
     content_by_title.insert(title.to_string(), cid.clone());
+    super::import_relations::remember_content_ref(content_by_title, c, &cid);
     bump(created, "contents");
     Ok(cid)
 }
