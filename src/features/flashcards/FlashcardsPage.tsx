@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   BookCopy,
   Brain,
@@ -19,17 +20,11 @@ import { Markdown } from "@/components/Markdown";
 import { useToast } from "@/components/ui/Toast";
 import { HelpTip } from "@/features/help/HelpTip";
 
-type View = "decks" | "cards" | "review";
-
-const RATINGS = [
-  { id: "again", label: "Errei", tone: "danger" as const },
-  { id: "hard", label: "Difícil", tone: "warning" as const },
-  { id: "good", label: "Bom", tone: "accent" as const },
-  { id: "easy", label: "Fácil", tone: "success" as const },
-];
+type View = "decks" | "cards";
 
 export function FlashcardsPage() {
   const toast = useToast();
+  const navigate = useNavigate();
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [deckId, setDeckId] = useState<string | null>(null);
@@ -48,9 +43,6 @@ export function FlashcardsPage() {
     tags: "",
   });
   const [importText, setImportText] = useState("");
-  const [due, setDue] = useState<Flashcard[]>([]);
-  const [idx, setIdx] = useState(0);
-  const [revealed, setRevealed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadDecks = async () => {
@@ -87,6 +79,10 @@ export function FlashcardsPage() {
     setView("cards");
   };
 
+  /**
+   * Revisão de vencidos: usa a sessão de estudo (0.5.2.6) — anterior/próximo, pular, mostrar
+   * resposta, avaliação só depois de revelar, encerrar a qualquer momento.
+   */
   const startReview = async (id?: string) => {
     const target = id ?? deckId ?? undefined;
     const list = await api.getDueFlashcards(target ?? undefined, 80);
@@ -94,25 +90,7 @@ export function FlashcardsPage() {
       toast.push("Nenhum cartão vencido para revisar", "info");
       return;
     }
-    setDue(list);
-    setIdx(0);
-    setRevealed(false);
-    setView("review");
-  };
-
-  const rate = async (rating: string) => {
-    const card = due[idx];
-    if (!card) return;
-    await api.reviewFlashcard(card.id, rating);
-    if (idx + 1 >= due.length) {
-      toast.push("Sessão concluída!");
-      setView(deckId ? "cards" : "decks");
-      if (deckId) await loadCards(deckId);
-      await loadDecks();
-      return;
-    }
-    setIdx(idx + 1);
-    setRevealed(false);
+    navigate(target ? `/study/session?kind=flashcards&deck=${target}` : "/study/session?kind=flashcards&due=all");
   };
 
   const saveCard = async () => {
@@ -171,58 +149,6 @@ export function FlashcardsPage() {
 
   if (loading && view === "decks") {
     return <div className="text-sm text-[var(--color-text-muted)]">Carregando flashcards…</div>;
-  }
-
-  if (view === "review") {
-    const card = due[idx];
-    return (
-      <div className="mx-auto flex max-w-2xl flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-serif text-2xl font-semibold">Sessão de revisão</h1>
-            <p className="text-sm text-[var(--color-text-muted)]">
-              Cartão {idx + 1} de {due.length}
-            </p>
-          </div>
-          <Button variant="ghost" onClick={() => setView(deckId ? "cards" : "decks")}>
-            Encerrar
-          </Button>
-        </div>
-        <div className="min-h-[280px] rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-6 animate-fade-up">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-            Frente
-          </div>
-          <Markdown content={card?.frontMd ?? ""} />
-          {revealed && (
-            <>
-              <hr className="my-4 border-[var(--color-border-subtle)]" />
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-                Verso
-              </div>
-              <Markdown content={card?.backMd ?? ""} />
-              {card?.extraMd && (
-                <div className="mt-3 text-sm text-[var(--color-text-muted)]">
-                  <Markdown content={card.extraMd} />
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        {!revealed ? (
-          <Button variant="primary" size="lg" onClick={() => setRevealed(true)}>
-            Mostrar resposta
-          </Button>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {RATINGS.map((r) => (
-              <Button key={r.id} variant={r.id === "again" ? "danger" : "secondary"} onClick={() => void rate(r.id)}>
-                {r.label}
-              </Button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
   }
 
   if (view === "cards" && deckId) {

@@ -35,6 +35,12 @@ export interface SessionSummary {
   grantedMastery: boolean;
 }
 
+/** Sessão + respostas já dadas (retomar após recarregar). */
+export interface SessionDetail {
+  session: StudySession;
+  answers: { itemId: string; outcome: "correct" | "wrong"; rating: string | null }[];
+}
+
 export interface RelatedMaterials {
   contentId: string;
   exerciseIds: string[];

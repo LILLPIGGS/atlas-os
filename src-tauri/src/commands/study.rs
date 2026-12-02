@@ -400,6 +400,13 @@ pub(crate) fn record_answer(conn: &Connection, input: SessionAnswerInput) -> Res
 pub(crate) fn summarize(conn: &Connection, session_id: &str, granted: bool) -> Result<SessionSummary, String> {
     let s = load_session(conn, session_id)?;
     let t = tally(conn, session_id, s.item_ids.len())?;
+    // Sessão já encerrada (releitura após reabrir o app): o "concedeu Dominado" vem do que foi
+    // gravado no encerramento — sessão completa, sem erros e conteúdo ficou Dominado.
+    let granted = granted
+        || (s.status == "completed"
+            && s.content_id.is_some()
+            && session_grants_mastery(t, false, false)
+            && s.mastery_after.as_deref() == Some(MASTERED));
     let mastery_after = match &s.content_id {
         Some(c) => content_mastery(conn, c)?,
         None => s.mastery_after.clone(),
@@ -480,6 +487,60 @@ pub fn finish_study_session(
         tx.commit().map_err(|e| e.to_string())?;
         Ok(r)
     })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionAnswerRow {
+    pub item_id: String,
+    pub outcome: String,
+    pub rating: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionDetail {
+    pub session: StudySession,
+    pub answers: Vec<SessionAnswerRow>,
+}
+
+/// Sessão + respostas já dadas — permite retomar após recarregar a página sem abrir outra sessão.
+pub(crate) fn session_detail(conn: &Connection, session_id: &str) -> Result<SessionDetail, String> {
+    let s = load_session(conn, session_id)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT item_id, outcome, rating FROM study_session_answers
+             WHERE session_id = ?1 ORDER BY answered_at, item_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let answers = stmt
+        .query_map(params![session_id], |r| {
+            Ok(SessionAnswerRow {
+                item_id: r.get(0)?,
+                outcome: r.get(1)?,
+                rating: r.get(2)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(SessionDetail {
+        session: StudySession {
+            id: session_id.to_string(),
+            kind: s.kind,
+            content_id: s.content_id,
+            item_ids: s.item_ids,
+            status: s.status,
+            mastery_before: s.mastery_before,
+            started_at: s.started_at,
+        },
+        answers,
+    })
+}
+
+#[tauri::command]
+pub fn get_study_session(state: State<DbState>, session_id: String) -> Result<SessionDetail, String> {
+    with_db(&state, |conn| session_detail(conn, &session_id))
 }
 
 #[tauri::command]

@@ -364,3 +364,45 @@ fn migration_010_is_additive_and_recorded() {
     let n: i64 = c.query_row("SELECT COUNT(*) FROM schema_migrations WHERE version = 10", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 1);
 }
+
+// ---- retomar sessão / releitura do resultado ---------------------------------
+
+#[test]
+fn session_detail_lists_answers_for_resuming_after_reload() {
+    let c = db();
+    let s = start_session(&c, "flashcards", Some("c1"), &ids(&["f1", "f2", "f3"])).unwrap();
+    card(&c, &s.id, "f2", "good");
+    card(&c, &s.id, "f1", "again");
+    let d = session_detail(&c, &s.id).unwrap();
+    assert_eq!(d.session.item_ids, ids(&["f1", "f2", "f3"]));
+    assert_eq!(d.session.status, "active");
+    let mut got: Vec<(String, String, Option<String>)> =
+        d.answers.into_iter().map(|a| (a.item_id, a.outcome, a.rating)).collect();
+    got.sort();
+    assert_eq!(
+        got,
+        vec![
+            ("f1".into(), "wrong".into(), Some("again".into())),
+            ("f2".into(), "correct".into(), Some("good".into())),
+        ]
+    );
+    assert!(session_detail(&c, "nao-existe").is_err());
+}
+
+#[test]
+fn reread_summary_reports_granted_mastery_from_persisted_state() {
+    let c = db();
+    let s = start_session(&c, "exercises", Some("c1"), &ids(&["e1", "e2"])).unwrap();
+    ex(&c, &s.id, "e1", true);
+    ex(&c, &s.id, "e2", true);
+    assert!(finish_session(&c, &s.id, false).unwrap().granted_mastery);
+    // Reabrir a tela de resultado (ou o app) não pode dizer que o domínio não foi concedido.
+    let again = summarize(&c, &s.id, false).unwrap();
+    assert!(again.granted_mastery);
+    assert_eq!(again.status, "completed");
+
+    // Sessão encerrada antes do fim continua sem conceder na releitura.
+    let s2 = start_session(&c, "exercises", Some("c2"), &ids(&["e3"])).unwrap();
+    finish_session(&c, &s2.id, true).unwrap();
+    assert!(!summarize(&c, &s2.id, false).unwrap().granted_mastery);
+}

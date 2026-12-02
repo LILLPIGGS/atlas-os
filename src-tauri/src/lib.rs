@@ -120,6 +120,7 @@ pub fn run() {
             commands::record_session_answer,
             commands::finish_study_session,
             commands::get_study_session_summary,
+            commands::get_study_session,
             commands::link_materials,
             commands::unlink_material,
             commands::list_related_materials,

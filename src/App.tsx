@@ -7,6 +7,7 @@ import { AcademicPage } from "@/features/academic/AcademicPage";
 import { SubjectDetailPage } from "@/features/academic/SubjectDetailPage";
 import { UnitDetailPage } from "@/features/academic/UnitDetailPage";
 import { StudyCenterLayout } from "@/features/study/StudyCenterLayout";
+import { StudySessionRoute } from "@/features/study/StudySessionPage";
 import { StudyHubPage } from "@/features/study/StudyHubPage";
 import { ContentPage } from "@/features/study/ContentPage";
 import { ExercisesPage } from "@/features/exercises/ExercisesPage";
@@ -56,6 +57,7 @@ export default function App() {
                 <Route path="errors" element={<ErrorNotebookPage />} />
                 <Route path="simulados" element={<SimuladosPage />} />
                 <Route path="flashcards" element={<FlashcardsPage />} />
+                <Route path="session" element={<StudySessionRoute />} />
                 <Route path=":id" element={<ContentPage />} />
               </Route>
 

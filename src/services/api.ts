@@ -521,6 +521,8 @@ export const api = {
     call<import("@/types/study").SessionSummary>("finish_study_session", { sessionId, endedEarly }),
   getStudySessionSummary: (sessionId: string) =>
     call<import("@/types/study").SessionSummary>("get_study_session_summary", { sessionId }),
+  getStudySession: (sessionId: string) =>
+    call<import("@/types/study").SessionDetail>("get_study_session", { sessionId }),
   listRelatedMaterials: (contentId: string) =>
     isTauri()
       ? call<import("@/types/study").RelatedMaterials>("list_related_materials", { contentId })
