@@ -44,6 +44,9 @@ Não crie documentos redundantes: amplie os existentes.
    mudanças desconhecidas, investigue a finalidade e pergunte.
 3. **Isolamento:** use branches próprias (`cursor/*`, `claude/*`, `codex/*`) e, para trabalho paralelo, `git worktree`.
    Dois agentes não editam ao mesmo tempo o mesmo diretório de trabalho nem os mesmos arquivos.
+   Crie worktrees **fora do repositório** ou dentro de `.claude/`, `.cursor/`, `.codex/` ou `.worktrees/`: essas pastas são
+   excluídas do Vitest (`vite.config.ts`). Em qualquer outro lugar da pasta, os testes da outra cópia seriam executados junto (ATL-033).
+   Nunca adicione essas pastas a commits.
 4. **Commits separados e descritivos**, um por contribuição lógica, identificando o agente (prefixo da branch e
    linha `Co-Authored-By` quando aplicável). Commits só com autorização do usuário.
 5. **Sem merge, push, release ou mudança de versão** sem autorização explícita do usuário.

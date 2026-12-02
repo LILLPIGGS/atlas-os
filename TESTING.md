@@ -20,16 +20,17 @@ cd src-tauri; cargo fetch --locked
 |---|---|
 | Testes Rust | `cd src-tauri; cargo test --locked` |
 | Lint Rust | `cd src-tauri; cargo clippy --all-targets --locked` |
-| Testes frontend | `npx vitest run` |
+| Testes frontend | `npm test` (= `vitest run`) |
 | Tipos | `npx tsc --noEmit` |
 | Build web | `npm run build` |
 
-**Node ≥ 25:** o `localStorage` experimental do Node conflita com o do jsdom e quebra os testes que o usam.
-Rode assim:
+**Node ≥ 25:** o `localStorage` nativo do Node conflita com o do jsdom. O `vite.config.ts` já desliga esse recurso nos
+workers de teste quando o Node é ≥ 25, então nenhuma variável de ambiente é necessária. O CI continua no Node 22.
 
-```powershell
-$env:NODE_OPTIONS="--no-experimental-webstorage"; npx vitest run
-```
+**Escopo do Vitest:** só os testes do projeto são coletados (hoje, 20 arquivos em `src/`). As pastas de worktrees de agentes
+(`.claude/`, `.cursor/`, `.codex/`, `.worktrees/`) são excluídas em `vite.config.ts`, porque contêm outra cópia do código
+(ATL-033). Para conferir o que será executado: `npx vitest list --filesOnly`. Ao criar testes fora de `src/`, confira se não
+caem nessas pastas.
 
 Os testes Rust usam SQLite em memória (`Connection::open_in_memory()` + `db::migrate`) e PDFs gerados em código.
 O `cargo test` precisa da pasta `dist/` para compilar o crate Tauri: se ela não existir, rode `npm run build` antes.
@@ -75,20 +76,31 @@ Rode o app com **identificador isolado**. Assim o banco, as cópias de PDF, os b
 ficam em `%APPDATA%\com.atlas.pls.test` (e `%LOCALAPPDATA%\com.atlas.pls.test`), e os dados reais em `com.atlas.pls`
 não são tocados.
 
-1. Feche o Atlas instalado e qualquer servidor de desenvolvimento do Atlas aberto em outra pasta. A porta 3847 é fixa
-   (`strictPort`); se ela estiver ocupada, o `tauri dev` falha, ou pior, pode carregar o frontend de outra pasta.
-2. Na pasta do código que vai ser testado (ex.: o worktree `.claude\worktrees\stability-hotfix`), crie a configuração de teste
-   **fora do repositório** e inicie o app:
+**Opção A: executável de teste pronto (recomendado para o usuário, sem precisar de IA nem terminal).**
+Abra `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE.exe` com dois cliques. Ele é compilado a partir da `main` local, com o
+identificador `com.atlas.pls.test` embutido. Feche o Atlas instalado antes, para não confundir as janelas (as duas têm o mesmo título).
+
+Para gerar esse executável de novo (por exemplo, depois de novas correções), na pasta do código a testar:
 
 ```powershell
-Set-Content -Path "$env:TEMP\atlas-test.conf.json" -Value '{"identifier":"com.atlas.pls.test"}' -Encoding ascii
+Set-Content -Path "$env:TEMP\atlas-test.conf.json" -Value '{"identifier":"com.atlas.pls.test","bundle":{"createUpdaterArtifacts":false}}' -Encoding ascii
 ```
+
+```powershell
+npm run tauri build -- --no-bundle --config "$env:TEMP\atlas-test.conf.json"
+```
+
+O resultado fica em `src-tauri\target\release\atlas.exe`. Copie-o para `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE.exe` com o app de teste fechado.
+O `--no-bundle` não gera instalador, então nada é instalado nem substituído.
+
+**Opção B: modo de desenvolvimento** (`tauri dev`). A porta 3847 é fixa (`strictPort`): se outro servidor do Atlas estiver
+aberto (por exemplo, o do Cursor), ele falha, ou pior, carrega o frontend de outra pasta. Feche os outros servidores antes:
 
 ```powershell
 npm run tauri dev -- --config "$env:TEMP\atlas-test.conf.json"
 ```
 
-3. Confirme o isolamento antes de testar: a pasta `%APPDATA%\com.atlas.pls.test\` deve aparecer com um `atlas.db` novo,
+Confirme o isolamento antes de testar: a pasta `%APPDATA%\com.atlas.pls.test\` deve aparecer com um `atlas.db` novo,
    e o app deve abrir **sem** seus materiais e disciplinas reais. Se aparecerem dados reais, feche o app imediatamente
    e não teste nada.
 
@@ -118,3 +130,4 @@ e atualize o estado em `BUGS.md`.
 | Data | Branch / base | Agente | Automatizado | App real |
 |---|---|---|---|---|
 | 2026-12-02 | `claude/stability-hotfix` sobre `e5aceb1` | Claude | Rust 31/31 · Vitest 79/79 (20 arquivos) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiros §4 pendentes) |
+| 2026-12-02 | `main` local (`15166af` + configuração), Node 26.13.1, depois do `npm ci` | Claude | Rust 31/31 · `npm test` 79/79 (20 arquivos, sem `NODE_OPTIONS`) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado**; executável de teste disponível (§4, opção A) |

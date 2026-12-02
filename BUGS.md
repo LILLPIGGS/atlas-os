@@ -9,25 +9,27 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
-## Estado oficial — Fase 0 (2026-12-02, branch `claude/stability-hotfix`)
+## Estado oficial — Fase 0 (2026-12-02, integrada à `main` local em `15166af`, sem push)
 
-> **A Fase 0 foi implementada e validada por testes automatizados, mas ainda NÃO foi validada no aplicativo real.
-> O Atlas ainda não deve ser considerado estável.** Próximos passos: revisão independente (Codex) → correções
-> restantes → roteiros manuais no app (usuário) → revisão de integração (Cursor).
+> **A Fase 0 foi implementada, integrada à `main` local e validada por testes automatizados, mas ainda NÃO foi
+> validada no aplicativo real. O Atlas ainda não deve ser considerado estável.** Próximos passos: revisão independente
+> (Codex) → correções restantes → roteiros manuais no app (usuário) → revisão de integração (Cursor).
+
+Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 
 | Verificação | Resultado |
 |---|---|
 | `cargo test --locked` | 31/31 aprovados |
-| Vitest | 79/79 aprovados (20 arquivos) |
-| `tsc --noEmit` | Sem erros |
+| `npm test` (Vitest) | 79/79 aprovados (20 arquivos, apenas de `src/`; sem variáveis de ambiente) |
+| `tsc --noEmit` | Sem erros (depois do `npm ci`) |
 | `npm run build` | Aprovado |
 | `cargo clippy --all-targets` | Nenhum aviso novo; 3 avisos preexistentes (`backup.rs:1034`, `backup.rs:1427`, `documents.rs:13`) |
-| Problemas catalogados | 31 (ATL-001 a ATL-031) + 1 melhoria pendente registrada (ATL-032) |
+| Problemas catalogados | 32 (ATL-001 a ATL-031 + ATL-033, encontrado na integração) + 1 melhoria pendente (ATL-032) |
 | Validação no app real | **Não realizada** |
 
-- **Corrigidos (testes):** ATL-001, 002, 003, 005, 006, 007, 031
-- **Parciais:** ATL-004, 021, 022
-- **Pendentes:** ATL-008 a 020, 023 a 030, 032
+- **Corrigidos (testes):** ATL-001, 002, 003, 005, 006, 007, 031, 033
+- **Parciais:** ATL-004, 020, 021, 022
+- **Pendentes:** ATL-008 a 019, 023 a 030, 032
 - **Bloqueador da próxima publicação:** **ATL-011** (esquema de versões), além da validação da Fase 0 no app real.
 
 ## Visão geral
@@ -53,7 +55,7 @@ Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas rec
 | ATL-017 | P2 | Confirmado | Migrações não atômicas (`ALTER TABLE` em 009) podem impedir o app de abrir | 3 | Pendente |
 | ATL-018 | P2 | Confirmado | Índice inútil em `document_segments(content)`; LIKE sem relevância; `lower()` só ASCII | 3 | Pendente |
 | ATL-019 | P2 | Confirmado | N+1 chamadas IPC por mensagem do chat | 3 | Pendente |
-| ATL-020 | P2 | Confirmado | Ambiente local: `node_modules` desatualizado; Vitest falha no Node ≥ 25 (webstorage) | — | Pendente (diagnosticado) |
+| ATL-020 | P2 | Confirmado | Ambiente local: `node_modules` desatualizado; Vitest falha no Node ≥ 25 (webstorage) | — | Parcial (falta fixar o Node 22) |
 | ATL-021 | P3 | Confirmado | Erros do Rust (string) perdidos por `e instanceof Error` | 1 | Parcial |
 | ATL-022 | P3 | Confirmado | Chamadas `void api.x()` sem `catch`; sem handler de `unhandledrejection` | 1 | Parcial |
 | ATL-023 | P3 | Confirmado | Mensagem do usuário só aparece quando a resposta termina | 1 | Pendente |
@@ -66,6 +68,7 @@ Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas rec
 | ATL-030 | P2 | Potencial | Histórico com mensagens de usuário consecutivas após falha (Anthropic) | 1 | Pendente |
 | ATL-031 | P1 | Confirmado (novo, Fase 0) | Lixeira do desktop sempre vazia; restaurar/excluir com argumento errado | 0 | Corrigido (testes) |
 | ATL-032 | P3 | Confirmado (melhoria) | Exclusão definitiva não libera o espaço da cópia gerenciada do PDF | 2/3 | Pendente (decidido pelo usuário) |
+| ATL-033 | P2 | Confirmado (integração) | Vitest da pasta principal executava também os testes das cópias em `.claude/worktrees/` | — | Corrigido (testes) |
 
 ---
 
@@ -138,7 +141,8 @@ Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas rec
 - **ATL-017:** `db/migrate.rs` `apply()` sem transação.
 - **ATL-018:** `008_phase51.sql` `idx_doc_segments_content`; `documents.rs` busca LIKE ordenada por página.
 - **ATL-019:** `knowledgeEngine.ts` `listUnits`/`listContents` por disciplina.
-- **ATL-020:** na pasta principal faltam 16 pacotes (o `tsc` dá 31 erros). Com `npm ci` + `NODE_OPTIONS=--no-experimental-webstorage` passam 65/65 testes e o `tsc` fica limpo. Recomendado fixar o Node 22 (`.nvmrc`/`engines`).
+- **ATL-020 (Parcial):** na pasta principal faltavam pacotes (`marked`, `pdfjs-dist` etc.; o `tsc` dava 31 erros). Em 2026-12-02 foi rodado `npm ci` com autorização (lockfile intacto, nenhuma versão alterada), e o `tsc` ficou limpo. No Node ≥ 25, o `localStorage` nativo quebrava 6 testes: agora o `vite.config.ts` passa `--no-experimental-webstorage` aos workers de teste só no Node ≥ 25, e `npm test` passa sem variáveis. **Falta:** fixar o Node 22 (`.nvmrc`/`engines`) para alinhar o ambiente local ao CI.
+- **ATL-033 (Corrigido, testes):** o Vitest não lê o `.git/info/exclude` e coletava os testes do worktree em `.claude/worktrees/` (40 arquivos em vez de 20; 7 falhas vindas da outra cópia). Correção: `test.exclude = [...configDefaults.exclude, "**/.claude/**", "**/.cursor/**", "**/.codex/**", "**/.worktrees/**"]` e as mesmas pastas em `server.watch.ignored`. Evidência: `vitest list --filesOnly` coleta exatamente os 20 arquivos de teste de `src/`.
 - **ATL-021/022 (Parcial):** `src/lib/errors.ts` (`errorMessage`) foi aplicado no chat, na biblioteca, na Lixeira e no `pdfProcessor`; o resto do app ainda usa `instanceof Error` / `void api.x()`.
 - **ATL-023:** `ChatPanel` só atualiza `messages` no fim do turno.
 - **ATL-024:** `PdfViewer.tsx` `<iframe>` sem `sandbox`.

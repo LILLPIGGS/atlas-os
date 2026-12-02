@@ -39,7 +39,7 @@ Cada fase precisa de autorização do usuário para começar. Nenhuma fase conta
 
 | Fase | Escopo | Estado |
 |---|---|---|
-| **0 — Crashes e integridade** | ATL-001–007 + ATL-031: UTF-8, mutex do banco, indexação atômica, PDF fora da UI, chat/anexos/Lixeira | Implementada e testada (automatizado) na `claude/stability-hotfix`; **aguardando revisão do Codex e validação no app** |
+| **0 — Crashes e integridade** | ATL-001–007 + ATL-031: UTF-8, mutex do banco, indexação atômica, PDF fora da UI, chat/anexos/Lixeira | Implementada, testada (automatizado) e integrada à `main` local (`15166af`, sem push); **aguardando revisão do Codex, revisão de integração do Cursor e validação no app** |
 | 1 — Respostas e experiência do chat | ATL-008, 009, 011, 012, 021–023, 025, 029, 030 | Não iniciada |
 | 2 — Segurança | ATL-010, 015, 016, 024, 026, 032 | Não iniciada |
 | 3 — Estrutura e desempenho | ATL-004 (extração em processo separado), 013, 014, 017, 018, 019, 027, 028 | Não iniciada |

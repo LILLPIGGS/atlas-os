@@ -1,9 +1,9 @@
 # Changelog
 
-## Não publicado — Estabilização Fase 0 (branch `claude/stability-hotfix`)
+## Não publicado — Estabilização Fase 0
 
-**Não integrado à `main`, não publicado e sem número de versão.** Implementado e validado por testes automatizados;
-**ainda não validado no aplicativo real**. Detalhes em `BUGS.md` e `HANDOFF.md`.
+**Integrado à `main` local em 2026-12-02 (`15166af`). Sem push, não publicado e sem número de versão.**
+Implementado e validado por testes automatizados; **ainda não validado no aplicativo real**. Detalhes em `BUGS.md` e `HANDOFF.md`.
 
 ### Corrigido
 - Fechamento do app com texto acentuado (panic UTF-8 na redação de segredos) ao processar PDFs e enviar mensagens (ATL-001, ATL-003)
@@ -15,6 +15,10 @@
 
 ### Parcial
 - Extração de PDF, importação e leitura de arquivos fora do thread da interface (ATL-004). Estouro de pilha/OOM ainda podem encerrar o app
+
+### Infraestrutura de testes
+- O Vitest ignora as cópias do código em pastas de worktrees de agentes (`.claude/`, `.cursor/`, `.codex/`, `.worktrees/`) (ATL-033)
+- `npm test` funciona no Node ≥ 25 sem variáveis de ambiente (Web Storage do Node desligado nos workers de teste) (ATL-020)
 
 ## 0.5.2.2 — 2026-12-02 — Stability & AI Response Refinement
 

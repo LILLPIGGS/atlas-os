@@ -6,6 +6,51 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-02 — Claude → Codex / Cursor · Integração local da Fase 0 na `main`
+
+| | |
+|---|---|
+| **De / para** | Claude → **Codex** (revisão independente, quando disponível) e **Cursor** (revisão de integração) |
+| **Estado Git** | Fase 0 integrada à **`main` local** por fast-forward (`e5aceb1` → `15166af`), mais dois commits locais (configuração de testes e documentação). **Sem push**: a `main` local está à frente de `github/main` |
+| **Branch / worktree** | `claude/stability-hotfix` e o worktree `.claude\worktrees\stability-hotfix` foram **mantidos** (não excluir sem autorização) |
+| **Versão** | **Não alterada** (0.5.6 instalador / 0.5.2.2 UI) |
+| **Estado do Atlas** | Tecnicamente integrado e compilando; **ainda não validado no app real. Não considerar estável** |
+
+### Histórico da integração
+1. **Fase 0 commitada** na `claude/stability-hotfix` (`15166af`), autorizada pelo usuário.
+2. **Merge local na `main`** autorizado pelo usuário. Antes do merge, a pasta principal estava limpa (só os não rastreados antigos `latest.json` e `sig.txt`, **não incluídos em commits**), sem alterações pendentes de outros agentes; o merge foi fast-forward, sem conflitos.
+3. **Problemas encontrados após o merge** (corrigidos com autorização, já que o Codex estava indisponível):
+   - **ATL-033:** o Vitest da pasta principal coletava também os 20 testes da cópia em `.claude/worktrees/` (40 arquivos no total; 7 falhas vindas da outra cópia e do outro `node_modules`). O Vitest não lê `.git/info/exclude`.
+     Correção em `vite.config.ts`: `test.exclude = [...configDefaults.exclude, "**/.claude/**", "**/.cursor/**", "**/.codex/**", "**/.worktrees/**"]` (as mesmas pastas foram adicionadas ao `server.watch.ignored`).
+     A cobertura foi preservada: `vitest list` coleta exatamente os 20 arquivos de teste existentes em `src/`.
+   - **ATL-020:** o `node_modules` da pasta principal estava desatualizado (o `tsc` falhava: faltavam `marked` e `pdfjs-dist`). `npm ci` executado com autorização, sem processos usando as dependências; o `package-lock.json` ficou idêntico (mesmo SHA-1) e nenhuma versão mudou. `marked@18.4.0` e `pdfjs-dist@4.10.38` carregam corretamente.
+   - **ATL-020 (Node ≥ 25):** sem `NODE_OPTIONS`, 6 testes de `importDestination.test.ts` falhavam no Node 26 (o `localStorage` nativo do Node conflita com o do jsdom). Correção em `vite.config.ts`: os workers de teste recebem `--no-experimental-webstorage` **apenas no Node ≥ 25** (o CI usa Node 22 e não é afetado). `npm test` agora passa sem configuração manual.
+4. **Executável de teste isolado** compilado a partir da `main` local (identificador `com.atlas.pls.test`; instalação, banco e dados reais preservados). Caminho e instruções na seção "Testes manuais" abaixo e em `TESTING.md` §4.
+
+### Validação na pasta principal (2026-12-02, Node 26.13.1, Windows 11)
+| Verificação | Resultado |
+|---|---|
+| `cargo test --locked` | **31/31** |
+| `npm test` (Vitest, sem variáveis de ambiente) | **79/79** (20 arquivos, só de `src/`) |
+| Vitest com `NODE_OPTIONS=--no-experimental-webstorage` | 79/79 |
+| `npx tsc --noEmit` | Sem erros |
+| `npm run build` | Aprovado (só o aviso de tamanho de chunk, que já existia) |
+| `cargo clippy --all-targets --locked` | Nenhum aviso novo; 3 preexistentes (`backup.rs:1034`, `backup.rs:1427`, `documents.rs:13`) |
+| App real | **Não validado** (roteiros em `TESTING.md` §4) |
+
+### Commits desta etapa (locais, sem push)
+- `15166af`: Fase 0 (já descrita na entrada abaixo).
+- Commit de configuração: `vite.config.ts` (exclusão de worktrees + Web Storage do Node ≥ 25).
+- Commit de documentação: `HANDOFF.md`, `BUGS.md`, `TESTING.md`, `AGENTS.md`, `CHANGELOG.md`, `ROADMAP.md`.
+
+### Instruções para continuar
+- **Todos:** antes de começar, `git status`, `git log --oneline -10` e ler `AGENTS.md` → este arquivo → `BUGS.md`. A `main` local contém a Fase 0; ela **ainda não está no GitHub**.
+- **Codex:** fazer a revisão independente da Fase 0 descrita na entrada abaixo (seções 12–14), agora sobre a `main`: `git show --stat 15166af`. Para alterar código, use uma branch `codex/*` num worktree próprio (fora do repositório ou em `.codex/`, que o Vitest ignora).
+- **Cursor:** revisar a integração da Fase 0 com o trabalho em andamento (contrato da Lixeira, comandos `async`, `pdfProcessor`) **antes** de retomar o roadmap. A Fase 1 só começa com autorização do usuário.
+- **Usuário:** fazer os roteiros manuais com o executável de teste e autorizar (ou não) o push.
+
+---
+
 ## 2026-12-02 — Claude → Codex · Fase 0 (estabilização) · branch `claude/stability-hotfix`
 
 | | |
@@ -13,10 +58,10 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 | **De / para** | Claude (arquitetura e qualidade) → **Codex** (revisão independente e testes) |
 | **Branch / base** | `claude/stability-hotfix`, criada a partir de `main` @ `e5aceb1` (0.5.2.2) |
 | **Worktree** | `%USERPROFILE%\Desktop\atlas-os\.claude\worktrees\stability-hotfix` |
-| **Estado Git** | Um commit na branch, **sem push e sem merge**. A pasta principal (`main`) não foi alterada |
+| **Estado Git** | Commit `15166af` na branch; **integrado à `main` local** em 2026-12-02 (ver entrada acima). Sem push |
 | **Versão** | **Não alterada** (`tauri.conf.json` 0.5.6 / UI 0.5.2.2) |
 | **Estado do Atlas** | Fase 0 implementada e validada **só por testes automatizados**. **Não validada no app real; o Atlas ainda não deve ser considerado estável** |
-| **Próximos passos** | 1) Revisão independente do Codex → 2) correções restantes → 3) roteiros manuais no app (usuário) → 4) revisão de integração (Cursor) → 5) merge, mediante autorização |
+| **Próximos passos** | 1) Revisão independente do Codex → 2) correções restantes → 3) roteiros manuais no app (usuário) → 4) revisão de integração (Cursor) → 5) push/publicação, mediante autorização (o merge local já foi feito) |
 
 ### 1. Bugs encontrados
 A auditoria de 2026-12-02 catalogou **31 problemas** (ATL-001 a ATL-030 + ATL-031, encontrado durante a Fase 0), mais uma melhoria
@@ -123,8 +168,8 @@ transação aberta, jobs interrompidos, 8 ciclos de importação → falha → r
 - Itens removidos continuam ocupando espaço (índice + arquivo) até a exclusão definitiva; o arquivo continua mesmo depois dela (ATL-032).
 - O `cargo test` exige `dist/` (por causa do `generate_context!`); em checkout limpo, rode `npm run build` antes.
 - Arquivos gravados com LF; o Git converte conforme `core.autocrlf` (sem impacto funcional).
-- O worktree do Claude fica em `atlas-os\.claude\worktrees\`, e `.claude/` não está no `.gitignore`. Na pasta principal, ele aparece como não rastreado:
-  **não o adicione a commits** (`git add -A` na pasta principal o incluiria). Ignorar `.claude/worktrees/` depende de autorização.
+- O worktree do Claude fica em `atlas-os\.claude\worktrees\`. O Git o ignora só localmente (`.git/info/exclude`, não versionado), e o Vitest passou a excluí-lo (ATL-033).
+  Em outro clone, **não adicione `.claude/` a commits**.
 
 ### 11. Limitações das correções
 - Nada foi validado no app real; o fechamento do app no ATL-003 nunca foi reproduzido na interface, só a causa (panic).
@@ -147,39 +192,33 @@ transação aberta, jobs interrompidos, 8 ciclos de importação → falha → r
 4. `academic.rs::purge_trash_entity`: os `ON DELETE CASCADE` (migração 008) mais o DELETE explícito de vetores cobrem todas as dependências de `library_items`? (Só valem com `PRAGMA foreign_keys=ON`, que `db::open` ativa.)
 5. Algum chamador ainda aplica `redact_secrets` sobre conteúdo do usuário?
 6. Regressões da seção 12.
-7. Mapear os achados da **sua própria auditoria** para os IDs do `BUGS.md`: marcar quais já foram corrigidos aqui e registrar os novos como **ATL-033+**.
+7. Mapear os achados da **sua própria auditoria** para os IDs do `BUGS.md`: marcar quais já foram corrigidos aqui e registrar os novos a partir de **ATL-034** (o ATL-033 foi usado na integração).
 
 ### 14. Como o Codex acessa e revisa
-Na pasta principal do repositório (`%USERPROFILE%\Desktop\atlas-os`), sem trocar a branch dela, porque outros agentes trabalham ali:
+A Fase 0 está na `main` local (`15166af`, `%USERPROFILE%\Desktop\atlas-os`). Para revisar:
 
 ```powershell
-git -C "$env:USERPROFILE\Desktop\atlas-os" log --oneline main..claude/stability-hotfix
+git -C "$env:USERPROFILE\Desktop\atlas-os" show --stat 15166af
 ```
 
 ```powershell
-git -C "$env:USERPROFILE\Desktop\atlas-os" diff --stat main...claude/stability-hotfix
+git -C "$env:USERPROFILE\Desktop\atlas-os" diff e5aceb1 15166af
 ```
+
+Para só **executar** os testes, rode na pasta principal (não altera arquivos versionados): `npm test`, `npx tsc --noEmit`, `npm run build`,
+`cd src-tauri; cargo test --locked; cargo clippy --all-targets --locked` (detalhes em `TESTING.md` §1).
+Para **alterar** código, use uma branch `codex/*` num worktree próprio, fora do repositório (ou em `.codex/`, que o Vitest ignora):
 
 ```powershell
-git -C "$env:USERPROFILE\Desktop\atlas-os" show claude/stability-hotfix:HANDOFF.md
+git -C "$env:USERPROFILE\Desktop\atlas-os" worktree add -b codex/phase0-review "$env:USERPROFILE\Desktop\atlas-os-codex-review" main
 ```
 
-Para rodar os testes, use um **worktree próprio do Codex** (não edite o worktree do Claude nem a pasta principal):
-
-```powershell
-git -C "$env:USERPROFILE\Desktop\atlas-os" worktree add -b codex/phase0-review "$env:USERPROFILE\Desktop\atlas-os-codex-review" claude/stability-hotfix
-```
-
-(O worktree fica **fora** da pasta do repositório, para não aparecer como arquivo não rastreado para os outros agentes.)
-
-Depois, dentro dele: `npm ci`, `npm run build`, `cd src-tauri; cargo test --locked`, `cargo clippy --all-targets --locked`,
-`$env:NODE_OPTIONS="--no-experimental-webstorage"; npx vitest run`, `npx tsc --noEmit` (detalhes em `TESTING.md` §1).
 Registre a revisão como nova entrada no topo deste arquivo e atualize os estados em `BUGS.md`.
 Criar worktree ou branch e fazer commits exige a autorização do usuário (`AGENTS.md`).
 
 ### 15. Testes manuais no app real
-Siga o `TESTING.md` §4: identificador isolado `com.atlas.pls.test` via `--config` com um arquivo em `%TEMP%`, Atlas instalado
-e outros servidores de desenvolvimento fechados (porta 3847), confirmação de que o app abre sem dados reais, **sem mexer em chaves de API**, e 8 roteiros
+Siga o `TESTING.md` §4: use o executável de teste isolado (`%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE.exe`, identificador
+`com.atlas.pls.test`), feche o Atlas instalado para não confundir as janelas, confirme que o app abre sem dados reais, **não mexa em chaves de API**, e siga os 8 roteiros
 (chat com falha de provedor, rede desligada, PDF acentuado, interface responsiva durante o processamento, PDF inválido,
 fechamento durante o processamento, ciclo da Lixeira e importação/remoção repetidas).
 Só depois desses roteiros um bug pode passar para **Validado** em `BUGS.md`.
@@ -189,5 +228,5 @@ Só depois desses roteiros um bug pode passar para **Validado** em `BUGS.md`.
 - **Fase 1 (chat/respostas):** ATL-008 (tipografia do Markdown), ATL-009 (Interromper + timeouts), ATL-012 (UTF-8 no streaming), ATL-021–023, 025, 029, 030.
 - **Fase 2 (segurança):** ATL-010 (`save_text_file`), ATL-015 (escopo do asset e chave mestra), ATL-016, 024, 026, ATL-032.
 - **Fase 3 (estrutura):** extração em processo separado (fecha o ATL-004), migrações atômicas (ATL-017), `restore_backup` seguro (ATL-027), busca (ATL-013/018), desempenho (ATL-019).
-- **Infraestrutura:** fixar o Node 22 (`.nvmrc` / `engines`) por causa do ATL-020; `cargo test` + `clippy -D warnings` no CI; considerar um identificador de teste com serviço de keyring próprio.
+- **Infraestrutura:** fixar o Node 22 (`.nvmrc` / `engines`) para alinhar o ambiente local ao CI (ATL-020; o conflito do Web Storage no Node ≥ 25 já foi contornado em `vite.config.ts`); `cargo test` + `clippy -D warnings` no CI; considerar um identificador de teste com serviço de keyring próprio.
 - **Outros:** proteger com senha a chave de assinatura do updater (ver `BUGS.md`).
