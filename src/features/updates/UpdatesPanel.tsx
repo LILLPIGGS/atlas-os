@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate, isTauri } from "@/lib/utils";
+import { toPublicVersion } from "@/lib/versionLabel";
 import type { UpdateHistoryItem } from "@/types/v2";
 
 type UpdateState =
@@ -64,19 +65,20 @@ export function UpdatesPanel() {
         });
         toast.push(copy.upToDate);
       } else {
+        const publicVer = toPublicVersion(update.version, update.body);
         setState({
           kind: "available",
-          version: update.version,
+          version: publicVer,
           notes: update.body ?? "",
           date: update.date,
         });
         await api.logUpdateCheck({
           fromVersion: installed,
-          toVersion: update.version,
+          toVersion: publicVer,
           notes: update.body ?? undefined,
           status: "available",
         });
-        toast.push(`${copy.available}: ${update.version}`, "info");
+        toast.push(`${copy.available}: ${publicVer}`, "info");
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -140,18 +142,24 @@ export function UpdatesPanel() {
           setState({ kind: "downloading", progress: 100 });
         }
       });
-      setState({ kind: "ready", version: update.version });
+      const publicVer = toPublicVersion(update.version, update.body);
+      setState({ kind: "ready", version: publicVer });
       await api.logUpdateCheck({
         fromVersion: installed,
-        toVersion: update.version,
+        toVersion: publicVer,
         status: "installed",
         notes: "Aguardando reinício",
       });
-      toast.push("Atualização instalada. Reinicie o Atlas.", "info");
+      toast.push(`Atualização ${publicVer} instalada. Reinicie o Atlas.`, "info");
       await refreshMeta();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setState({ kind: "error", message });
+      await api.logUpdateCheck({
+        fromVersion: installed,
+        status: "error",
+        notes: message,
+      });
       toast.push(message, "error");
     }
   };

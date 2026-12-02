@@ -358,9 +358,10 @@ pub fn get_stats(
     })
 }
 
+/// Versão pública (tag/UI). O semver do instalador fica em Cargo.toml / tauri.conf.
 #[tauri::command]
 pub fn get_app_version() -> String {
-    "0.5.1".to_string()
+    "0.5.2.1".to_string()
 }
 
 #[tauri::command]

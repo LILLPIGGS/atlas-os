@@ -2,7 +2,11 @@
 
 ## 0.5.2.1 — 2026-12-02 — Stability & AI Response Refinement
 
-Tag/release GitHub: **v0.5.2.1** (não usar v0.5.3). Instalador/updater semver: **0.5.4** (Tauri exige 3 números e precisa ser > 0.5.3).
+Tag/release GitHub: **v0.5.2.1** (não usar v0.5.3). Instalador/updater semver: **0.5.5** (Tauri exige 3 números; UI sempre mostra 0.5.2.1).
+
+### Correção de rótulo
+- `get_app_version` estava **hardcoded em 0.5.1** — por isso Preferências mentia após atualizar
+- Painel de Atualizações mostra a versão pública (0.5.2.1), não o semver interno do instalador
 
 ### Causas reais dos crashes
 1. **PDF:** OCR (0.5.1) + worker `pdf.js` no WebView (0.5.2) — a extração no front ainda derrubava o app.
