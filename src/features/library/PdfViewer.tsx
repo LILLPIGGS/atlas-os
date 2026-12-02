@@ -42,12 +42,8 @@ export function PdfViewer({
       setError(null);
       try {
         if (data && data.byteLength > 0) {
-          const pdfjs = await import("pdfjs-dist");
-          pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-            "pdfjs-dist/build/pdf.worker.min.mjs",
-            import.meta.url,
-          ).toString();
-          const doc = await pdfjs.getDocument({ data: data.slice(0) }).promise;
+          const { loadPdfDocument } = await import("@/lib/pdfjs");
+          const doc = await loadPdfDocument(new Uint8Array(data));
           if (cancelled) {
             doc.destroy();
             return;

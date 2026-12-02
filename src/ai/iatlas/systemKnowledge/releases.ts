@@ -11,6 +11,27 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.2.1",
+    name: "Stability & AI Response Refinement",
+    highlights: [
+      "Diagnóstico por etapa no processamento de PDF",
+      "Isolamento de falhas: chat não depende de índice/vetores intactos",
+      "Renderização segura de Markdown/LaTeX (sem derrubar o app)",
+      "Respostas locais mais limpas e adaptadas à pergunta",
+    ],
+    fixes: [
+      "Crash persistente no Processar IATLAS (worker pdf.js + IPC/embeddings)",
+      "Crash ao conversar após falha de PDF (recuperação + side-effects no chat removidos)",
+      "KaTeX/streaming quebrando a UI",
+      "OCR desativado nesta hotfix até validação dedicada",
+    ],
+    pending: [
+      "Validação manual Windows: PDF de Química + chat após falha",
+      "Reativar OCR com caminho isolado após evidência de estabilidade",
+    ],
+    validationStatus: "user_pending",
+  },
+  {
     version: "0.5.2",
     name: "Knowledge Engine & System Awareness",
     highlights: [
@@ -20,15 +41,10 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "Renomear conversas com título personalizado protegido",
     ],
     fixes: [
-      "Crash ao Processar IATLAS em PDFs acadêmicos (OCR em cascata / OOM no WebView)",
-      "Processamento falha com mensagem clara e documento original preservado",
-      "OCR limitado e opt-in",
+      "Mitigações OCR/OOM (insuficientes sozinhas — ver 0.5.2.1)",
     ],
-    pending: [
-      "Validação manual do usuário no Windows com o PDF de Química",
-      "Confirmar updater apontando Latest para 0.5.2 (evitar tag security concorrente)",
-    ],
-    validationStatus: "user_pending",
+    pending: ["Substituída pela hotfix 0.5.2.1 para estabilidade"],
+    validationStatus: "implemented",
   },
   {
     version: "0.5.1",

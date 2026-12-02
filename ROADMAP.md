@@ -22,15 +22,20 @@
 
 ## ATLAS 0.5.2 — Knowledge Engine & System Awareness ✅
 
-- [x] Correção crash PDF (OCR/OOM)
 - [x] Embeddings locais + vetores + busca híbrida + rerank + RAG
 - [x] System Awareness estruturado + Central de Dúvidas + changelog
 - [x] Procedimentos de validação + rename de conversas
 
-## Família 0.5.x (planejado)
+## ATLAS 0.5.2.1 — Stability & AI Response Refinement ✅ (hotfix; semver instalador 0.5.3)
+
+- [x] Crash PDF persistente (worker/IPC/embeddings) + diagnóstico por etapa
+- [x] Crash no chat pós-falha de PDF (isolamento + SafeMarkdown)
+- [x] Refinamento de respostas; OCR pausado até validação
+
+## Família 0.5.x (planejado — 0.5.3 Knowledge Graph suspenso até estabilidade)
 
 ### 0.5.3 — Knowledge Graph
-Relações acadêmicas, mapas gerados
+Relações acadêmicas, mapas gerados — **não iniciar enquanto 0.5.2.1 não for validada**
 
 ### 0.5.4 — Academic Memory
 Memória avançada, erros inteligentes

@@ -1,11 +1,15 @@
 /**
- * Document Intelligence — extração local de PDF (pdf.js) + OCR opcional (tesseract.js).
+ * Document Intelligence — extração local de PDF (pdf.js).
  *
- * Crash 0.5.1 (reproduzido em PDF de Química): OCR em cascata com canvas grande
- * esgotava memória do WebView Tauri e encerrava o app. Mitigações 0.5.2:
- * - OCR off por padrão; teto de páginas/pixels; yield entre páginas; cleanup; try/catch.
+ * Causas de crash investigadas:
+ * - 0.5.1: OCR/tesseract + canvas → OOM WebView
+ * - 0.5.2: OCR opt-in insuficiente; worker pdf.js instável no Tauri;
+ *   IPC monolítico de segmentos/embeddings ainda podia derrubar o processo
+ * - 0.5.2.1: worker via helper seguro, OCR desligado, diagnóstico por etapa,
+ *   índice só limpo após parse OK, segmentos limitados, embeddings isolados
  */
 import { api } from "@/services/api";
+import { loadPdfDocument } from "@/lib/pdfjs";
 
 export type ProcessProgress = {
   status: "pending" | "processing" | "completed" | "partial" | "failed";
@@ -13,15 +17,12 @@ export type ProcessProgress = {
   pagesTotal: number;
   pagesDone: number;
   message?: string;
+  stage?: string;
 };
 
-const MIN_NATIVE_CHARS = 40;
-/** Máximo de páginas submetidas a OCR numa sessão (evita OOM). */
-const MAX_OCR_PAGES = 3;
-/** Escala de render para OCR — 1.0 já é pesado em páginas A4. */
-const OCR_SCALE = 1.0;
-/** Cap de pixels do canvas (~2 MP). */
-const MAX_OCR_PIXELS = 2_000_000;
+const MAX_PAGES = 250;
+const MAX_BYTES = 60 * 1024 * 1024;
+const MAX_SEGMENTS = 600;
 
 function yieldToUi(): Promise<void> {
   return new Promise((r) => setTimeout(r, 0));
@@ -33,8 +34,8 @@ function splitSegments(page: number, text: string): { pageNumber: number; conten
   const chunks: string[] = [];
   let rest = clean;
   while (rest.length) {
-    chunks.push(rest.slice(0, 900));
-    rest = rest.slice(850);
+    chunks.push(rest.slice(0, 700));
+    rest = rest.slice(650);
   }
   return chunks.map((content) => ({ pageNumber: page, content }));
 }
@@ -45,61 +46,18 @@ async function extractPageText(
 ): Promise<{ text: string; method: "native" | "empty" }> {
   const page = await pdf.getPage(pageNum);
   try {
-    const tc = await page.getTextContent();
+    const tc = await page.getTextContent({ includeMarkedContent: false });
     const text = tc.items
       .map((it) => ("str" in it ? String((it as { str: string }).str) : ""))
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
-    if (text.length > 0) return { text, method: "native" };
-    return { text: "", method: "empty" };
+    return text.length > 0 ? { text, method: "native" } : { text: "", method: "empty" };
   } finally {
     try {
       page.cleanup();
     } catch {
       /* ignore */
-    }
-  }
-}
-
-/** OCR local opcional — falha silenciosa; nunca deve derrubar o processo. */
-async function ocrPageCanvas(
-  pdf: import("pdfjs-dist").PDFDocumentProxy,
-  pageNum: number,
-): Promise<string | null> {
-  let canvas: HTMLCanvasElement | null = null;
-  try {
-    const page = await pdf.getPage(pageNum);
-    let viewport = page.getViewport({ scale: OCR_SCALE });
-    let pixels = viewport.width * viewport.height;
-    if (pixels > MAX_OCR_PIXELS) {
-      const factor = Math.sqrt(MAX_OCR_PIXELS / pixels);
-      viewport = page.getViewport({ scale: OCR_SCALE * factor });
-      pixels = viewport.width * viewport.height;
-    }
-    canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (page as any).render({ canvasContext: ctx, viewport, canvas }).promise;
-    try {
-      page.cleanup();
-    } catch {
-      /* ignore */
-    }
-    const Tesseract = await import("tesseract.js");
-    const result = await Tesseract.recognize(canvas, "por+eng", {
-      logger: () => undefined,
-    });
-    return (result.data.text || "").replace(/\s+/g, " ").trim();
-  } catch {
-    return null;
-  } finally {
-    if (canvas) {
-      canvas.width = 0;
-      canvas.height = 0;
     }
   }
 }
@@ -114,8 +72,9 @@ export async function processLibraryPdf(
     signal?: AbortSignal;
   },
 ): Promise<ProcessProgress> {
-  // OCR opt-in: padrão false — evita crash em PDFs com fórmulas/imagens (0.5.2).
-  const enableOcr = opts?.enableOcr === true;
+  // OCR permanece desligado nesta hotfix — reativação só após validação dedicada.
+  void opts?.enableOcr;
+
   const report = async (p: ProcessProgress) => {
     opts?.onProgress?.(p);
     try {
@@ -123,13 +82,26 @@ export async function processLibraryPdf(
         libraryItemId,
         status: p.status,
         progress: p.progress,
-        message: p.message,
+        message: p.stage ? `[${p.stage}] ${p.message || ""}`.trim() : p.message,
         pagesTotal: p.pagesTotal,
         pagesDone: p.pagesDone,
       });
     } catch {
-      /* job persist falhou — UI ainda recebe onProgress */
+      /* ignore */
     }
+  };
+
+  const failAt = async (stage: string, message: string, extra?: Partial<ProcessProgress>) => {
+    const fail: ProcessProgress = {
+      status: "failed",
+      progress: extra?.progress ?? 0,
+      pagesTotal: extra?.pagesTotal ?? 0,
+      pagesDone: extra?.pagesDone ?? 0,
+      stage,
+      message: `${message} (etapa: ${stage}). O arquivo original foi preservado.`,
+    };
+    await report(fail);
+    return fail;
   };
 
   try {
@@ -138,190 +110,212 @@ export async function processLibraryPdf(
       progress: 0.01,
       pagesTotal: 0,
       pagesDone: 0,
-      message: "Lendo PDF…",
+      stage: "init",
+      message: "Iniciando…",
     });
 
     const item = (await api.listLibrary()).find((x) => x.id === libraryItemId);
-    if (!item?.path) {
-      const fail: ProcessProgress = {
-        status: "failed",
-        progress: 0,
-        pagesTotal: 0,
-        pagesDone: 0,
-        message: "Arquivo local não encontrado na Biblioteca. O original permanece intacto.",
-      };
-      await report(fail);
-      return fail;
-    }
+    if (!item?.path) return failAt("locate", "Arquivo local não encontrado na Biblioteca.");
+
+    await report({
+      status: "processing",
+      progress: 0.03,
+      pagesTotal: 0,
+      pagesDone: 0,
+      stage: "read",
+      message: "Lendo bytes do PDF…",
+    });
 
     let bytes: Uint8Array;
     try {
       bytes = await api.readLibraryFile(item.path);
     } catch (e) {
-      const fail: ProcessProgress = {
-        status: "failed",
-        progress: 0,
-        pagesTotal: 0,
-        pagesDone: 0,
-        message: e instanceof Error ? e.message : "Falha ao ler PDF",
-      };
-      await report(fail);
-      return fail;
+      return failAt("read", e instanceof Error ? e.message : "Falha ao ler PDF");
     }
 
-    if (bytes.byteLength > 80 * 1024 * 1024) {
-      const fail: ProcessProgress = {
-        status: "failed",
-        progress: 0,
-        pagesTotal: 0,
-        pagesDone: 0,
-        message: "PDF maior que 80 MB — processe um arquivo menor ou divida o material.",
-      };
-      await report(fail);
-      return fail;
+    if (bytes.byteLength > MAX_BYTES) {
+      return failAt(
+        "read",
+        `PDF maior que ${Math.round(MAX_BYTES / (1024 * 1024))} MB — divida o material.`,
+      );
     }
 
-    const pdfjs = await import("pdfjs-dist");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      "pdfjs-dist/build/pdf.worker.min.mjs",
-      import.meta.url,
-    ).toString();
+    await report({
+      status: "processing",
+      progress: 0.06,
+      pagesTotal: 0,
+      pagesDone: 0,
+      stage: "parse",
+      message: "Abrindo PDF…",
+    });
 
     let pdf: import("pdfjs-dist").PDFDocumentProxy;
     try {
-      // Cópia independente — evita detaching do ArrayBuffer original
-      const copy = new Uint8Array(bytes);
-      pdf = await pdfjs.getDocument({ data: copy, disableAutoFetch: true, disableStream: true })
-        .promise;
-    } catch {
-      const fail: ProcessProgress = {
-        status: "failed",
-        progress: 0,
-        pagesTotal: 0,
-        pagesDone: 0,
-        message: "PDF inválido ou corrompido. O arquivo original não foi alterado.",
-      };
-      await report(fail);
-      return fail;
+      pdf = await loadPdfDocument(bytes);
+    } catch (e) {
+      return failAt(
+        "parse",
+        e instanceof Error ? `PDF inválido: ${e.message}` : "PDF inválido ou corrompido.",
+      );
     }
 
-    const total = pdf.numPages;
-    if (total === 0) {
-      const fail: ProcessProgress = {
-        status: "failed",
-        progress: 0,
-        pagesTotal: 0,
-        pagesDone: 0,
-        message: "PDF sem páginas.",
-      };
-      await report(fail);
-      return fail;
+    const totalRaw = pdf.numPages;
+    if (totalRaw === 0) {
+      try {
+        await pdf.destroy();
+      } catch {
+        /* ignore */
+      }
+      return failAt("parse", "PDF sem páginas.");
+    }
+    const total = Math.min(totalRaw, MAX_PAGES);
+
+    await report({
+      status: "processing",
+      progress: 0.08,
+      pagesTotal: total,
+      pagesDone: 0,
+      stage: "clear",
+      message: "Preparando índice…",
+    });
+    try {
+      await api.clearDocumentIndex(libraryItemId);
+    } catch (e) {
+      try {
+        await pdf.destroy();
+      } catch {
+        /* ignore */
+      }
+      return failAt("clear", e instanceof Error ? e.message : "Falha ao limpar índice.");
     }
 
-    await api.clearDocumentIndex(libraryItemId);
     const allSegments: { pageNumber: number; content: string }[] = [];
     let emptyPages = 0;
-    let ocrPages = 0;
     let pageErrors = 0;
+    let extractedChars = 0;
 
     for (let pageNum = 1; pageNum <= total; pageNum++) {
       if (opts?.signal?.aborted) {
-        if (allSegments.length) {
-          await api.replaceDocumentSegments({
-            libraryItemId,
-            subjectId: opts?.subjectId ?? item.subjectId,
-            contentId: item.contentId,
-            segments: allSegments,
-          });
+        try {
+          if (allSegments.length) {
+            await api.replaceDocumentSegments({
+              libraryItemId,
+              subjectId: opts?.subjectId ?? item.subjectId,
+              contentId: item.contentId,
+              segments: allSegments.slice(0, MAX_SEGMENTS),
+            });
+          }
+        } catch {
+          /* ignore */
+        }
+        try {
+          await pdf.destroy();
+        } catch {
+          /* ignore */
         }
         const partial: ProcessProgress = {
           status: "partial",
           progress: (pageNum - 1) / total,
           pagesTotal: total,
           pagesDone: pageNum - 1,
+          stage: "abort",
           message: "Processamento interrompido. Páginas já lidas foram mantidas.",
         };
         await report(partial);
-        try {
-          await pdf.destroy();
-        } catch {
-          /* ignore */
-        }
         return partial;
       }
 
       try {
-        let { text, method } = await extractPageText(pdf, pageNum);
-        let extractionMethod: string = method;
-
-        if (
-          text.length < MIN_NATIVE_CHARS &&
-          enableOcr &&
-          ocrPages < MAX_OCR_PAGES
-        ) {
-          const ocr = await ocrPageCanvas(pdf, pageNum);
-          if (ocr && ocr.length > text.length) {
-            text = ocr;
-            extractionMethod = "ocr";
-            ocrPages += 1;
-          } else if (!text) {
-            extractionMethod = "empty";
-            emptyPages += 1;
-          }
-        } else if (!text) {
-          extractionMethod = "empty";
-          emptyPages += 1;
-        }
-
+        const { text, method } = await extractPageText(pdf, pageNum);
+        if (!text) emptyPages += 1;
+        extractedChars += text.length;
         await api.upsertDocumentPage({
           libraryItemId,
           pageNumber: pageNum,
-          textContent: text,
-          extractionMethod,
+          textContent: text.slice(0, 40_000),
+          extractionMethod: method,
         });
-        allSegments.push(...splitSegments(pageNum, text));
+        if (allSegments.length < MAX_SEGMENTS) {
+          allSegments.push(...splitSegments(pageNum, text));
+          if (allSegments.length > MAX_SEGMENTS) {
+            allSegments.length = MAX_SEGMENTS;
+          }
+        }
       } catch {
         pageErrors += 1;
         emptyPages += 1;
-        await api.upsertDocumentPage({
-          libraryItemId,
-          pageNumber: pageNum,
-          textContent: "",
-          extractionMethod: "error",
-        });
+        try {
+          await api.upsertDocumentPage({
+            libraryItemId,
+            pageNumber: pageNum,
+            textContent: "",
+            extractionMethod: "error",
+          });
+        } catch {
+          /* ignore */
+        }
       }
 
-      // Progresso a cada página, mas yield para não congelar/kill WebView
-      if (pageNum % 1 === 0) {
+      if (pageNum % 2 === 0 || pageNum === total) {
         await report({
           status: "processing",
-          progress: pageNum / total,
+          progress: 0.1 + (0.75 * pageNum) / total,
           pagesTotal: total,
           pagesDone: pageNum,
-          message: `Página ${pageNum}/${total}`,
+          stage: `page:${pageNum}`,
+          message: `Extraindo página ${pageNum}/${total}`,
         });
         await yieldToUi();
       }
     }
 
-    await api.replaceDocumentSegments({
-      libraryItemId,
-      subjectId: opts?.subjectId ?? item.subjectId,
-      contentId: item.contentId,
-      segments: allSegments,
+    await report({
+      status: "processing",
+      progress: 0.9,
+      pagesTotal: total,
+      pagesDone: total,
+      stage: "persist",
+      message: "Gravando segmentos…",
     });
 
-    // Indexação vetorial incremental (Knowledge Engine 0.5.2) — falha não derruba o job
+    try {
+      await api.replaceDocumentSegments({
+        libraryItemId,
+        subjectId: opts?.subjectId ?? item.subjectId,
+        contentId: item.contentId,
+        segments: allSegments.slice(0, MAX_SEGMENTS),
+      });
+    } catch (e) {
+      try {
+        await pdf.destroy();
+      } catch {
+        /* ignore */
+      }
+      return failAt(
+        "persist",
+        e instanceof Error ? `Falha ao gravar segmentos: ${e.message}` : "Falha ao gravar segmentos.",
+        { pagesTotal: total, pagesDone: total, progress: 0.9 },
+      );
+    }
+
+    await report({
+      status: "processing",
+      progress: 0.95,
+      pagesTotal: total,
+      pagesDone: total,
+      stage: "embed",
+      message: "Indexação vetorial opcional…",
+    });
     try {
       const { indexDocumentSegments } = await import("./vectorIndex");
       await indexDocumentSegments({
         libraryItemId,
         title: opts?.title ?? item.title,
         subjectId: opts?.subjectId ?? item.subjectId,
-        segments: allSegments,
+        segments: allSegments.slice(0, 80),
       });
     } catch {
-      /* embeddings opcionais */
+      /* lexical-only fallback */
     }
 
     try {
@@ -330,44 +324,37 @@ export async function processLibraryPdf(
       /* ignore */
     }
 
+    if (extractedChars === 0) {
+      return failAt(
+        "extract",
+        "Nenhum texto nativo encontrado. OCR está desativado nesta correção de estabilidade.",
+        { pagesTotal: total, pagesDone: total, progress: 1 },
+      );
+    }
+
     const status =
       emptyPages === total
         ? "failed"
-        : emptyPages > 0 || ocrPages > 0 || pageErrors > 0
+        : emptyPages > 0 || pageErrors > 0 || totalRaw > MAX_PAGES
           ? "partial"
           : "completed";
+
     const done: ProcessProgress = {
       status,
       progress: 1,
       pagesTotal: total,
       pagesDone: total,
+      stage: "done",
       message:
         status === "failed"
-          ? enableOcr
-            ? "Nenhum texto extraível mesmo com OCR limitado. Tente outro arquivo ou ative OCR só em páginas-chave."
-            : "Nenhum texto nativo encontrado. Ative OCR (opcional) e tente de novo — o PDF original está intacto."
+          ? "Nenhum texto extraível. O PDF original permanece na Biblioteca."
           : status === "partial"
-            ? `Concluído com ressalvas (${emptyPages} pág. vazias${ocrPages ? `, ${ocrPages} via OCR` : ""}${pageErrors ? `, ${pageErrors} erros` : ""}).`
-            : `Indexado: ${total} páginas, ${allSegments.length} segmentos.`,
+            ? `Concluído com ressalvas (${emptyPages} pág. vazias${pageErrors ? `, ${pageErrors} erros` : ""}${totalRaw > MAX_PAGES ? `, limitado a ${MAX_PAGES} pág.` : ""}).`
+            : `Indexado: ${total} páginas, ${Math.min(allSegments.length, MAX_SEGMENTS)} segmentos.`,
     };
     await report(done);
     return done;
   } catch (e) {
-    const fail: ProcessProgress = {
-      status: "failed",
-      progress: 0,
-      pagesTotal: 0,
-      pagesDone: 0,
-      message:
-        e instanceof Error
-          ? `Falha no processamento: ${e.message}. O documento original foi preservado.`
-          : "Falha inesperada no processamento. O documento original foi preservado.",
-    };
-    try {
-      await report(fail);
-    } catch {
-      /* ignore */
-    }
-    return fail;
+    return failAt("fatal", e instanceof Error ? e.message : "Falha inesperada no processamento.");
   }
 }

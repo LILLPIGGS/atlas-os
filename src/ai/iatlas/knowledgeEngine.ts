@@ -14,8 +14,6 @@ import {
   searchSystemKnowledge,
   type SystemKnowledgeEntry,
 } from "./systemKnowledge/catalog";
-import { indexContentKnowledge } from "./vectorIndex";
-
 export type RetrievedBundle = {
   query: string;
   intent: ConversationIntent;
@@ -190,20 +188,8 @@ export async function retrieveAcademicKnowledge(
     focusedContents = focusedContents.length ? focusedContents : contents.slice(0, 12);
   }
 
-  // Indexação incremental leve dos conteúdos focados (não bloqueia se falhar)
-  if (!systemKinds && focusedContents.length) {
-    for (const c of focusedContents.slice(0, 5)) {
-      void indexContentKnowledge({
-        contentId: c.id,
-        subjectId: c.subjectId,
-        title: c.title,
-        notesMd: c.notesMd,
-        summaryMd: c.summaryMd,
-        formulasMd: c.formulasMd,
-        examplesMd: c.examplesMd,
-      }).catch(() => undefined);
-    }
-  }
+  // 0.5.2.1: NÃO indexar durante o chat — side-effect causava IPC/SQLite sob carga e podia
+  // derrubar o app após falha de PDF. Indexação só no processamento de documentos.
 
   let hybridHits: HybridHit[] = [];
   let documentHits: RetrievedBundle["documentHits"] = [];
@@ -230,6 +216,7 @@ export async function retrieveAcademicKnowledge(
           href: `#/library`,
         }));
     } catch {
+      // Degrada: chat continua só com anotações estruturadas
       hybridHits = [];
       documentHits = [];
     }

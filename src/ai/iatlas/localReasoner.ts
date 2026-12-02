@@ -34,12 +34,12 @@ function answerFromSystem(bundle: RetrievedBundle): LocalAnswer {
       content: [
         socialReply("meta"),
         "",
-        `Estou rodando no **${versionLabel}**.`,
-        caps ? `\n${caps.body}` : "",
-        limits ? `\n**Limitações:** ${limits.body}` : "",
+        `Versão em execução: ${versionLabel}.`,
+        caps ? caps.body : "",
+        limits ? `Limitações: ${limits.body}` : "",
       ]
         .filter(Boolean)
-        .join("\n"),
+        .join("\n\n"),
     };
   }
 
@@ -107,19 +107,16 @@ function answerFromSystem(bundle: RetrievedBundle): LocalAnswer {
       grounded: false,
       sources: [],
       content:
-        "Não encontrei esse tópico na Central de Dúvidas nem na base interna. Tente perguntar de outro jeito ou abra Configurações → Ajuda.",
+        "Não encontrei esse tópico na Central de Dúvidas. Tente perguntar de outro jeito ou abra Configurações → Ajuda.",
     };
   }
-  const top = systemHits.slice(0, 3);
+  const top = systemHits.slice(0, 2);
   return {
     grounded: true,
     sources: sysSources,
     content: [
-      "Com base na Central de Dúvidas e no conhecimento interno do Atlas:",
-      "",
-      ...top.map((h) => `### ${h.title}\n${h.body.slice(0, 700)}`),
-      "",
-      top[0]?.route ? `Caminho sugerido no app: \`${top[0].route}\`.` : "",
+      top.map((h) => `**${h.title}**\n${h.body.slice(0, 650)}`).join("\n\n"),
+      top[0]?.route ? `\nNo app: ${top[0].route}` : "",
     ]
       .filter(Boolean)
       .join("\n"),
@@ -349,27 +346,20 @@ export function reasonLocally(bundle: RetrievedBundle): LocalAnswer {
       };
     }
 
-    const parts = contents.slice(0, 4).map((c) => {
+    const parts = contents.slice(0, 3).map((c) => {
       const raw = c.notesMd || c.summaryMd || c.examplesMd || "";
-      const summary = extractiveSummary(raw, 4);
+      const summary = extractiveSummary(raw, intent.kind === "explain" ? 5 : 3);
       return summary
-        ? `### ${c.title}\n${summary}`
-        : `### ${c.title}\n_(Sem anotações textuais ainda — só o título está cadastrado.)_`;
+        ? `**${c.title}**\n${summary}`
+        : `**${c.title}** — ainda sem anotações textuais suficientes.`;
     });
-    const docParts = documentHits.slice(0, 3).map((d) => `### ${d.title} — página ${d.page}\n${d.excerpt}`);
+    const docParts = documentHits.slice(0, 2).map(
+      (d) => `**${d.title}** (p. ${d.page})\n${d.excerpt}`,
+    );
     return {
       grounded: true,
       sources,
-      content: [
-        intent.kind === "explain"
-          ? "Com base **somente** no que está no seu acervo:"
-          : "Resumo a partir das suas anotações e/ou documentos processados:",
-        "",
-        ...parts,
-        ...docParts,
-        "",
-        "As fontes clicáveis ficam ao lado da conversa. Se algo faltar, complete as anotações ou processe o PDF.",
-      ].join("\n"),
+      content: [...parts, ...docParts].filter(Boolean).join("\n\n"),
     };
   }
 

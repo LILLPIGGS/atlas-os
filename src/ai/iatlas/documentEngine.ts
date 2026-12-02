@@ -50,12 +50,12 @@ export async function processDocumentForIatlas(
 }
 
 export const DOCUMENT_ENGINE_STATUS = {
-  version: "0.5.2",
-  ocr: true,
+  version: "0.5.2.1",
+  ocr: false,
   ocrDefault: false,
   textExtraction: true,
   pageReferences: true,
   vectorIndex: true,
   hybridSearch: true,
-  note: "Extração pdf.js; OCR opt-in limitado; embeddings locais + busca híbrida (0.5.2). Crash OOM do OCR corrigido.",
+  note: "0.5.2.1: OCR off; pdf.js via helper estável; embeddings isolados; diagnóstico por etapa.",
 } as const;

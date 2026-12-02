@@ -50,14 +50,25 @@ export async function hybridRetrieve(
   if (!tokens.length) return [];
 
   const qVec = embedText(query);
-  const [lexDocs, vectors] = await Promise.all([
-    searchDocumentIndex(query, { subjectId: opts?.subjectId, limit: limit * 2 }),
-    api.searchKnowledgeVectors({
+  let lexDocs: Awaited<ReturnType<typeof searchDocumentIndex>> = [];
+  let vectors: Awaited<ReturnType<typeof api.searchKnowledgeVectors>> = [];
+  try {
+    lexDocs = await searchDocumentIndex(query, {
+      subjectId: opts?.subjectId,
+      limit: limit * 2,
+    });
+  } catch {
+    lexDocs = [];
+  }
+  try {
+    vectors = await api.searchKnowledgeVectors({
       queryEmbeddingJson: JSON.stringify(Array.from(qVec)),
       subjectId: opts?.subjectId ?? undefined,
-      limit: 40,
-    }),
-  ]);
+      limit: 24,
+    });
+  } catch {
+    vectors = [];
+  }
 
   const byKey = new Map<string, HybridHit>();
 

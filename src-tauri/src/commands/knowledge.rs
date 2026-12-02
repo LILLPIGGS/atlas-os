@@ -142,7 +142,7 @@ pub fn search_knowledge_vectors(state: State<DbState>, input: Value) -> Result<V
                         title, excerpt, embedding_json
                  FROM knowledge_vectors
                  WHERE (?1 IS NULL OR subject_id = ?1 OR subject_id IS NULL)
-                 LIMIT 800",
+                 LIMIT 200",
             )
             .map_err(|e| e.to_string())?;
         let mut rows = stmt
@@ -150,23 +150,36 @@ pub fn search_knowledge_vectors(state: State<DbState>, input: Value) -> Result<V
             .map_err(|e| e.to_string())?;
         let mut scored: Vec<(f32, Value)> = Vec::new();
         while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-            let emb_json: String = row.get(8).map_err(|e| e.to_string())?;
+            let emb_json: String = match row.get::<_, String>(8) {
+                Ok(s) => s,
+                Err(_) => continue,
+            };
+            if emb_json.len() > 64_000 {
+                continue;
+            }
             let emb = parse_embedding(&emb_json);
+            if emb.is_empty() {
+                continue;
+            }
             let score = cosine(&q_emb, &emb);
             if score < 0.08 {
                 continue;
             }
+            let Ok(source_type) = row.get::<_, String>(0) else { continue };
+            let Ok(source_id) = row.get::<_, String>(1) else { continue };
+            let Ok(title) = row.get::<_, String>(6) else { continue };
+            let Ok(excerpt) = row.get::<_, String>(7) else { continue };
             scored.push((
                 score,
                 json!({
-                    "sourceType": row.get::<_, String>(0).map_err(|e| e.to_string())?,
-                    "sourceId": row.get::<_, String>(1).map_err(|e| e.to_string())?,
+                    "sourceType": source_type,
+                    "sourceId": source_id,
                     "libraryItemId": row.get::<_, Option<String>>(2).ok().flatten(),
                     "contentId": row.get::<_, Option<String>>(3).ok().flatten(),
                     "subjectId": row.get::<_, Option<String>>(4).ok().flatten(),
                     "pageNumber": row.get::<_, Option<i64>>(5).ok().flatten(),
-                    "title": row.get::<_, String>(6).map_err(|e| e.to_string())?,
-                    "excerpt": row.get::<_, String>(7).map_err(|e| e.to_string())?,
+                    "title": title,
+                    "excerpt": excerpt,
                     "embeddingJson": emb_json,
                     "score": score,
                 }),

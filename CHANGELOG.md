@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.2.1 — 2026-12-02 — Stability & AI Response Refinement
+
+> Instalador/semver: **0.5.3** (Cargo/Tauri exigem semver válido). Display no app: **0.5.2.1**.
+
+### Causas reais dos crashes
+1. **PDF:** além do OCR (0.5.1), o worker do `pdf.js` no WebView Tauri e cargas IPC grandes (segmentos/embeddings) ainda podiam encerrar o processo; limpar o índice antes do parse OK deixava estado residual ruim.
+2. **Chat:** side-effect de reindexação durante `retrieve` + falhas no índice/vetores + **KaTeX em Markdown incompleto no streaming** podiam derrubar a UI/React após um Processar malsucedido.
+
+### Correções
+- Helper `loadPdfDocument` estável; OCR desligado nesta hotfix
+- Diagnóstico por etapa no job (`init/read/parse/clear/page/persist/embed/done`)
+- Índice só limpo após parse OK; segmentos limitados; embeddings isolados
+- Chat: try/catch total; sem indexar durante conversa; busca híbrida degradável
+- `SafeMarkdown` + ErrorBoundary; streaming sem KaTeX até a mensagem finalizar
+- Respostas locais mais limpas (menos títulos/robótica)
+
+### Não incluído
+- Sem 0.5.3 Knowledge Graph / novas features de roadmap
+
 ## 0.5.2 — 2026-12-01 — Knowledge Engine & System Awareness
 
 ### Correção crítica (PDF)

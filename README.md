@@ -2,11 +2,13 @@
 
 Aplicativo desktop de gerenciamento acadêmico e aprendizado pessoal. Offline-first, com dados locais em SQLite.
 
-## Versão atual: 0.5.2 — Knowledge Engine & System Awareness
+## Versão atual: 0.5.2.1 — Stability & AI Response Refinement
 
-- Correção do crash ao processar PDFs (OCR opt-in / OOM)
-- Busca híbrida + embeddings locais + System Awareness (Central de Dúvidas / changelog)
-- Renomear conversas no IATLAS; naturalidade 0.5.1 preservada
+(Instalador/semver: 0.5.3)
+
+- Hotfix: Processar PDF e chat IATLAS sem fechar o app
+- Diagnóstico por etapa; OCR pausado; Markdown/LaTeX seguros
+- Knowledge Engine 0.5.2 + System Awareness preservados
 - Biblioteca, mapas, ferramentas, backup, atualizador in-app
 
 ## Stack

@@ -1,6 +1,6 @@
 [package]
 name = "atlas"
-version = "0.5.2"
+version = "0.5.3"
 description = "Atlas — Personal Learning System"
 authors = ["summonpiggss"]
 edition = "2021"

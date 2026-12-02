@@ -323,8 +323,9 @@ export function LibraryPage() {
             type="checkbox"
             checked={enableOcr}
             onChange={(e) => setEnableOcr(e.target.checked)}
+            disabled
           />
-          OCR ao processar (opcional, limitado — use só se o PDF for escaneado)
+          OCR temporariamente desativado (0.5.2.1 — estabilidade)
         </label>
       </div>
 

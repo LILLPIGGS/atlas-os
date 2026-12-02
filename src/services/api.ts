@@ -740,7 +740,7 @@ export const api = {
           providers: Record<string, unknown>;
         }>("get_diagnostics")
       : Promise.resolve({
-          version: "0.5.2-browser",
+          version: "0.5.2.1-browser",
           dbPath: "localStorage",
           dbSizeBytes: 0,
           counts: {},

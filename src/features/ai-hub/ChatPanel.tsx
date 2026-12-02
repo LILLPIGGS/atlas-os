@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import ReactMarkdown from "react-markdown";
-import remarkMath from "remark-math";
-import remarkGfm from "remark-gfm";
-import rehypeKatex from "rehype-katex";
 import {
   Copy,
   Loader2,
@@ -26,6 +22,7 @@ import type {
 import { Button } from "@/components/ui/Button";
 import { Field, Select, Textarea } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { SafeMarkdown } from "@/components/SafeMarkdown";
 import type { Course, Subject, Unit } from "@/types/models";
 import "katex/dist/katex.min.css";
 
@@ -387,14 +384,7 @@ export function ChatPanel() {
                   </button>
                 )}
               </div>
-              <div className="prose prose-sm max-w-none dark:prose-invert">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm, remarkMath]}
-                  rehypePlugins={[rehypeKatex]}
-                >
-                  {m.content}
-                </ReactMarkdown>
-              </div>
+              <SafeMarkdown content={m.content} />
               {m.model && (
                 <div className="mt-1 text-[10px] text-[var(--color-text-faint)]">
                   modelo: {m.model}
@@ -405,9 +395,7 @@ export function ChatPanel() {
           {streaming && (
             <div className="mr-4 rounded-lg bg-[var(--color-bg-soft)] px-3 py-2 text-sm">
               <Loader2 className="mb-1 inline animate-spin" size={14} />{" "}
-              <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {streaming}
-              </ReactMarkdown>
+              <SafeMarkdown content={streaming} streaming />
             </div>
           )}
           <div ref={bottomRef} />
