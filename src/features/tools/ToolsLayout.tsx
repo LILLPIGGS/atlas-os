@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { to: "/tools/mindmaps", label: "Mapas mentais" },
   { to: "/tools/calculator", label: "Calculadora" },
+  { to: "/tools/calculos", label: "Cálculos" },
   { to: "/tools/graphs", label: "Gráficos" },
   { to: "/tools/converter", label: "Conversor" },
   { to: "/tools/extras", label: "Bases e constantes" },
@@ -15,7 +16,7 @@ export function ToolsLayout() {
       <div>
         <h1 className="font-serif text-2xl font-semibold">Ferramentas</h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Mapas, cálculo, gráficos e conversões acadêmicas.
+          Mapas, calculadora, cálculos com fórmulas, gráficos e conversões acadêmicas.
         </p>
       </div>
       <div className="flex flex-wrap gap-1 border-b border-[var(--color-border-subtle)] pb-2">

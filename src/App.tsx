@@ -32,6 +32,7 @@ import { EngineeringExtrasPage } from "@/features/tools/EngineeringExtrasPage";
 import { ScientificCalculatorPage } from "@/features/tools/ScientificCalculatorPage";
 import { UnitConverterPage } from "@/features/tools/UnitConverterPage";
 import { GraphBuilderPage } from "@/features/tools/GraphBuilderPage";
+import { CalculationsPage } from "@/features/tools/CalculationsPage";
 import { MindMapsPage } from "@/features/mindmaps/MindMapsPage";
 import { SemestersPage } from "@/features/academic/SemestersPage";
 
@@ -67,6 +68,7 @@ export default function App() {
                 <Route index element={<Navigate to="mindmaps" replace />} />
                 <Route path="mindmaps" element={<MindMapsPage />} />
                 <Route path="calculator" element={<ScientificCalculatorPage />} />
+                <Route path="calculos" element={<CalculationsPage />} />
                 <Route path="graphs" element={<GraphBuilderPage />} />
                 <Route path="converter" element={<UnitConverterPage />} />
                 <Route path="extras" element={<EngineeringExtrasPage />} />
