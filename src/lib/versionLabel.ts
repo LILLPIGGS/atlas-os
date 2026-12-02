@@ -1,11 +1,12 @@
 /**
- * O instalador/updater usa semver de 3 números (ex. 0.5.6).
- * A versão pública (tag/UI) é 0.5.2.2 — mapeamos para não assustar na tela.
+ * O instalador/updater usa semver de 3 números (ex. 0.5.7).
+ * A versão pública (tag/UI) é sempre 0.5.2.2 — nunca exibir 0.5.x interno.
  */
 const SEMVER_TO_PUBLIC: Record<string, string> = {
   "0.5.4": "0.5.2.1",
   "0.5.5": "0.5.2.1",
   "0.5.6": "0.5.2.2",
+  "0.5.7": "0.5.2.2",
 };
 
 /** Extrai "0.5.2.2" de notes tipo "Atlas 0.5.2.2". */

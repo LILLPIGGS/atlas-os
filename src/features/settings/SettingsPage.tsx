@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { isTauri } from "@/lib/utils";
+import { toPublicVersion } from "@/lib/versionLabel";
 import { browserApi } from "@/services/db/browserStore";
 import { UpdatesPanel } from "@/features/updates/UpdatesPanel";
 
@@ -19,7 +20,7 @@ export function SettingsPage() {
   useEffect(() => {
     api.getSetting("auto_backup").then((v) => setAutoBackup(v ?? "false"));
     api.getDataPath().then(setDataPath);
-    api.getAppVersion().then(setVersion);
+    api.getAppVersion().then((v) => setVersion(toPublicVersion(v)));
   }, []);
 
   return (

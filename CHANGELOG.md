@@ -1,41 +1,22 @@
 # Changelog
 
-## Não publicado — Estabilização Fase 0
+## 0.5.2.2 — 2026-12-02 — Stability & AI Response Refinement (+ Fase 0)
 
-**Integrado à `main` local em 2026-12-02 (`15166af`). Sem push, não publicado e sem número de versão.**
-Implementado e validado por testes automatizados; **ainda não validado no aplicativo real**. Detalhes em `BUGS.md` e `HANDOFF.md`.
+Tag/release GitHub: **v0.5.2.2**. **UI / Preferências / Atualizações: sempre 0.5.2.2.**  
+Instalador Tauri (semver interno, 3 números): **0.5.7** → arquivo `Atlas_0.5.7_…` (não é o nome do produto).
 
-### Corrigido
-- Fechamento do app com texto acentuado (panic UTF-8 na redação de segredos) ao processar PDFs e enviar mensagens (ATL-001, ATL-003)
-- Banco inutilizado até reiniciar depois de qualquer falha interna (mutex envenenado). A recuperação agora verifica a integridade (ATL-002)
-- Job de PDF preso em "processando"; indexação agora atômica e com status "parcial" explícito em vez de truncamento silencioso (ATL-007)
-- Chat preso em "ocupado" depois de uma falha; o texto volta ao campo e o erro real aparece (ATL-005)
-- Remover material falhava em silêncio; agora vai para a Lixeira, com confirmação e restauração completa (ATL-006)
-- Lixeira do desktop sempre vazia e restaurar/excluir quebrados (ATL-031)
+Inclui estabilização Fase 0 + hotfixes de host PDF. Detalhes: `BUGS.md`, `HANDOFF.md`.
 
-### Parcial
-- Extração de PDF, importação e leitura de arquivos fora do thread da interface (ATL-004). Estouro de pilha/OOM ainda podem encerrar o app
+### Fase 0
+- Fechamento com acentos (UTF-8) em PDF/chat (ATL-001, ATL-003)
+- Banco após falha interna + recuperação (ATL-002)
+- Job PDF atômico; status parcial explícito (ATL-007)
+- Chat sem ficar preso; erro real no toast (ATL-005)
+- Remover → Lixeira + Lixeira desktop (ATL-006, ATL-031)
 
-### Infraestrutura de testes
-- O Vitest ignora as cópias do código em pastas de worktrees de agentes (`.claude/`, `.cursor/`, `.codex/`, `.worktrees/`) (ATL-033)
-- `npm test` funciona no Node ≥ 25 sem variáveis de ambiente (Web Storage do Node desligado nos workers de teste) (ATL-020)
-
-## 0.5.2.2 — 2026-12-02 — Stability & AI Response Refinement
-
-Tag/release: **v0.5.2.2**. Instalador/updater semver: **0.5.6**. UI: **0.5.2.2**. Sem roadmap 0.5.3.
-
-### Causas reais dos crashes (auditoria)
-1. **Processar:** pdf.js/worker + OCR no WebView; IPC/embeddings sob carga.
-2. **Abrir PDF:** `read_library_file` enviava até ~100 MiB como `number[]` + pdf.js/canvas — mesma família de OOM.
-3. **Chat:** reindexação lateral + KaTeX no streaming; ausência de ErrorBoundary de app.
-4. **Rótulo:** `get_app_version` hardcoded em 0.5.1 (mentia após update).
-
-### Correções 0.5.2.2
-- Processar: host Rust com `catch_unwind` total; caps de tamanho/páginas/segmentos
-- Abrir: `convertFileSrc` / asset protocol + “Abrir no sistema”; sem IPC gigante
-- `AppErrorBoundary` + SafeMarkdown com reset e sanitização de math
-- Atualizações mostram versão pública (não 0.5.6 interno)
-- OCR e embeddings vetoriais fora do Processar
+### Host PDF / UI (já 0.5.2.2)
+- Processar no Rust; Abrir via asset://; SafeMarkdown + ErrorBoundary
+- Rótulo público 0.5.2.2 (nunca exibir 0.5.6/0.5.7 na interface)
 
 ## 0.5.2.1 — 2026-12-02 — Stability (primeira passagem)
 

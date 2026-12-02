@@ -29,7 +29,8 @@ export function UpdatesPanel() {
   const [state, setState] = useState<UpdateState>({ kind: "idle" });
 
   const refreshMeta = useCallback(async () => {
-    setInstalled(await api.getAppVersion());
+    // Sempre rótulo público (0.5.2.2) — nunca o semver interno do instalador (0.5.7).
+    setInstalled(toPublicVersion(await api.getAppVersion()));
     const auto = await api.getSetting("auto_check_updates");
     setAutoCheck(auto === "true");
     setLastCheck(await api.getSetting("last_update_check"));

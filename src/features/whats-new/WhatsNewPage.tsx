@@ -8,10 +8,10 @@ const RELEASES = [
     version: "0.5.2.2",
     title: "Stability & AI Response Refinement",
     items: [
-      "Processar IATLAS no host Rust (fora do WebView) + diagnóstico por etapa",
-      "Abrir PDF via asset:// — sem IPC gigante / pdf.js no caminho crítico",
-      "ErrorBoundary + Markdown/LaTeX seguros; chat isolado de falhas de documento",
-      "Rótulo de versão público 0.5.2.2 (semver interno do instalador separado)",
+      "Fase 0: UTF-8/acentos, banco após falha, PDF atômico, chat sem travar, Lixeira",
+      "Processar IATLAS no host Rust; Abrir PDF via asset://",
+      "ErrorBoundary + Markdown/LaTeX seguros",
+      "Versão no app e no GitHub: 0.5.2.2 (não confundir com o número do arquivo .exe)",
     ],
   },
   {
