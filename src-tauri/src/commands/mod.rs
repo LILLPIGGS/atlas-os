@@ -13,6 +13,7 @@ mod planning;
 mod secrets_cmd;
 mod settings;
 mod stats;
+mod study;
 mod widgets;
 
 pub use academic::*;
@@ -29,4 +30,5 @@ pub use planning::*;
 pub use secrets_cmd::*;
 pub use settings::*;
 pub use stats::*;
+pub use study::*;
 pub use widgets::*;

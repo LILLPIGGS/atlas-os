@@ -116,6 +116,14 @@ pub fn run() {
             // stats / updates
             commands::get_stats,
             commands::get_app_version,
+            commands::start_study_session,
+            commands::record_session_answer,
+            commands::finish_study_session,
+            commands::get_study_session_summary,
+            commands::link_materials,
+            commands::unlink_material,
+            commands::list_related_materials,
+            commands::get_content_neighbors,
             commands::log_update_check,
             commands::list_update_history,
             // backup / AI

@@ -231,6 +231,27 @@ pub fn delete_exercises_by_content(state: State<DbState>, content_id: String) ->
 #[tauri::command]
 pub fn record_attempt(state: State<DbState>, input: AttemptInput) -> Result<ExerciseAttempt, String> {
     with_db(&state, |conn| {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let wrong = input.is_correct == Some(false);
+        let exercise_id = input.exercise_id.clone();
+        let attempt = insert_attempt(&tx, input)?;
+        // 0.5.2.6: erro registrado fora de sessão também rebaixa o domínio do conteúdo do exercício.
+        if wrong {
+            if let Some(cid) = super::study::exercise_content_id(&tx, &exercise_id)? {
+                super::study::register_error(&tx, &cid, "exercise")?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(attempt)
+    })
+}
+
+/// Grava uma tentativa (usada pela tela do exercício e pelas sessões de estudo).
+pub(crate) fn insert_attempt(
+    conn: &rusqlite::Connection,
+    input: AttemptInput,
+) -> Result<ExerciseAttempt, String> {
+    {
         let id = new_id();
         let ts = now();
         let is_correct = input.is_correct.map(|v| v as i64);
@@ -263,7 +284,7 @@ pub fn record_attempt(state: State<DbState>, input: AttemptInput) -> Result<Exer
             time_spent_sec: input.time_spent_sec,
             created_at: ts,
         })
-    })
+    }
 }
 
 #[tauri::command]

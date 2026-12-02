@@ -850,6 +850,10 @@ pub(crate) fn purge_trash_entity(
     if n == 0 {
         return Err("Item não encontrado na lixeira".into());
     }
+    // 0.5.2.6: relações explícitas não têm FK (são polimórficas); somem junto com o material.
+    if matches!(kind, "content" | "exercise") {
+        super::study::unlink_all(&tx, kind, id)?;
+    }
     tx.commit().map_err(|e| e.to_string())
 }
 

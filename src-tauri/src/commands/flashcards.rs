@@ -301,6 +301,7 @@ pub fn delete_flashcard(state: State<DbState>, id: String) -> Result<(), String>
     with_db(&state, |conn| {
         conn.execute("DELETE FROM flashcards WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
+        super::study::unlink_all(conn, "flashcard", &id)?;
         Ok(())
     })
 }
@@ -387,6 +388,29 @@ pub fn review_flashcard(
     rating: String,
 ) -> Result<Flashcard, String> {
     with_db(&state, |conn| {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let card = apply_flashcard_review(&tx, &id, &rating)?;
+        // 0.5.2.6: "Errei" fora de uma sessão também é um erro registrado no conteúdo do cartão.
+        if rating == "again" {
+            if let Some(cid) = super::study::card_content_id(&tx, &card)? {
+                super::study::register_error(&tx, &cid, "flashcard")?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(card)
+    })
+}
+
+/// Avaliação SM-2 de um cartão (usada pela revisão avulsa e pelas sessões de estudo).
+pub(crate) fn apply_flashcard_review(
+    conn: &rusqlite::Connection,
+    id: &str,
+    rating: &str,
+) -> Result<Flashcard, String> {
+    if !matches!(rating, "again" | "hard" | "good" | "easy") {
+        return Err(format!("Avaliação inválida: {rating}"));
+    }
+    {
         let card = conn
             .query_row(
                 "SELECT id, deck_id, front_md, back_md, extra_md, tags, subject_id, content_id,
@@ -404,7 +428,7 @@ pub fn review_flashcard(
             card.interval_days,
             card.repetitions,
             card.lapses,
-            &rating,
+            rating,
         );
         let ts = now();
         conn.execute(
@@ -436,7 +460,7 @@ pub fn review_flashcard(
             map_card,
         )
         .map_err(|e| e.to_string())
-    })
+    }
 }
 
 #[tauri::command]

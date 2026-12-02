@@ -9,16 +9,23 @@ const MIGRATION_006: &str = include_str!("../migrations/006_phase045.sql");
 const MIGRATION_007: &str = include_str!("../migrations/007_phase50.sql");
 const MIGRATION_008: &str = include_str!("../migrations/008_phase51.sql");
 const MIGRATION_009: &str = include_str!("../migrations/009_phase52.sql");
+const MIGRATION_010: &str = include_str!("../migrations/010_study_flow.sql");
 
+/// Aplica uma migração e registra a versão **na mesma transação** (ATL-017): se qualquer
+/// comando falhar, nada fica pela metade e a versão não é marcada como aplicada.
 fn apply(conn: &Connection, version: i64, sql: &str) -> Result<(), String> {
-    conn.execute_batch(sql)
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| format!("Falha ao iniciar a migração {version:03}: {e}"))?;
+    tx.execute_batch(sql)
         .map_err(|e| format!("Falha na migração {version:03}: {e}"))?;
-    conn.execute(
+    tx.execute(
         "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
         params![version, chrono::Utc::now().to_rfc3339()],
     )
     .map_err(|e| e.to_string())?;
-    Ok(())
+    tx.commit()
+        .map_err(|e| format!("Falha ao concluir a migração {version:03}: {e}"))
 }
 
 pub fn run_migrations(conn: &Connection) -> Result<(), String> {
@@ -65,6 +72,9 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     }
     if current < 9 {
         apply(conn, 9, MIGRATION_009)?;
+    }
+    if current < 10 {
+        apply(conn, 10, MIGRATION_010)?;
     }
 
     Ok(())

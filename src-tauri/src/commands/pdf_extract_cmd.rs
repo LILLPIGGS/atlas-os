@@ -411,10 +411,13 @@ where
         .name("atlas-pdf-extract".into())
         .stack_size(EXTRACT_STACK_BYTES)
         .spawn(move || {
-            let _release = BusyRelease; // libera ao terminar, mesmo após timeout/panic
+            let release = BusyRelease; // libera ao terminar, mesmo após timeout/panic
             let result = catch_unwind(AssertUnwindSafe(job)).unwrap_or_else(|_| {
                 Err("Falha interna isolada na extração do PDF. O arquivo original foi preservado.".into())
             });
+            // ATL-039: liberar ANTES de entregar o resultado. Antes, quem recebia o resultado e
+            // começava outra extração na hora podia receber um falso "Outro PDF ainda está sendo extraído".
+            drop(release);
             let _ = tx.send(result);
         });
     if let Err(e) = spawn {
