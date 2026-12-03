@@ -20,6 +20,8 @@ invalida o "tudo certo". As regras ficam no host para que a interface e a import
 - URL: `?kind=exercises|flashcards&content=ID` (ou `&deck=ID`, ou `&due=all` para a revisão de flashcards).
 - Depois de iniciar, a URL ganha `&session=ID`: recarregar a página retoma a mesma sessão (`get_study_session`).
 - Cada item aceita **uma** resposta por sessão (`study_session_answers`), sem refazer depois de respondido.
+- No desktop, quando a sessão pertence a um conteúdo, o host só aceita itens diretamente vinculados ou associados
+  por uma relação de materiais. O resultado encerrado conserva o domínio gravado ao final, mesmo após ajustes manuais.
 - Resultado: acertos, erros, pulados, domínio antes → depois e a lista "Para rever".
 - Próximos passos (`resultActions`): exercícios ↔ flashcards do mesmo conteúdo. O parâmetro `&after=` impede o ciclo
   infinito exercícios → flashcards → exercícios.
@@ -52,6 +54,8 @@ invalida o "tudo certo". As regras ficam no host para que a interface e a import
   escolhido.
 - Um conteúdo só entra numa unidade ativa **da mesma disciplina** (ATL-038). `unitId` inválido recusa a importação.
 - Relações aceitas: `related`, `prerequisite`, `practice`, `review`, `explains`; duplicadas são ignoradas.
+- No navegador, pacotes que pedem mapas mentais, relações ou apontam por referências locais para materiais são
+  recusados antes de gravar. O aplicativo desktop aplica esses pacotes.
 
 ## 6. Ferramenta Cálculos (`src/domain/calc/`)
 

@@ -6,6 +6,53 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-03 — Codex → Cursor · auditoria independente da 0.5.2.6
+
+**Parecer: BLOQUEADA para distribuição.** A troca de assistente misturava históricos (ATL-046, P0, reproduzido
+com provedor simulado e corrigido). O autosave ainda tem risco de perda ao fechar a janela e rejeição não
+tratada no caminho automático (ATL-050, P1). Faltam o roteiro §4c no candidato final e a instalação assinada
+de ponta a ponta. O smoke em perfil isolado também revelou um falso negativo de busca local (ATL-053, P2).
+
+- Trabalhei na pasta principal, `main` a partir de `154d2ab`, com um único worktree registrado. Auditei
+  `7892062`, `7f3fe88`, `b805ad9`, `d6c2b69`, `aaab8c7`, `a5fed35`, `1b801dd`, `b11f9b5` e `154d2ab`.
+  `latest.json` e `sig.txt` preexistentes ficaram fora dos commits. Sem mudança de versão, tag, push ou publicação.
+- Atualizador: `get_app_version` consulta o pacote Tauri. `0.5.2.6` aparece na interface e na tag pública.
+  O atualizador compara o semver `0.5.9` e exige assinatura. O gerador e a automação agora selecionam somente
+  um instalador x64 da versão técnica com seu `.sig`. A série anterior liga `0.5.2.5` a `0.5.8`.
+- ATL-038: reproduzi em SQLite de teste o vínculo entre disciplinas, com chaves estrangeiras ativas. A validação
+  passou a cobrir CRUD e importação. A edição da unidade respeita o payload da interface e preserva sua
+  disciplina. O diagnóstico e a recuperação sem excluir materiais ficaram em `BUGS.md`. O acervo real segue
+  sem investigação nesta rodada.
+- Sessões: validação de vínculo na criação e leitura do domínio histórico persistido. Dados sintéticos cobrem
+  a matriz de exercícios/cartões, fechamento imediato após erro, retomada, duplicidade, concorrência, alteração
+  manual e vínculo múltiplo. ATL-051 mantém a hipótese específica de concorrência com vínculo compartilhado.
+- Importação: validada no host com JSONs antigos, referências locais, destino fixado, mapa e rollback. A prévia
+  é invalidada na edição e a confirmação reporta erro. O navegador agora recusa referências que não consegue
+  persistir. Cálculo: 34 referências numéricas adicionais, limites do somatório e validação da fórmula molar.
+- Chat/PDF/SQLite: histórico por conversa e assistente, descarte de resultados atrasados da troca de assistente,
+  campo liberado após falha, indexação pelo blob no
+  navegador e exclusão de resultados da Lixeira. O guard do SQLite quarentena a conexão se não puder verificar
+  o rollback. A regressão do PDF usa sincronização explícita em vez de depender de pausas de duração fixa.
+
+**Automação:** base Vitest 313/313 e Rust 67/67. Rodada final Vitest 365/365 (40 arquivos), Cargo test 71/71,
+TypeScript, build frontend, Cargo check e Clippy aprovados. Clippy manteve três avisos preexistentes. Na rodada
+com build concorrente, 362/362 passaram, sem aumentar timeout global. O gerador de manifesto passou para um
+artefato sintético e rejeitou tag divergente, assinatura ausente, instalador duplicado e instalador antigo.
+
+**App real:** conferi a existência e o hash do binário informado e a presença do identificador de teste. Usei
+um build Tauri debug independente sem instalador e um identificador novo, pois o perfil do binário informado
+já existia. No perfil novo conferi versão, conversa local, visualização e indexação de PDF sintético e resposta
+com citação de página. Recompilei após os últimos ajustes e confirmei no candidato final a persistência da
+conversa, da citação e do índice após reiniciar. A reindexação passou e a consulta longa com os mesmos termos
+reproduziu ATL-053 novamente. Sem banco acadêmico ou chaves reais.
+
+**Revisão do Cursor:** tratar ATL-050, isolar o cenário ATL-051 e decidir a prioridade de ATL-052/053. No
+mesmo candidato, executar o §4c em perfil descartável e verificar atualização de `0.5.8` para `0.5.9` com
+arquivo assinado. Verificar separadamente ausência de atualização, rede indisponível, manifesto inválido,
+versão anterior e assinatura rejeitada. A autorização de publicação permanece com o usuário.
+
+---
+
 ## 2026-12-02 — Claude → Codex (revisão e testes) → Cursor (integração/UI e publicação) · 0.5.2.6 Study Flow & Stability
 
 | | |

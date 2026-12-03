@@ -10,6 +10,22 @@ Você **não** precisa rodar `npm` / PowerShell no dia a dia.
 
 O botão do app **precisa** de um Release no GitHub (instalador assinado + `latest.json`). Isso pode ser automático via Actions.
 
+## Identidade pública e versão do instalador
+
+| Versão pública na interface e na tag | Semver do instalador e de `latest.json.version` |
+| --- | --- |
+| `0.5.2.5` | `0.5.8` |
+| `0.5.2.6` | `0.5.9` |
+
+O comando `get_app_version` lê a versão embutida no aplicativo Tauri. A interface aplica o mapa de versões em
+`versionLabel.ts`. O plugin compara o semver do manifesto com o do executável e só oferece uma versão maior
+na configuração atual. Ele verifica a assinatura do instalador baixado antes de instalar.
+
+O workflow e o preparo do manifesto local usam `scripts/generate-latest-json.ps1`. O script exige o instalador x64
+do semver atual e seu `.sig`. O semver vai em `version`, enquanto o nome público vai em `notes` e na tag. Ao preparar
+uma versão futura, confira a ordem dos semvers publicados, o mapeamento no teste de consistência e a instalação
+a partir do candidato anterior em Windows.
+
 ## Configuração única (só uma vez)
 
 ### A) Repo no GitHub com o código

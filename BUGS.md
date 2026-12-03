@@ -9,7 +9,14 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
-## Estado oficial — 0.5.2.6 Study Flow & Stability (2026-12-02, `main` local, sem push)
+## Estado da auditoria independente — 0.5.2.6 (2026-12-03, `main` local)
+
+**Bloqueada para distribuição.** A rodada independente confirmou o mecanismo de ATL-038 em SQLite de teste e
+fechou novas entradas pelo CRUD. A correspondência com o acervo afetado segue pendente. ATL-046 foi corrigido
+com regressões simuladas. ATL-050 e a atualização assinada de ponta a ponta seguem pendentes. Veja os testes e
+o smoke parcial em [`TESTING.md`](TESTING.md#5-resultados-registrados) e os achados ATL-042 a ATL-053 abaixo.
+
+## Registro da implementação — 0.5.2.6 Study Flow & Stability (2026-12-02, `main` local, sem push)
 
 > **Implementada e testada automaticamente na `main` local. NÃO validada no aplicativo real e NÃO publicada.**
 > Próximos passos: revisão (Codex, depois Cursor) → roteiro manual do `TESTING.md` §4c no executável de teste (usuário).
@@ -111,10 +118,22 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-035 | P1 | Confirmado (0.5.2.5) | HTML do editor (`<h2>`, `<p>`) aparecia como texto nas respostas | 0.5.2.5 | Corrigido (testes) |
 | ATL-036 | P0 | Confirmado (0.5.2.5) | Respostas sem relação com a pergunta (eletronegatividade × uso da vírgula) | 0.5.2.5 | Corrigido (testes) |
 | ATL-037 | P2 | Confirmado (0.5.2.5) | Sem contexto de conversa: "me dá um exemplo", "e isso tem relação com…", troca de assunto | 0.5.2.5 | Corrigido (testes) |
-| ATL-038 | P1 | Potencial (relato do usuário) | Abrir uma unidade não mostra os conteúdos dela | 0.5.2.6 | Parcial — causa provável corrigida (testes); falta confirmar com o acervo real |
+| ATL-038 | P1 | Mecanismo reproduzido em SQLite de teste | Vínculo cruzado pode deixar conteúdo fora da unidade. | 0.5.2.6 | Parcial — proteção coberta por testes, falta confirmar a causa no acervo afetado |
 | ATL-039 | P2 | Confirmado (0.5.2.6) | Extrator de PDF mantinha a trava ao entregar o resultado: falso "Outro PDF ainda está sendo extraído" (teste intermitente) | 0.5.2.6 | Corrigido (testes) |
 | ATL-040 | P2 | Confirmado (0.5.2.6) | Remover a marcação de uma dúvida removia também as marcas de outras dúvidas sobrepostas | 0.5.2.6 | Corrigido (testes) |
 | ATL-041 | P2 | Confirmado (0.5.2.6) | Atualizações: falha de rede/manifesto virava instrução de chave de assinatura; "mais recente" mostrado sem resposta do verificador | 0.5.2.6 | Corrigido (testes) |
+| ATL-042 | P1 | Confirmado (auditoria 0.5.2.6) | Gerador local escrevia a versão pública no manifesto e podia selecionar instalador antigo. Notas antigas podiam substituir um rótulo conhecido. | 0.5.2.6 | Corrigido (testes) |
+| ATL-043 | P1 | Confirmado (auditoria 0.5.2.6) | Sessão aceitava item de outro conteúdo e o resultado encerrado mudava depois de ajuste manual de domínio. | 0.5.2.6 | Corrigido (testes) |
+| ATL-044 | P1 | Confirmado (auditoria 0.5.2.6) | Índices fora da faixa segura podem impedir o avanço do somatório. Acúmulo também aceitava infinito. | 0.5.2.6 | Corrigido (testes) |
+| ATL-045 | P2 | Confirmado (auditoria 0.5.2.6) | Massa molar aceitava fórmula sem elemento, grupos vazios, coeficiente zero e contagens fora da precisão inteira. | 0.5.2.6 | Corrigido (testes) |
+| ATL-046 | P0 | Confirmado com provedor simulado | Troca de assistente podia encaminhar histórico de uma conversa local para outro provedor. | 0.5.2.6 | Corrigido (testes) |
+| ATL-047 | P1 | Confirmado (navegador) | PDF do IndexedDB chamava leitura exclusiva do desktop. Perfil vazio quebrava a carga e a busca podia citar material removido. | 0.5.2.6 | Corrigido (testes) |
+| ATL-048 | P1 | Confirmado (auditoria 0.5.2.6) | Prévia antiga seguia aplicável ao editar o JSON e a rejeição do host ficava sem tratamento. | 0.5.2.6 | Corrigido (testes) |
+| ATL-049 | P1 | Confirmado (navegador) | Importador declarava sucesso após descartar referências locais e relações. | 0.5.2.6 | Corrigido (testes), importação relacional restrita ao desktop |
+| ATL-050 | P1 | Confirmado por inspeção | Autosave tem janela de 700 ms antes da escrita e rejeição sem tratamento na tarefa agendada. Fechar a janela nesse intervalo pode perder edições. | Estabilização | Pendente |
+| ATL-051 | P2 | Potencial (consulta SQL) | Erro em atividade compartilhada pode bloquear a promoção de outro conteúdo em uma sessão simultânea. | Estabilização | Pendente |
+| ATL-052 | P2 | Confirmado por inspeção | Resultado arredondado a seis algarismos pode aparecer como exato. A integração não impõe orçamento global de avaliações. | Estabilização | Pendente |
+| ATL-053 | P2 | Reproduzido no aplicativo isolado | O IATLAS não encontra um PDF indexado com uma pergunta em linguagem natural, mas encontra e cita o trecho com os mesmos termos isolados. | 0.6.0 | Pendente |
 
 ---
 
@@ -204,18 +223,51 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
   Agora remove só a instância com aquele `doubtId`. Teste `src/components/editor/doubtMarkRemoval.test.ts` (o caso de
   sobreposição falhava com o código antigo).
 
-### ATL-038 — Unidade não mostra os conteúdos · P1 · Potencial · Parcial
-- **Causa provável encontrada:** a importação aceitava um `unitId` vindo do JSON (ou um destino de outra disciplina) sem
+### ATL-038 — Unidade não mostra os conteúdos · P1 · Relação inconsistente reproduzida · Parcial
+- **Mecanismo reproduzido em SQLite de teste:** chaves estrangeiras independentes permitem um registro cuja disciplina
+  difere da disciplina da unidade. A importação aceitava um `unitId` vindo do JSON (ou um destino de outra disciplina) sem
   conferir a disciplina da unidade. O conteúdo ficava com `subject_id` de uma disciplina e `unit_id` de outra; a página
   da unidade lista os conteúdos pela disciplina **dela**, então ele não aparecia em lugar nenhum da unidade.
-- **Correção:** `ensure_unit_in_subject` (`backup.rs`) recusa a importação inteira se a unidade não existe, está na
+- **Correção:** `ensure_unit_in_subject` (`academic.rs`) recusa a importação inteira e a criação/movimentação pelo CRUD
+  se a unidade não existe, está na
   Lixeira ou é de outra disciplina. `UnitDetailPage` mostra o erro e "Tentar novamente" quando o carregamento falha
   (antes, tela vazia ou "Carregando…" sem fim).
 - **Testes:** `content_never_lands_in_a_unit_of_another_subject` (Rust) e `UnitDetailPage.load.test.tsx`; ambos falham
   sem a correção.
-- **Falta:** confirmar com uma cópia do banco do usuário. Conteúdos já gravados de forma inconsistente **não** são
-  corrigidos automaticamente. Para conferir, no banco de **teste**:
-  `SELECT c.title FROM contents c JOIN units u ON u.id = c.unit_id WHERE u.subject_id <> c.subject_id;`
+- **Falta:** confirmar se o acervo afetado contém esse caso. Nenhum conteúdo legado foi alterado. Diagnóstico em uma
+  cópia de teste ou backup exportado com acesso somente leitura:
+  `SELECT c.id, c.subject_id, c.unit_id, u.subject_id AS unit_subject_id FROM contents c LEFT JOIN units u ON u.id = c.unit_id WHERE c.deleted_at IS NULL AND c.unit_id IS NOT NULL AND (u.id IS NULL OR u.deleted_at IS NOT NULL OR u.subject_id <> c.subject_id);`
+- **Recuperação proposta:** verificar cada vínculo na cópia e confirmar a unidade correta na disciplina já cadastrada
+  ou desvincular apenas a unidade. Fazer a correção transacional com backup e conferir as contagens e os vínculos
+  de exercícios, cartões e mapas antes de replicar qualquer recuperação. Preserve os IDs e as anotações.
+
+### Evidências da auditoria da 0.5.2.6
+
+- **ATL-002:** `db/mod.rs::with_conn_verified` agora põe a conexão em quarentena se a verificação de uma transação
+  aberta falhar, inclusive quando o comando retorna erro em vez de panic. A mensagem não promete desfazer gravações
+  já confirmadas em autocommit.
+- **ATL-042:** `scripts/generate-latest-json.ps1` e o workflow usam o mesmo gerador e selecionam o instalador pelo
+  semver; a UI usa a equivalência registrada. Sem validação de instalação/assinatura com artefato real nesta rodada.
+- **ATL-043/044/045:** casos novos de associação, reabertura, limites de soma e fórmulas químicas rejeitadas em
+  `study_tests.rs` e `catalog.test.ts`.
+- **ATL-046:** `ChatPanel.regression.test.tsx` reproduziu o histórico anterior entrando no payload simulado durante
+  uma troca para GPT e a lista local retornando após a criação assíncrona de uma conversa. O envio separa rascunhos
+  e histórico, e a troca descarta resultados atrasados do assistente anterior. A releitura pós-erro não bloqueia
+  o campo (ATL-005).
+- **ATL-047/048/049:** regressões exercitam o índice browser, a busca depois de remover o original, a prévia atual,
+  erro de confirmação e a recusa de referências que o navegador não persiste.
+- **ATL-050:** `ContentPage.tsx::autosave` faz debounce de 700 ms e chama `void flushSave` em um timer. O
+  tratamento de `flushSave` exibe erro e relança a rejeição, que fica sem consumidor no caminho automático.
+  A navegação interna usa `saveBeforeLeaving` e alguns links gerais a contornam. Uma troca de rota não cancela
+  o timer por si só. Falta validar fechamento imediato e falha de persistência com injeção de erro.
+- **ATL-051:** `study.rs::errors_since` soma registros da sessão e o histórico avulso, que usa o vínculo direto.
+  Em um material compartilhado, esses vínculos podem divergir. Falta teste de duas sessões com esse caso específico.
+- **ATL-052:** `number.ts::exactness` avalia a classificação antes da renderização por `formatNumber`. O limite
+  de profundidade de Simpson controla cada ramo de `symbolic.ts`, mas não o total de avaliações.
+- **ATL-053:** importação e indexação do PDF sintético concluíram com uma página e um segmento. O chat respondeu
+  que não encontrou material para “Busque no meu PDF a frase sobre polaridade sintetica”. Na mesma conversa,
+  “polaridade sintetica” recuperou o trecho e a página 1. `knowledgeEngine.ts` e o ranqueamento textual são
+  pontos de investigação. O teste observado confirma o falso negativo, sem isolar a etapa que o produz.
 
 ## Detalhes — 0.5.2.5 (branch `claude/iatlas-0525`)
 

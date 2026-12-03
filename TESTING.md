@@ -238,3 +238,29 @@ com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou 
 | 2026-12-02 | `main` local (`15166af` + configuração), Node 26.13.1, depois do `npm ci` | Claude | Rust 31/31 · `npm test` 79/79 (20 arquivos, sem `NODE_OPTIONS`) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado**; executável de teste disponível (§4, opção A) |
 | 2026-12-02 | `claude/iatlas-0525` sobre `3e37d74` (0.5.2.5) | Claude | Vitest 128/128 (23 arquivos) · Rust 37/37 · `tsc` sem erros · Clippy sem avisos novos | **Não executado** (roteiro §6 pendente) |
 | 2026-12-02 | `main` local (0.5.2.6) | Claude | Vitest 313/313 (39 arquivos) · Rust 67/67 · `tsc` sem erros · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiro §4c pendente) |
+| 2026-12-03 | `main` local a partir de `154d2ab` | Codex | Vitest 365/365 (40 arquivos) · Rust 71/71 · TypeScript, build frontend e Cargo check OK · Clippy 3 avisos preexistentes | **Parcial**, perfil descartável e PDF sintético. Indexação e histórico persistiram após reinício. Consulta curta com citação passou e pergunta longa reproduziu ATL-053. |
+
+### Auditoria independente da 0.5.2.6
+
+- A base `154d2ab` repetiu 313/313 no Vitest e 67/67 no Cargo. A listagem de testes carregou 39 arquivos de
+  `src/` na base. Nenhuma suíte duplicada de worktree. Ao rodar junto com build, uma etapa intermediária
+  passou 362/362. Houve interações na faixa de 500–700 ms. O relato anterior de duas falhas não identificou
+  os testes, e elas não reapareceram. A regressão Rust do extrator usa canais para sincronizar o timeout e
+  a liberação do worker, sem alteração nos tempos do usuário ou no timeout global da suíte.
+- A suíte final cobre a matriz de domínio e retomada, contratos de vínculo, importação com rollback,
+  referências e prévia, isolamento de histórico, envio e recuperação do chat, guarda do SQLite, PDF
+  desktop e browser, exclusão do índice de busca, manifesto e cálculos. Os benchmarks novos usam
+  resultados independentes. Casos adicionais reproduziram defeitos antes das respectivas correções.
+- O script do manifesto, em diretório temporário, passou com um instalador `0.5.9` e uma assinatura
+  fictícia. Rejeitou tag de outra versão, ausência de assinatura, dois instaladores compatíveis e somente
+  instalador antigo. Isso cobre seleção e metadados. A verificação de assinatura criptográfica real requer
+  um artefato assinado e o fluxo de atualização completo.
+- Build real com `tauri build --debug --no-bundle` e perfil descartável. O PDF sintético foi
+  aberto e indexado no host como uma página e um trecho. O IATLAS respondeu à saudação, recuperou a
+  conversa ao voltar da Biblioteca e citou a página 1 para “polaridade sintetica”. A pergunta “Busque no
+  meu PDF a frase sobre polaridade sintetica” retornou um falso negativo (ATL-053). O candidato
+  recompilado após os ajustes finais reabriu a conversa com a citação e exibiu o PDF como indexado. A
+  reindexação terminou com sucesso e a pergunta longa reproduziu o falso negativo novamente.
+- O roteiro §4c integral continua pendente. Priorize fechamento imediato durante autosave, falha de
+  escrita e nova tentativa, reinício durante sessão, recuperação de atlas-ai-v1 e validação do instalador
+  assinado. Sem uso de credenciais externas, documentos privados ou banco acadêmico real na auditoria.
