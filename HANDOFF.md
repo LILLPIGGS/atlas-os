@@ -6,6 +6,51 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-03 — Codex → Cursor · revalidação técnica final da 0.5.2.6
+
+**Parecer: APROVADA COM RESSALVAS para revisão funcional e preparação da distribuição controlada.**
+A passagem para publicação pública depende da assinatura de produção e da autorização do usuário.
+ATL-038 permanece parcial até o diagnóstico na cópia autorizada do acervo afetado.
+
+- Base `0ee2c58` na `main`, pasta original, um único worktree. Os seis commits da auditoria anterior e os sete
+  pós-auditoria foram preservados. Versão pública `0.5.2.6`, técnica `0.5.9`. `latest.json` e `sig.txt` preexistentes
+  fora dos commits. Configuração do atualizador e workflow de produção sem alterações desde `697e738`.
+- **ATL-050:** filas reutilizadas por ID ao reabrir um conteúdo durante uma escrita. O caminho de prioridade grava
+  apenas prioridade, e respostas tardias de metadados não substituem a página de destino. O fluxo informa quando
+  inexiste rascunho recuperável e deixa a versão salva visível enquanto o usuário decide sobre um rascunho.
+  Validados fechamento normal com revisão pendente, troca de domínio/prioridade, navegação rápida, falha na
+  Lixeira e nova tentativa, além de recuperação após queda do renderer. Rascunhos não confirmados são mantidos
+  dentro da cota do WebView. Rascunho de conteúdo na Lixeira continua recuperável se o conteúdo for restaurado.
+- **ATL-051:** no desktop, exercícios e cartões compartilhados, duas sessões simultâneas, erro no conteúdo B e
+  domínio em A. A migração 011 rodou também na abertura de um arquivo sintético no esquema 010. Tentativa e revisão
+  anteriores conservaram ID e valores e receberam `session_id = NULL`. `quick_check` e chaves estrangeiras passaram.
+- **ATL-052:** inteiro seguro com 16 algarismos era arredondado com o selo Exato. Regressores falharam antes da
+  correção e agora passam. No desktop passaram Lei de Ohm, integrais, erro de entrada, massa molar, pH e rejeição
+  de somatório pesado. Operações do motor simbólico continuam no thread da UI e os limites são cooperativos.
+- **ATL-053:** dois PDFs sintéticos indexados sucessivamente. Cinco consultas cobriram pergunta curta, a pergunta
+  longa original, acentuação e localização por trecho ou página, além de tema ausente. A fonte correta citou
+  a página 1 em cada resposta aplicável. **ATL-046:** as duas regressões de isolamento entre assistentes passaram.
+- **ATL-038:** diagnóstico preserva o estado anterior de `query_only` e tenta restaurá-lo durante desenrolamento de
+  panic. No desktop, o vínculo cruzado sintético apareceu no relatório, o válido não apareceu e a escrita posterior
+  seguiu funcionando. O relatório conserva IDs e materiais. Permanece pendente o acervo do usuário.
+- **ATL-054:** classificação da falha de decodificação passou. Manifesto conferido de modo independente com fixture.
+  A rejeição criptográfica e a atualização 0.5.8 → 0.5.9 com preservação dos dados constam da execução anterior com
+  chave descartável. A instalação anterior não estava mais no caminho informado nesta rodada. O candidato desta
+  revalidação foi debug sem instalador. Nenhuma chave privada encontrada nos arquivos rastreados verificados.
+- **ATL-055 (P2):** o realce genérico relia `<mark>` antes da marca de dúvida, que perdia o vínculo visual ao
+  reabrir. Corrigida a precedência do parser. O caso falhou em desktop e no teste com as extensões reais. A rodada
+  após a correção abriu a marca, focou a dúvida, preservou a pergunta sem enviar e removeu uma das marcas.
+
+**Automação:** base Vitest 413/413 e Cargo 80/80. Rodada final Vitest 419/419, Cargo 81/81, TypeScript, build
+frontend, Cargo check e build Tauri debug aprovados. O Clippy contou quatro avisos, com `too_many_arguments` em
+`commands/integrity.rs` já presente na base pós-auditoria além dos três históricos.
+
+**Cursor:** conferir a integração e a assinatura de produção no fluxo autorizado de `docs/UPDATES.md`. Usar só
+perfil/acervo de teste na revisão e manter ATL-038 parcial até correr o diagnóstico na cópia autorizada. Ver os
+27 passos e variantes em `TESTING.md` §5. Nenhuma etapa de distribuição pública foi executada.
+
+---
+
 ## 2026-12-03 — Claude → Codex (depois Cursor) · correções pós-auditoria da 0.5.2.6
 
 **Classificação: Pronto para nova auditoria, com ressalvas.** Não está pronto para distribuição. Os bloqueios da

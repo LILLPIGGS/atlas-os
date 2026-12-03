@@ -9,6 +9,29 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
+## Revalidação técnica final — 0.5.2.6 (2026-12-03, `main` local, Codex)
+
+**Aprovada com ressalvas para revisão funcional e preparação da distribuição controlada.** No candidato isolado,
+as regressões de perda de anotação e de marcações ao reabrir foram corrigidas. A assinatura de produção segue
+pendente para distribuição pública. ATL-038 permanece parcial até o diagnóstico na cópia autorizada do acervo afetado.
+
+- **ATL-050 (P1):** a navegação rápida podia criar duas filas para o mesmo ID. A mudança de prioridade regravava
+  os campos de anotação a partir de um retrato anterior. Uma resposta tardia do domínio podia deixar a próxima
+  página em “Carregando…”. Falha simultânea no banco e no armazenamento de rascunhos afirmava que havia uma
+  cópia local. Cobertura negativa e correções em `ContentPage.autosave.test.tsx` e `closeGuard.test.ts`, com
+  verificação no desktop dos caminhos de gravação e recuperação. Em falha de espaço, o aviso distingue ausência
+  de rascunho. Cópias de recuperação de conteúdos excluídos definitivamente não são removidas por prazo.
+- **ATL-051 (P2):** revalidado no desktop para exercícios e flashcards simultâneos com dois conteúdos. A abertura
+  de fixture com esquema 010 aplicou a 011, preservou o histórico e passou em verificações de integridade.
+- **ATL-052 (P2):** as rotinas de apresentação cortavam o 16º algarismo de inteiros seguros, mesmo com o selo
+  “Exato”. O teste novo verifica os dígitos e o TeX. Inteiros fora da faixa segura não recebem o selo.
+- **ATL-053 (P2):** pergunta longa recuperou o trecho correto. Também passaram acentos, localização por
+  trecho/página, dois documentos e tópico ausente, com citações.
+- **ATL-038 (P1):** o diagnóstico deixava gravável uma conexão que já estava em `query_only`. O teste reproduziu o
+  efeito e a correção preserva o modo anterior. A interface confirmou vínculo cruzado, sem modificar o registro.
+- **ATL-054 (P3):** classificação revalidada automaticamente e cadeia isolada de atualização revisada por
+  evidência anterior, sem nova instalação nesta rodada.
+
 ## Correções pós-auditoria — 0.5.2.6 (2026-12-03, `main` local, Claude)
 
 **Pronto para nova auditoria, com ressalvas.** Não está pronto para distribuição. ATL-050, ATL-051, ATL-052 e ATL-053
@@ -146,6 +169,7 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-052 | P2 | Reproduzido (testes) | Resultado arredondado a seis algarismos pode aparecer como exato. A integração não impõe orçamento global de avaliações. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`ad7fa1d`) |
 | ATL-053 | P2 | Reproduzido no aplicativo isolado | O IATLAS não encontra um PDF indexado com uma pergunta em linguagem natural, mas encontra e cita o trecho com os mesmos termos isolados. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`50a01c5`) |
 | ATL-054 | P3 | Confirmado (atualização de ponta a ponta) | `latest.json` corrompido aparecia como "erro inesperado" em vez de "formato inválido" (o plugin relata "error decoding response body"). A atualização continuava recusada. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`6033cef`) |
+| ATL-055 | P2 | Reproduzido no desktop e em teste com Tiptap | Ao reabrir a anotação, o realce genérico absorvia a marca de dúvida, que perdia seu identificador no editor. | 0.5.2.6 | Corrigido e validado no desktop isolado |
 
 ---
 

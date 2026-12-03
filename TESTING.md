@@ -263,6 +263,55 @@ com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou 
 | 2026-12-02 | `main` local (0.5.2.6) | Claude | Vitest 313/313 (39 arquivos) · Rust 67/67 · `tsc` sem erros · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiro §4c pendente) |
 | 2026-12-03 | `main` local a partir de `154d2ab` | Codex | Vitest 365/365 (40 arquivos) · Rust 71/71 · TypeScript, build frontend e Cargo check OK · Clippy 3 avisos preexistentes | **Parcial**, perfil descartável e PDF sintético. Indexação e histórico persistiram após reinício. Consulta curta com citação passou e pergunta longa reproduziu ATL-053. |
 | 2026-12-03 | `main` local, `6033cef` (correções pós-auditoria) | Claude | Vitest 413/413 (46 arquivos) · Rust 80/80 · `tsc` sem erros · build frontend e `cargo check` OK · Clippy 3 avisos preexistentes · build desktop de release OK | **Parcial**: 11 passos do §4c aprovados (16 não executados) em app de teste, nenhum reprovado; atualização assinada 0.5.8 → 0.5.9 aprovada com chaves de teste (detalhes abaixo) |
+| 2026-12-03 | `main` local a partir de `0ee2c58` | Codex | Vitest 419/419 (46 arquivos) · Rust 81/81 · TypeScript, builds frontend e desktop debug e Cargo check aprovados · Clippy 4 avisos | 25 passos aprovados com os dados de teste e variantes abaixo, 1 bloqueado e 1 não executado |
+
+### Revalidação técnica final independente (Codex, 2026-12-03)
+
+O hash do binário entregue pelo Claude coincidiu e os metadados informavam 0.5.9 e identificador de teste. O
+perfil anterior já existia. Recompilei em debug sem instalador com o identificador novo
+`com.atlas.pls.reval0526a19cc3` e confirmei 0.5.9 no host e 0.5.2.6 na UI. Os testes atravessaram o WebView2,
+IPC e SQLite nativos. Último candidato: SHA-256 `ac1081046e7e01a0423ec08eca4fe911bd69f5061c5ec3e0cdc9b0fcd5958b19`.
+
+| # | Estado | Evidência independente |
+|---|---|---|
+| 1 | Não executado conforme §4c | Conferi a versão no binário isolado, classificação automatizada e manifesto local. Painel no instalador oficial e assinatura de produção ficam para o Cursor. |
+| 2 | Aprovado | Três conteúdos sintéticos aparecem na ordem da unidade. |
+| 3 | Bloqueado no acervo afetado | Sem cópia autorizada e nenhuma unidade afetada investigada. O caso cruzado foi reproduzido com uma fixture no passo 27. |
+| 4 | Aprovado | Duas marcas sobrepostas na mesma anotação, com dois IDs. |
+| 5 | Aprovado | Abertura no Caderno, foco na dúvida e volta à anotação. Em rodada anterior, a marca reaberta perdia o vínculo no editor (ATL-055). |
+| 6 | Aprovado | Pergunta contextualizada no compositor sem envio. |
+| 7 | Aprovado | Remoção de uma marca, outra sobreposta preservada e aviso de que a dúvida continua no Caderno. |
+| 8 | Aprovado | A confirmação descreveu a remoção definitiva, e a ação foi cancelada. |
+| 9 | Aprovado | Anterior, próximo e volta à unidade, pela ordem registrada. |
+| 10 | Aprovado | Exercício errado apareceu em “Para rever” e o host registrou Compreendido. |
+| 11 | Aprovado | Exercício correto em sessão completa registrou Dominado apesar de erro em sessão de outro conteúdo. |
+| 12 | Aprovado | Recarregar manteve o ID da sessão e a resposta já registrada. |
+| 13 | Aprovado | Espaço revelou, teclas 1 e 3 avaliaram. Erro em sessão paralela com material compartilhado não bloqueou Dominado em outro conteúdo. |
+| 14 | Aprovado | Exercícios ofereceram flashcards, e o fluxo seguinte ofereceu voltar à anotação sem repetir os exercícios. |
+| 15 | Aprovado | 12 V e 2 kΩ deram 6 mA, Exato. |
+| 16 | Aprovado | 9 Exato e 0,746824 Aproximado. |
+| 17 | Aprovado | “doze” foi recusado com “Símbolo desconhecido”. |
+| 18 | Aprovado | Hidrato deu 249,677 g/mol (249,68 a duas casas). pH 3, solução ácida. |
+| 19 | Aprovado | Exemplo oficial importado na unidade escolhida, com conteúdos, exercício, cartão e mapa ligados. |
+| 20 | Aprovado | Dois PDFs consecutivos, ambos com um segmento e uma página. |
+| 21 | Aprovado | Fechamento nativo com revisão pendente. Após reabrir, o texto estava no SQLite e a cópia temporária foi limpa. |
+| 22 | Aprovado | Troca de domínio preservou texto. Duas edições durante a troca de prioridade foram gravadas incluindo a mais recente. |
+| 23 | Aprovado | Conteúdo na Lixeira recusou gravação. Restaurar e tentar de novo gravou com sucesso. |
+| 24 | Aprovado, variante | Queda do renderer WebView2 após edição pendente. Ao recarregar, o SQLite ainda tinha a versão anterior e Restaurar gravou o rascunho. Encerramento do processo inteiro fica como evidência anterior do Claude. |
+| 25 | Aprovado | Perguntas curta e longa, acentuação, dois PDFs, termos de localização e tópico ausente. As quatro respostas fundamentadas citaram o PDF correto, página 1. |
+| 26 | Aprovado | Somatório de 1.000.000 termos com expressão longa recusado pelo orçamento de trabalho. |
+| 27 | Aprovado | Diagnóstico encontrou vínculo cruzado sintético, preservou registro e anotação e permitiu escrita depois. |
+
+**Migração 011:** arquivo sintético no esquema 010 preparado a partir do perfil descartável. Na abertura do
+candidato final apareceram as colunas novas, com IDs e históricos legados intactos e `session_id = NULL`.
+`PRAGMA quick_check` retornou `ok` e `foreign_key_check` sem linhas. Isso cobre abertura/migração de arquivo
+antigo. O fluxo separado da tela de restauração de backup não foi testado nesta rodada.
+
+**Atualizador:** geração do manifesto validada com fixture, pacote técnico 0.5.9 e tag pública 0.5.2.6. Revisão
+do teste anterior cobre assinatura de outra chave, adulteração, manifesto/rede, versão antiga e dados preservados
+de 0.5.8 a 0.5.9. O binário instalado de teste do atualizador estava ausente do caminho informado nesta rodada.
+Nenhuma nova instalação assinada foi realizada. Configuração de produção permanece HTTPS e identificador de
+produção intacto. O pacote de produção e publicação continuam sob responsabilidade do Cursor e do usuário.
 
 ### Correções pós-auditoria da 0.5.2.6 (Claude, 2026-12-03)
 
