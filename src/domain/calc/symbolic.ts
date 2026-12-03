@@ -309,7 +309,9 @@ export function definiteIntegral(expr: string, a: number, b: number, v = "x"): D
 }
 
 export function summation(expr: string, from: number, to: number, v = "k"): { value: number; terms: number; rational: boolean } {
-  if (!Number.isInteger(from) || !Number.isInteger(to)) throw new ExpressionError("Os limites do somatório devem ser inteiros.");
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to)) {
+    throw new ExpressionError("Os limites do somatório devem ser inteiros seguros.");
+  }
   if (to < from) return { value: 0, terms: 0, rational: true };
   const terms = to - from + 1;
   if (terms > 1_000_000) throw new ExpressionError("Somatório com mais de 1 000 000 de termos.");
@@ -320,6 +322,7 @@ export function summation(expr: string, from: number, to: number, v = "k"): { va
     const t = code.evaluate({ [v]: k });
     if (typeof t !== "number" || !Number.isFinite(t)) throw new ExpressionError(`Termo indefinido em ${v} = ${k}.`);
     s += t;
+    if (!Number.isFinite(s)) throw new ExpressionError("A soma ultrapassa o limite numérico.");
   }
   return { value: s, terms, rational: isRationalExpression(node) };
 }

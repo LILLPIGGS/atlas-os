@@ -10,6 +10,13 @@ export const ATOMIC_MASS: Record<string, number> = {
   Hg: 200.59, Pb: 207.2, Bi: 208.98, U: 238.03,
 };
 
+function atomCount(count: number): number {
+  if (!Number.isSafeInteger(count) || count < 1) {
+    throw new InputError("Use índices e coeficientes inteiros positivos dentro do limite numérico.");
+  }
+  return count;
+}
+
 /** "Ca(OH)2", "CuSO4·5H2O" → contagem de átomos. */
 export function parseFormula(formula: string): Map<string, number> {
   const text = formula.replace(/\s+/g, "").replace(/[₀-₉]/g, (d) => String(d.charCodeAt(0) - 0x2080));
@@ -19,10 +26,10 @@ export function parseFormula(formula: string): Map<string, number> {
   for (const part of text.split(/[·.*]/)) {
     if (!part) throw new InputError("Fórmula incompleta perto de \"·\".");
     const m = /^(\d+)(.*)$/.exec(part);
-    const coef = m ? Number(m[1]) : 1;
+    const coef = m ? atomCount(Number(m[1])) : 1;
     const body = m ? m[2] : part;
     const counts = parseGroup(body);
-    for (const [el, n] of counts) total.set(el, (total.get(el) ?? 0) + n * coef);
+    for (const [el, n] of counts) total.set(el, atomCount((total.get(el) ?? 0) + n * coef));
   }
   return total;
 }
@@ -35,9 +42,7 @@ function parseGroup(s: string): Map<string, number> {
     const m = /^\d+/.exec(s.slice(i));
     if (!m) return 1;
     i += m[0].length;
-    const n = Number(m[0]);
-    if (n === 0) throw new InputError("Índice 0 não é válido numa fórmula.");
-    return n;
+    return atomCount(Number(m[0]));
   };
   while (i < s.length) {
     const ch = s[i];
@@ -50,8 +55,9 @@ function parseGroup(s: string): Map<string, number> {
       i++;
       const mult = readNum();
       const group = stack.pop()!;
+      if (!group.size) throw new InputError("A fórmula contém um grupo sem elementos.");
       const top = stack[stack.length - 1];
-      for (const [el, n] of group) top.set(el, (top.get(el) ?? 0) + n * mult);
+      for (const [el, n] of group) top.set(el, atomCount((top.get(el) ?? 0) + n * mult));
     } else {
       const m = /^[A-Z][a-z]?/.exec(s.slice(i));
       if (!m) throw new InputError(`Não entendi "${s.slice(i, i + 3)}" na fórmula (use maiúscula no início de cada elemento).`);
@@ -60,10 +66,11 @@ function parseGroup(s: string): Map<string, number> {
       i += el.length;
       const n = readNum();
       const top = stack[stack.length - 1];
-      top.set(el, (top.get(el) ?? 0) + n);
+      top.set(el, atomCount((top.get(el) ?? 0) + n));
     }
   }
   if (closers.length) throw new InputError("Parênteses desbalanceados na fórmula.");
+  if (!stack[0].size) throw new InputError("A fórmula precisa conter pelo menos um elemento.");
   return stack[0];
 }
 

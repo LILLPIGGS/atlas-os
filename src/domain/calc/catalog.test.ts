@@ -3,6 +3,7 @@ import { CALCULATORS, calculatorById, searchCalculators } from "./catalog";
 import { FORMULA_CALCS } from "./catalog/formulas";
 import { molarMass } from "./catalog/chemistry";
 import { siUnitId, solveFormula } from "./formula";
+import { summation } from "./symbolic";
 import type { CalcResult, CustomCalc, FormulaCalc } from "./types";
 
 function seeded(seed: number) {
@@ -42,6 +43,70 @@ function run(id: string, values: Record<string, string>, units: Record<string, s
   const defaults = Object.fromEntries(c.fields.filter((f) => f.default !== undefined).map((f) => [f.id, f.default!]));
   return c.compute({ values: { ...defaults, ...values }, units });
 }
+
+const referenceFormulas: [string, string, Record<string, string>, number][] = [
+  ["ohm", "I", { V: "12", R: "2000" }, 0.006],
+  ["power-vi", "P", { V: "230", I: "2" }, 460],
+  ["power-ri2", "P", { R: "5", I: "3" }, 45],
+  ["power-v2r", "P", { V: "12", R: "8" }, 18],
+  ["energy", "E", { P: "25", t: "120" }, 3000],
+  ["voltage-divider", "Vout", { Vin: "12", R1: "300", R2: "100" }, 3],
+  ["current-divider", "I1", { IT: "2", R1: "300", R2: "100" }, 0.5],
+  ["rc-tau", "tau", { R: "10000", C: "0.000001" }, 0.01],
+  ["rc-cutoff", "fc", { R: "1000", C: "0.000001" }, 159.1549431],
+  ["freq-period", "f", { T: "0.02" }, 50],
+  ["duty-cycle", "D", { T: "0.02", ton: "0.005" }, 25],
+  ["peak-rms", "Vrms", { Vp: "170" }, 120.2081528],
+  ["avg-speed", "vm", { ds: "150", dt: "30" }, 5],
+  ["acceleration", "a", { dv: "-12", dt: "4" }, -3],
+  ["mu", "s", { s0: "20", vel: "-2", t: "6" }, 8],
+  ["muv-v", "vel", { v0: "2", a: "3", t: "4" }, 14],
+  ["muv-s", "s", { s0: "1", v0: "2", a: "3", t: "4" }, 33],
+  ["torricelli", "vel", { v0: "0", a: "2", ds: "9" }, 6],
+  ["newton2", "F", { m: "2", a: "-3" }, -6],
+  ["work", "W", { F: "20", d: "3", th: "1.047197551196598" }, 30],
+  ["kinetic", "Ec", { m: "2", vel: "3" }, 9],
+  ["potential", "Ep", { m: "2", g: "9.8", h: "5" }, 98],
+  ["mech-power", "P", { W: "600", dt: "30" }, 20],
+  ["pressure", "p", { F: "120", A: "0.03" }, 4000],
+  ["density", "rho", { m: "3", V: "0.0015" }, 2000],
+  ["thin-lens", "pp", { p: "0.3", f: "0.1" }, 0.15],
+  ["refraction-index", "n", { vel: "149896229" }, 2],
+  ["snell", "t2", { n1: "1", n2: "1.5", t1: "0.523598775598299" }, 0.3398369095],
+  ["wave", "vel", { lambda: "0.5", f: "680" }, 340],
+  ["moles", "n", { m: "0.03603", M: "0.018015" }, 2],
+  ["mass-conc", "C", { m: "0.02", V: "0.002" }, 10],
+  ["molarity", "Cm", { n: "0.2", V: "0.0005" }, 400],
+  ["dilution", "C2", { C1: "2000", V1: "0.0001", V2: "0.001" }, 200],
+  ["ideal-gas", "p", { n: "1", T: "300", V: "0.025" }, 99773.5514],
+];
+
+describe("referências numéricas independentes", () => {
+  it("exercita cada calculadora de fórmula do catálogo", () => {
+    expect(referenceFormulas.map(([id]) => id).sort()).toEqual(FORMULA_CALCS.map(({ id }) => id).sort());
+  });
+
+  it.each(referenceFormulas)("%s: calcula %s a partir de valores de referência", (id, unknown, values, expected) => {
+    const def = FORMULA_CALCS.find((formula) => formula.id === id)!;
+    const units = siUnits(def);
+    const result = solveFormula(def, { unknown, values, units, outUnit: units[unknown] });
+    expect(shown(result) / expected).toBeCloseTo(1, 5);
+    expect(result.ok && result.steps.some((step) => step.includes("Substituindo"))).toBe(true);
+  });
+
+  it("limita somatórios a índices representáveis e recusa uma soma infinita", () => {
+    expect(() => summation("k", 1, -9007199254740992)).toThrow(/inteiros seguros/);
+    expect(() => summation("1e308", 1, 2)).toThrow(/finito|limite/i);
+    expect(summation("1", Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER).value).toBe(1);
+  });
+
+  it.each(["5", "H2·0H2O", "Ca()2", "H9007199254740992", "(H9007199254740991)2"])(
+    "recusa a fórmula química inválida ou numericamente imprecisa %s",
+    (formula) => {
+      expect(run("molar-mass", { f: formula }).ok).toBe(false);
+    },
+  );
+});
 
 describe("catálogo de cálculos", () => {
   it("tem ids únicos, categorias e fórmulas para todas as calculadoras", () => {
