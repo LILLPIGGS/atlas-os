@@ -35,7 +35,8 @@ export function describeUpdateError(raw: string): string {
   if (/signature|minisign|pubkey|public key/.test(m)) {
     return "A atualização publicada não passou na verificação de assinatura e foi recusada por segurança.";
   }
-  if (/json|parse|deserializ|invalid/.test(m)) {
+  // "error decoding response body": manifesto corrompido ou truncado (ATL-054).
+  if (/json|parse|deserializ|invalid|decod/.test(m)) {
     return "O arquivo de versão publicado está em um formato inválido.";
   }
   return "O servidor de atualizações respondeu com um erro inesperado.";

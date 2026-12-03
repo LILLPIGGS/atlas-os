@@ -45,6 +45,17 @@ describe("verificação de atualizações (0.5.2.6)", () => {
     }
   });
 
+  // Mensagens reais do tauri-plugin-updater 2.2.0, capturadas no teste de ponta a ponta 0.5.8 → 0.5.9
+  // com chaves descartáveis (TESTING.md §5). ATL-054: o manifesto corrompido caía em "erro inesperado".
+  it.each([
+    ["error decoding response body", /formato inválido/],
+    ["The signature was created with a different key than the one provided", /assinatura/],
+    ["The signature verification failed", /assinatura/],
+    ["Could not fetch a valid release JSON from the remote", /manifesto válido/],
+  ])("mensagem real do plugin '%s'", (raw, msg) => {
+    expect(describeUpdateError(raw)).toMatch(msg);
+  });
+
   it("erro em string (formato do IPC do Tauri) também é tratado", async () => {
     const r = await runUpdateCheck(() => Promise.reject("error sending request"));
     expect(r.kind).toBe("error");
