@@ -115,7 +115,7 @@ where
 ///
 /// ATL-002 — garantias:
 /// 1. Um panic dentro de `f` é isolado (não atravessa o IPC nem o thread da UI).
-/// 2. Após qualquer falha, transações abertas são desfeitas (ROLLBACK) — nada parcial persiste.
+/// 2. Transações deixadas abertas são desfeitas e verificadas antes de reutilizar a conexão.
 /// 3. O mutex só volta a ser usado depois de verificar o estado da transação e a
 ///    integridade (`PRAGMA quick_check`). Se a verificação falhar, o banco permanece
 ///    bloqueado (mutex "envenenado" de propósito) e cada chamada tenta verificar de novo.
@@ -127,7 +127,7 @@ where
 }
 
 pub(crate) const DB_UNHEALTHY_MSG: &str = "O banco de dados local não passou na verificação de integridade após uma falha. \
-Nenhuma alteração foi feita. Feche e reabra o Atlas; se persistir, restaure um backup em Configurações → Backup.";
+Feche e reabra o Atlas. Se persistir, verifique o estado dos dados antes de restaurar um backup.";
 
 pub(crate) fn with_conn_verified<T, F, V>(mutex: &Mutex<Connection>, f: F, verify: V) -> Result<T, String>
 where
@@ -148,26 +148,19 @@ where
     };
 
     match catch_unwind(AssertUnwindSafe(|| f(&guard))) {
-        Ok(Ok(value)) => {
-            if !guard.is_autocommit() {
-                // Bug de programação: comando terminou com transação aberta.
-                // Desfaz para não deixar a conexão num estado inconsistente.
-                let _ = guard.execute_batch("ROLLBACK");
-                return Err("Operação terminou com transação aberta; alterações desfeitas.".into());
+        Ok(result) if guard.is_autocommit() => result,
+        Ok(result) => {
+            if let Err(e) = verify(&guard) {
+                mark_unhealthy(guard);
+                return Err(format!("{DB_UNHEALTHY_MSG} ({e})"));
             }
-            Ok(value)
-        }
-        Ok(Err(e)) => {
-            if !guard.is_autocommit() {
-                let _ = guard.execute_batch("ROLLBACK");
-            }
-            Err(e)
+            result.and(Err("Operação terminou com transação aberta; a transação foi desfeita.".into()))
         }
         Err(payload) => {
             let detail = crate::security::redact_for_log(&panic_message(payload.as_ref()), 300);
             match verify(&guard) {
                 Ok(()) => Err(format!(
-                    "Falha interna isolada ({detail}). Nenhuma alteração parcial foi gravada — tente novamente."
+                    "Falha interna isolada ({detail}). Confira o estado da operação antes de tentar novamente."
                 )),
                 Err(e) => {
                     mark_unhealthy(guard);
@@ -381,5 +374,20 @@ mod guard_tests {
         });
         assert!(r.is_err());
         assert_eq!(count_settings(&db, "t.err"), 0);
+    }
+
+    #[test]
+    fn atl002_failed_rollback_on_return_quarantines_the_connection() {
+        let db = test_db();
+        let verification_fails = |_: &Connection| Err("ROLLBACK falhou (simulado)".into());
+        let result: Result<(), String> = with_conn_verified(&db, |c| {
+            c.execute_batch("BEGIN").unwrap();
+            Err("falhou dentro do comando".into())
+        }, verification_fails);
+        assert!(result.unwrap_err().contains(DB_UNHEALTHY_MSG));
+        assert!(db.is_poisoned());
+        let result: Result<(), String> = with_conn_verified(&db, |_| panic!("não deve executar"), verification_fails);
+        assert!(result.unwrap_err().contains(DB_UNHEALTHY_MSG));
+        assert!(with_conn(&db, |c| Ok(c.is_autocommit())).unwrap());
     }
 }
