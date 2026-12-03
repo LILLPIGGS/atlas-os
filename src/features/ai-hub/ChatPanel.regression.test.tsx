@@ -74,6 +74,87 @@ afterEach(() => {
 });
 
 describe("ChatPanel — recuperação após falhas", () => {
+  it("não entrega o histórico do IATLAS a outro assistente durante a troca", async () => {
+    const privateText = "Marcador sintético do histórico IATLAS";
+    let resolveGpt!: (rows: unknown[]) => void;
+    const gptRows = new Promise<unknown[]>((resolve) => { resolveGpt = resolve; });
+    api.listAiConversations.mockImplementation((assistant) =>
+      assistant === "iatlas"
+        ? Promise.resolve([{ id: "local", assistant: "iatlas", title: "Local", titleLocked: true }])
+        : gptRows,
+    );
+    api.listAiMessages.mockImplementation(async (id) =>
+      id === "local" ? [{ id: "m1", conversationId: "local", role: "user", content: privateText }] : [],
+    );
+    api.appendAiMessage.mockResolvedValue({});
+    orchestrator.runAssistantTurn.mockResolvedValue({ content: "Resposta simulada", sources: [] });
+    try {
+      renderChat();
+      await screen.findByText(privateText);
+      fireEvent.click(screen.getByRole("button", { name: /^GPT/ }));
+      fireEvent.change(screen.getByPlaceholderText(/Mensagem para o assistente externo/i), {
+        target: { value: "Pergunta sintética para GPT" },
+      });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Enviar" })); });
+      for (const [turn] of orchestrator.runAssistantTurn.mock.calls) {
+        expect(turn.history).not.toContainEqual({ role: "user", content: privateText });
+      }
+      expect(api.appendAiMessage).not.toHaveBeenCalledWith(expect.objectContaining({ conversationId: "local" }));
+    } finally {
+      await act(async () => { resolveGpt([]); });
+    }
+  });
+
+  it("libera o envio mesmo quando a releitura do histórico após falha fica pendente", async () => {
+    let resolveHistory!: (rows: unknown[]) => void;
+    const pendingHistory = new Promise<unknown[]>((resolve) => { resolveHistory = resolve; });
+    const initial = [{ id: "m1", conversationId: "conv-1", role: "user", content: "Mensagem anterior" }];
+    api.listAiConversations.mockResolvedValue([{ id: "conv-1", assistant: "iatlas", title: "Conversa" }]);
+    api.listAiMessages.mockResolvedValueOnce(initial).mockReturnValue(pendingHistory);
+    api.appendAiMessage.mockResolvedValue({});
+    orchestrator.runAssistantTurn.mockRejectedValue(new Error("Falha simulada de provedor"));
+    try {
+      renderChat();
+      await screen.findByText("Mensagem anterior");
+      const box = await typeAndSend("Nova mensagem");
+      expect(await screen.findByText("Falha simulada de provedor")).toBeInTheDocument();
+      expect(box).not.toBeDisabled();
+    } finally {
+      await act(async () => { resolveHistory(initial); });
+    }
+  });
+
+  it("ignora a criação de uma conversa local que termina após a troca para GPT", async () => {
+    const localText = "Marcador sintético de uma conversa local";
+    let finishCreation!: (conversation: unknown) => void;
+    const pendingCreation = new Promise<unknown>((resolve) => { finishCreation = resolve; });
+    const local = { id: "local", assistant: "iatlas", title: "Conversa local", titleLocked: true };
+    const external = { id: "external", assistant: "openai", title: "Conversa GPT", titleLocked: true };
+    api.createAiConversation.mockReturnValue(pendingCreation);
+    api.listAiConversations.mockImplementation(async (assistant) => assistant === "iatlas" ? [local] : [external]);
+    api.listAiMessages.mockImplementation(async (id) => id === "local"
+      ? [{ id: "m1", conversationId: "local", role: "user", content: localText }]
+      : []);
+    api.appendAiMessage.mockResolvedValue({});
+    orchestrator.runAssistantTurn.mockResolvedValue({ content: "Resposta simulada", sources: [] });
+
+    renderChat();
+    await screen.findByText(localText);
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: /^GPT/ }));
+    await screen.findByText(external.title);
+    await act(async () => { finishCreation({ ...local, id: "local-late" }); });
+
+    expect(screen.queryByText(localText)).not.toBeInTheDocument();
+    expect(screen.queryByText(local.title)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Mensagem para o assistente externo/i), {
+      target: { value: "Pergunta sintética" },
+    });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Enviar" })); });
+    expect(api.appendAiMessage).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "external" }));
+    expect(orchestrator.runAssistantTurn).toHaveBeenCalledWith(expect.objectContaining({ assistant: "openai", history: [] }));
+  });
+
   it("ATL-005: falha ao gravar a mensagem do usuário não deixa o chat travado", async () => {
     api.appendAiMessage.mockRejectedValueOnce("poisoned lock: another task failed inside");
     renderChat();

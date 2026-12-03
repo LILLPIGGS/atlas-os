@@ -881,7 +881,12 @@ export const api = {
           limit: input.limit ?? 8,
         })
       : Promise.resolve(
-          browserDocuments.search(input.query, input.subjectId, input.limit ?? 8),
+          browserDocuments.search(
+            input.query,
+            input.subjectId,
+            input.limit ?? 8,
+            new Set(browserV40.listLibrary().map((item) => item.id)),
+          ),
         ),
   listDocumentStatus: () =>
     isTauri()

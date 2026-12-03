@@ -44,7 +44,13 @@ function parseSources(raw?: string | null): AiSource[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as AiSource[];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter((source) =>
+      source != null &&
+      typeof source.id === "string" &&
+      typeof source.title === "string" &&
+      (source.excerpt == null || typeof source.excerpt === "string") &&
+      (source.href == null || typeof source.href === "string"),
+    ) : [];
   } catch {
     return [];
   }
@@ -100,6 +106,10 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState(initialDraft?.iatlasDraft ?? "");
+  const drafts = useRef<Partial<Record<AssistantId, string>>>({});
+  const historyRequest = useRef(0);
+  const assistantRevision = useRef(0);
+  const [switchingAssistant, setSwitchingAssistant] = useState(false);
   const [streaming, setStreaming] = useState("");
   const [busy, setBusy] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -115,9 +125,9 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
   const [units, setUnits] = useState<Unit[]>([]);
   const [scope, setScope] = useState<AiContextScope>(initialDraft?.iatlasScope ?? { mode: "all" });
 
-  const reloadConversations = async (a = assistant) => {
-    const rows = (await api.listAiConversations(a)) as ChatConversation[];
-    setConversations(rows);
+  const reloadConversations = async (revision = assistantRevision.current) => {
+    const rows = (await api.listAiConversations(assistant)) as ChatConversation[];
+    if (revision === assistantRevision.current) setConversations(rows);
     return rows;
   };
 
@@ -135,8 +145,11 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
   }, [scope.subjectId]);
 
   useEffect(() => {
+    let stale = false;
     void (async () => {
-      const rows = await reloadConversations(assistant);
+      const rows = (await api.listAiConversations(assistant)) as ChatConversation[];
+      if (stale) return;
+      setConversations(rows);
       if (draftRef.current) {
         // Rascunho vindo de uma dúvida: começa uma conversa nova (criada só ao enviar).
         draftRef.current = null;
@@ -153,9 +166,15 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
         setActiveId(null);
         setMessages([]);
       }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assistant]);
+    })()
+      .catch((error) => {
+        if (!stale) toast.push(errorMessage(error, "Não foi possível carregar as conversas."), "error");
+      })
+      .finally(() => {
+        if (!stale) setSwitchingAssistant(false);
+      });
+    return () => { stale = true; };
+  }, [assistant, toast]);
 
   useEffect(() => {
     if (!activeId) {
@@ -202,7 +221,8 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
 
   const send = async (text?: string) => {
     const content = (text ?? input).trim();
-    if (!content || busy) return;
+    if (!content || switchingAssistant || abortRef.current) return;
+    const request = ++historyRequest.current;
     setInput("");
     setBusy(true);
     setStreaming("");
@@ -224,7 +244,7 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
       // ATL-023: a pergunta aparece na hora, não só quando a resposta termina.
       const pendingConv = convId;
       setMessages((prev) => [
-        ...prev,
+        ...prev.filter((message) => message.conversationId === pendingConv),
         {
           id: savedUser?.id ?? `pendente-${Date.now()}`,
           conversationId: pendingConv,
@@ -233,18 +253,14 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
           createdAt: savedUser?.createdAt ?? new Date().toISOString(),
         },
       ]);
-      const history = [
-        ...messages.map((m) => ({
-          role: m.role as "user" | "assistant",
-          content: m.content,
-        })),
-        { role: "user" as const, content },
-      ].filter((m) => m.role === "user" || m.role === "assistant");
+      const history = messages
+        .filter((m) => m.conversationId === pendingConv && (m.role === "user" || m.role === "assistant"))
+        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
 
       const result = await runAssistantTurn({
         assistant,
         userMessage: content,
-        history: history.slice(0, -1),
+        history,
         scope,
         handlers: {
           signal: ctrl.signal,
@@ -287,17 +303,36 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
       if (!userSaved) setInput(content);
       // Recarrega o histórico persistido para a tela refletir o estado real da conversa.
       if (convId) {
-        try {
-          setMessages((await api.listAiMessages(convId)) as ChatMessage[]);
-        } catch {
-          /* mantém o que já está na tela */
-        }
+        void api.listAiMessages(convId).then((rows) => {
+          if (historyRequest.current === request) setMessages(rows as ChatMessage[]);
+        }).catch(() => undefined);
       }
     } finally {
       setStreaming("");
       setBusy(false);
       abortRef.current = null;
     }
+  };
+
+  const selectAssistant = (next: AssistantId) => {
+    if (assistant === next || abortRef.current) return;
+    assistantRevision.current++;
+    historyRequest.current++;
+    drafts.current[assistant] = input;
+    setInput(drafts.current[next] ?? "");
+    setSwitchingAssistant(true);
+    setConversations([]);
+    setActiveId(null);
+    setMessages([]);
+    setRenamingId(null);
+    setAssistant(next);
+  };
+
+  const selectConversation = (id: string | null) => {
+    if (id === activeId) return;
+    historyRequest.current++;
+    setMessages([]);
+    setActiveId(id);
   };
 
   const activeSources: AiSource[] = useMemo(() => {
@@ -313,7 +348,8 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
             <button
               key={a.id}
               type="button"
-              onClick={() => setAssistant(a.id)}
+              disabled={busy}
+              onClick={() => selectAssistant(a.id)}
               className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
                 assistant === a.id
                   ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]"
@@ -336,15 +372,23 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
         <Button
           className="w-full"
           size="sm"
+          disabled={busy || switchingAssistant}
           onClick={async () => {
-            const c = (await api.createAiConversation({
-              assistant,
-              title: "Nova conversa",
-              contextJson: JSON.stringify(scope),
-            })) as ChatConversation;
-            await reloadConversations();
-            setActiveId(c.id);
-            setMessages([]);
+            const revision = assistantRevision.current;
+            try {
+              const c = (await api.createAiConversation({
+                assistant,
+                title: "Nova conversa",
+                contextJson: JSON.stringify(scope),
+              })) as ChatConversation;
+              if (revision !== assistantRevision.current) return;
+              await reloadConversations(revision);
+              if (revision === assistantRevision.current) selectConversation(c.id);
+            } catch (error) {
+              if (revision === assistantRevision.current) {
+                toast.push(errorMessage(error, "Não foi possível criar a conversa."), "error");
+              }
+            }
           }}
         >
           <Plus size={14} /> Nova conversa
@@ -362,12 +406,17 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
                     if (e.key === "Enter") {
                       e.preventDefault();
                       const title = renameDraft.trim() || "Conversa";
-                      await api.updateAiConversation(c.id, {
-                        title,
-                        titleLocked: true,
-                      });
-                      setRenamingId(null);
-                      await reloadConversations();
+                      const revision = assistantRevision.current;
+                      try {
+                        await api.updateAiConversation(c.id, { title, titleLocked: true });
+                        if (revision !== assistantRevision.current) return;
+                        setRenamingId(null);
+                        await reloadConversations(revision);
+                      } catch (error) {
+                        if (revision === assistantRevision.current) {
+                          toast.push(errorMessage(error, "Não foi possível renomear a conversa."), "error");
+                        }
+                      }
                     } else if (e.key === "Escape") {
                       e.preventDefault();
                       setRenamingId(null);
@@ -383,7 +432,8 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
                       ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
                       : "hover:bg-[var(--color-bg-soft)]"
                   }`}
-                  onClick={() => setActiveId(c.id)}
+                  disabled={busy}
+                  onClick={() => selectConversation(c.id)}
                   title={c.titleLocked ? `${c.title} (personalizado)` : c.title}
                 >
                   {c.title}
@@ -404,10 +454,19 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
               <button
                 type="button"
                 className="rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-danger)]"
+                disabled={busy}
                 onClick={async () => {
-                  await api.deleteAiConversation(c.id);
-                  const rows = await reloadConversations();
-                  setActiveId(rows[0]?.id ?? null);
+                  const revision = assistantRevision.current;
+                  try {
+                    await api.deleteAiConversation(c.id);
+                    if (revision !== assistantRevision.current) return;
+                    const rows = await reloadConversations(revision);
+                    if (revision === assistantRevision.current) selectConversation(rows[0]?.id ?? null);
+                  } catch (error) {
+                    if (revision === assistantRevision.current) {
+                      toast.push(errorMessage(error, "Não foi possível remover a conversa."), "error");
+                    }
+                  }
                 }}
               >
                 <Trash2 size={14} />
@@ -524,7 +583,7 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
         </div>
 
         <div className="border-t border-[var(--color-border-subtle)] p-3">
-          {draftOrigin && (
+          {draftOrigin && assistant === "iatlas" && (
             <div
               role="status"
               className="mb-2 flex items-center justify-between gap-2 rounded-md bg-[var(--color-bg-soft)] px-2 py-1 text-xs text-[var(--color-text-muted)]"
@@ -561,7 +620,7 @@ export function ChatPanel({ initialDraft = null }: { initialDraft?: IatlasDraftS
             }}
           />
           <div className="mt-2 flex gap-2">
-            <Button variant="primary" disabled={busy || !input.trim()} onClick={() => void send()}>
+            <Button variant="primary" disabled={busy || switchingAssistant || !input.trim()} onClick={() => void send()}>
               Enviar
             </Button>
             {busy && (

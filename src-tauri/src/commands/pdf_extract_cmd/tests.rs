@@ -350,16 +350,18 @@ fn isolated_extraction_contains_panics_timeouts_and_releases_extractor() {
     assert!(deep.is_ok());
 
     // timeout: devolve erro rápido e mantém o extrator ocupado até o trabalho terminar
-    let t0 = Instant::now();
-    let slow: Result<(), String> = run_extraction_isolated(Duration::from_millis(100), || {
-        std::thread::sleep(Duration::from_millis(600));
-        Ok(())
+    let (release, wait) = std::sync::mpsc::channel();
+    let slow: Result<(), String> = run_extraction_isolated(Duration::from_millis(100), move || {
+        wait.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())
     });
     assert!(slow.unwrap_err().contains("excedeu"));
-    assert!(t0.elapsed() < Duration::from_millis(500));
     let busy: Result<(), String> = run_extraction_isolated(Duration::from_secs(1), || Ok(()));
     assert!(busy.unwrap_err().contains("Outro PDF"));
-    std::thread::sleep(Duration::from_millis(800));
+    release.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while EXTRACTOR_BUSY.load(Ordering::SeqCst) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
     let again = run_extraction_isolated(Duration::from_secs(1), || Ok(1));
     assert_eq!(again.unwrap(), 1);
 }

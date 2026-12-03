@@ -7,6 +7,9 @@
 import { api } from "@/services/api";
 import { isTauri } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
+import { loadLibraryBlob } from "@/features/library/libraryFiles";
+import { browserDocuments } from "@/services/db/browserDocuments";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 
 export type ProcessProgress = {
   status: "pending" | "processing" | "completed" | "partial" | "failed";
@@ -21,16 +24,14 @@ function yieldToUi(): Promise<void> {
   return new Promise((r) => setTimeout(r, 0));
 }
 
-function splitSegments(page: number, text: string): { pageNumber: number; content: string }[] {
-  const clean = text.replace(/\s+/g, " ").trim();
-  if (!clean) return [];
-  const chunks: string[] = [];
-  let rest = clean;
-  while (rest.length) {
-    chunks.push(rest.slice(0, 700));
-    rest = rest.slice(650);
+function splitSegments(pageNumber: number, text: string): { pageNumber: number; content: string }[] {
+  const chars = Array.from(text);
+  const segments: { pageNumber: number; content: string }[] = [];
+  for (let start = 0; start < chars.length; start += 650) {
+    segments.push({ pageNumber, content: chars.slice(start, start + 700).join("") });
+    if (start + 700 >= chars.length) break;
   }
-  return chunks.map((content) => ({ pageNumber: page, content }));
+  return segments;
 }
 
 async function processOnHost(
@@ -92,6 +93,7 @@ async function processInBrowser(
     onProgress?: (p: ProcessProgress) => void;
   },
 ): Promise<ProcessProgress> {
+  let pdf: PDFDocumentProxy | undefined;
   const report = async (p: ProcessProgress) => {
     opts?.onProgress?.(p);
     await api.upsertDocumentJob({
@@ -126,13 +128,17 @@ async function processInBrowser(
       await report(fail);
       return fail;
     }
-    const bytes = await api.readLibraryFile(item.path);
+    const blob = await loadLibraryBlob(item.id);
+    if (!blob) throw new Error("O PDF não está disponível no armazenamento do navegador.");
+    if (blob.size > 12 * 1024 * 1024) throw new Error("O processamento no navegador aceita PDFs de até 12 MiB.");
+    const bytes = await blob.arrayBuffer();
     const { loadPdfDocument } = await import("@/lib/pdfjs");
-    const pdf = await loadPdfDocument(bytes);
+    pdf = await loadPdfDocument(bytes);
     const total = Math.min(pdf.numPages, 100);
-    await api.clearDocumentIndex(libraryItemId);
+    const pages: { pageNumber: number; textContent: string; extractionMethod: string }[] = [];
     const allSegments: { pageNumber: number; content: string }[] = [];
     let empty = 0;
+    let limited = total < pdf.numPages;
     for (let pageNum = 1; pageNum <= total; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const tc = await page.getTextContent();
@@ -147,13 +153,16 @@ async function processInBrowser(
         /* ignore */
       }
       if (!text) empty += 1;
-      await api.upsertDocumentPage({
-        libraryItemId,
+      const textContent = text.slice(0, 40_000).replace(/[\uD800-\uDBFF]$/, "");
+      const segments = splitSegments(pageNum, textContent);
+      const remaining = 400 - allSegments.length;
+      limited ||= textContent.length !== text.length || segments.length > remaining;
+      pages.push({
         pageNumber: pageNum,
-        textContent: text.slice(0, 40_000),
+        textContent,
         extractionMethod: text ? "native" : "empty",
       });
-      allSegments.push(...splitSegments(pageNum, text));
+      allSegments.push(...segments.slice(0, remaining));
       if (pageNum % 2 === 0) {
         await report({
           status: "processing",
@@ -166,30 +175,26 @@ async function processInBrowser(
         await yieldToUi();
       }
     }
-    await api.replaceDocumentSegments({
-      libraryItemId,
-      subjectId: opts?.subjectId ?? item.subjectId,
-      contentId: item.contentId,
-      segments: allSegments.slice(0, 400),
-    });
-    try {
-      await pdf.destroy();
-    } catch {
-      /* ignore */
-    }
-    const status = empty === total ? "failed" : empty > 0 ? "partial" : "completed";
+    if (empty === total) throw new Error("Nenhum texto extraível.");
+    const status = empty > 0 || limited ? "partial" : "completed";
     const done: ProcessProgress = {
       status,
       progress: 1,
       pagesTotal: total,
       pagesDone: total,
       stage: "done",
-      message:
-        status === "failed"
-          ? "Nenhum texto extraível."
-          : `Indexado (browser): ${total} páginas.`,
+      message: status === "partial"
+        ? `Indexação parcial no navegador (${total} páginas lidas, ${empty} sem texto).`
+        : `Indexado no navegador: ${total} páginas.`,
     };
-    await report(done);
+    browserDocuments.replaceIndex({
+      libraryItemId,
+      subjectId: opts?.subjectId ?? item.subjectId,
+      documentTitle: item.title,
+      segments: allSegments,
+      pages,
+    }, done);
+    opts?.onProgress?.(done);
     return done;
   } catch (e) {
     const fail: ProcessProgress = {
@@ -198,10 +203,12 @@ async function processInBrowser(
       pagesTotal: 0,
       pagesDone: 0,
       stage: "fatal",
-      message: e instanceof Error ? e.message : "Falha no processamento browser.",
+      message: errorMessage(e, "Falha no processamento no navegador."),
     };
     await report(fail);
     return fail;
+  } finally {
+    await pdf?.destroy().catch(() => undefined);
   }
 }
 

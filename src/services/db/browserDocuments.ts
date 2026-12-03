@@ -33,17 +33,51 @@ type Store = {
 };
 
 function load(): Store {
+  const empty: Store = { pages: [], segments: [], jobs: {}, titles: {} };
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}") as Store;
+    return { ...empty, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
   } catch {
-    return { pages: [], segments: [], jobs: {}, titles: {} };
+    return empty;
   }
 }
 function save(s: Store) {
   localStorage.setItem(KEY, JSON.stringify(s));
 }
 
+type SegmentsInput = {
+  libraryItemId: string;
+  subjectId?: string | null;
+  documentTitle?: string;
+  segments: { pageNumber: number; content: string }[];
+};
+
+function replaceSegments(store: Store, input: SegmentsInput) {
+  store.segments = store.segments.filter((segment) => segment.libraryItemId !== input.libraryItemId);
+  input.segments.forEach((segment, position) => {
+    if (!segment.content.trim()) return;
+    store.segments.push({
+      ...segment,
+      libraryItemId: input.libraryItemId,
+      position,
+      subjectId: input.subjectId,
+      documentTitle: input.documentTitle,
+    });
+  });
+  if (input.documentTitle) store.titles[input.libraryItemId] = input.documentTitle;
+}
+
 export const browserDocuments = {
+  replaceIndex(
+    input: SegmentsInput & { pages: Omit<Store["pages"][number], "libraryItemId">[] },
+    job: Omit<Store["jobs"][string], "updatedAt">,
+  ) {
+    const store = load();
+    store.pages = store.pages.filter((page) => page.libraryItemId !== input.libraryItemId);
+    store.pages.push(...input.pages.map((page) => ({ ...page, libraryItemId: input.libraryItemId })));
+    replaceSegments(store, input);
+    store.jobs[input.libraryItemId] = { ...job, updatedAt: nowIso() };
+    save(store);
+  },
   upsertPage(input: {
     libraryItemId: string;
     pageNumber: number;
@@ -58,26 +92,9 @@ export const browserDocuments = {
     save(s);
     return { ok: true, pageNumber: input.pageNumber };
   },
-  replaceSegments(input: {
-    libraryItemId: string;
-    subjectId?: string | null;
-    documentTitle?: string;
-    segments: { pageNumber: number; content: string }[];
-  }) {
+  replaceSegments(input: SegmentsInput) {
     const s = load();
-    s.segments = s.segments.filter((x) => x.libraryItemId !== input.libraryItemId);
-    input.segments.forEach((seg, i) => {
-      if (!seg.content.trim()) return;
-      s.segments.push({
-        libraryItemId: input.libraryItemId,
-        pageNumber: seg.pageNumber,
-        position: i,
-        content: seg.content,
-        subjectId: input.subjectId,
-        documentTitle: input.documentTitle,
-      });
-    });
-    if (input.documentTitle) s.titles[input.libraryItemId] = input.documentTitle;
+    replaceSegments(s, input);
     save(s);
   },
   upsertJob(input: {
@@ -112,7 +129,7 @@ export const browserDocuments = {
     delete s.jobs[libraryItemId];
     save(s);
   },
-  search(query: string, subjectId?: string, limit = 8) {
+  search(query: string, subjectId?: string, limit = 8, activeLibraryIds?: ReadonlySet<string>) {
     const tokens = query
       .toLowerCase()
       .split(/\s+/)
@@ -120,6 +137,7 @@ export const browserDocuments = {
     const s = load();
     return s.segments
       .filter((seg) => {
+        if (activeLibraryIds && !activeLibraryIds.has(seg.libraryItemId)) return false;
         if (subjectId && seg.subjectId !== subjectId) return false;
         const low = seg.content.toLowerCase();
         return tokens.some((t) => low.includes(t));
