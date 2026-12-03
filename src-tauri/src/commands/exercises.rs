@@ -251,20 +251,30 @@ pub(crate) fn insert_attempt(
     conn: &rusqlite::Connection,
     input: AttemptInput,
 ) -> Result<ExerciseAttempt, String> {
+    insert_attempt_from(conn, input, None)
+}
+
+/// ATL-051: `session_id` marca a tentativa feita dentro de uma sessão de estudo.
+pub(crate) fn insert_attempt_from(
+    conn: &rusqlite::Connection,
+    input: AttemptInput,
+    session_id: Option<&str>,
+) -> Result<ExerciseAttempt, String> {
     {
         let id = new_id();
         let ts = now();
         let is_correct = input.is_correct.map(|v| v as i64);
         conn.execute(
-            "INSERT INTO exercise_attempts (id, exercise_id, answer_given, is_correct, time_spent_sec, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO exercise_attempts (id, exercise_id, answer_given, is_correct, time_spent_sec, created_at, session_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 id,
                 input.exercise_id,
                 input.answer_given,
                 is_correct,
                 input.time_spent_sec,
-                ts
+                ts,
+                session_id
             ],
         )
         .map_err(|e| e.to_string())?;

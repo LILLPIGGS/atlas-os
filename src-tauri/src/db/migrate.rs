@@ -10,6 +10,7 @@ const MIGRATION_007: &str = include_str!("../migrations/007_phase50.sql");
 const MIGRATION_008: &str = include_str!("../migrations/008_phase51.sql");
 const MIGRATION_009: &str = include_str!("../migrations/009_phase52.sql");
 const MIGRATION_010: &str = include_str!("../migrations/010_study_flow.sql");
+const MIGRATION_011: &str = include_str!("../migrations/011_session_origin.sql");
 
 /// Aplica uma migração e registra a versão **na mesma transação** (ATL-017): se qualquer
 /// comando falhar, nada fica pela metade e a versão não é marcada como aplicada.
@@ -75,6 +76,9 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     }
     if current < 10 {
         apply(conn, 10, MIGRATION_010)?;
+    }
+    if current < 11 {
+        apply(conn, 11, MIGRATION_011)?;
     }
 
     Ok(())

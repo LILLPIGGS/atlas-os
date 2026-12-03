@@ -407,6 +407,16 @@ pub(crate) fn apply_flashcard_review(
     id: &str,
     rating: &str,
 ) -> Result<Flashcard, String> {
+    apply_flashcard_review_from(conn, id, rating, None)
+}
+
+/// ATL-051: `session_id` marca a revisão feita dentro de uma sessão de estudo.
+pub(crate) fn apply_flashcard_review_from(
+    conn: &rusqlite::Connection,
+    id: &str,
+    rating: &str,
+    session_id: Option<&str>,
+) -> Result<Flashcard, String> {
     if !matches!(rating, "again" | "hard" | "good" | "easy") {
         return Err(format!("Avaliação inválida: {rating}"));
     }
@@ -438,8 +448,8 @@ pub(crate) fn apply_flashcard_review(
         )
         .map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO flashcard_reviews (id, flashcard_id, rating, ease_before, ease_after, interval_before, interval_after, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO flashcard_reviews (id, flashcard_id, rating, ease_before, ease_after, interval_before, interval_after, created_at, session_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 new_id(),
                 id,
@@ -448,7 +458,8 @@ pub(crate) fn apply_flashcard_review(
                 ease,
                 card.interval_days,
                 interval,
-                ts
+                ts,
+                session_id
             ],
         )
         .map_err(|e| e.to_string())?;

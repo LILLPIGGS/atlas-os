@@ -377,12 +377,37 @@ fn neighbors_follow_registered_position_not_title_or_id() {
 #[test]
 fn migration_010_is_additive_and_recorded() {
     let c = db();
+    // 011 (ATL-051) veio depois; a 010 continua registrada uma única vez.
     let v: i64 = c.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
-    assert_eq!(v, 10);
+    assert_eq!(v, 11);
     // Reexecutar não falha nem duplica
     run_migrations(&c).unwrap();
     let n: i64 = c.query_row("SELECT COUNT(*) FROM schema_migrations WHERE version = 10", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 1);
+}
+
+#[test]
+fn migration_011_keeps_legacy_attempts_and_reviews() {
+    // Banco no estado da 010 com histórico avulso; a 011 só acrescenta colunas anuláveis.
+    let c = Connection::open_in_memory().unwrap();
+    c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    run_migrations(&c).unwrap();
+    seed(&c);
+    // Volta ao formato da 010 (sem as colunas) e grava histórico avulso nesse formato.
+    c.execute_batch(
+        "ALTER TABLE exercise_attempts DROP COLUMN session_id;
+         ALTER TABLE flashcard_reviews DROP COLUMN session_id;
+         DELETE FROM schema_migrations WHERE version = 11;
+         INSERT INTO exercise_attempts (id, exercise_id, is_correct, created_at) VALUES ('a-old', 'e1', 0, '2026-01-01T00:00:00Z');
+         INSERT INTO flashcard_reviews (id, flashcard_id, rating, created_at) VALUES ('r-old', 'f1', 'again', '2026-01-01T00:00:00Z');",
+    )
+    .unwrap();
+    run_migrations(&c).unwrap();
+    let v: i64 = c.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
+    assert_eq!(v, 11);
+    let s: Option<String> = c.query_row("SELECT session_id FROM exercise_attempts WHERE id = 'a-old'", [], |r| r.get(0)).unwrap();
+    let r: Option<String> = c.query_row("SELECT session_id FROM flashcard_reviews WHERE id = 'r-old'", [], |r| r.get(0)).unwrap();
+    assert_eq!((s, r), (None, None), "registros antigos ficam como histórico avulso");
 }
 
 // ---- retomar sessão / releitura do resultado ---------------------------------
@@ -425,4 +450,97 @@ fn reread_summary_reports_granted_mastery_from_persisted_state() {
     let s2 = start_session(&c, "exercises", Some("c2"), &ids(&["e3"])).unwrap();
     finish_session(&c, &s2.id, true).unwrap();
     assert!(!summarize(&c, &s2.id, false).unwrap().granted_mastery);
+}
+
+// ---- ATL-051: sessões simultâneas com material compartilhado ---------------
+
+fn link_to(c: &Connection, content: &str, kind: &str, id: &str) {
+    link(c, &LinkInput {
+        source_type: "content".into(), source_id: content.into(),
+        target_type: kind.into(), target_id: id.into(), relation: None, anchor: None,
+    })
+    .unwrap();
+}
+
+#[test]
+fn atl051_error_in_other_context_does_not_block_mastery_of_direct_content() {
+    // e3 pertence diretamente a c2 e também está associado a c1.
+    let c = db();
+    link_to(&c, "c1", "exercise", "e3");
+    let s2 = start_session(&c, "exercises", Some("c2"), &ids(&["e3"])).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let s1 = start_session(&c, "exercises", Some("c1"), &ids(&["e3"])).unwrap();
+    // Na sessão de c1, e3 errado: o erro é de c1 (contexto da sessão).
+    ex(&c, &s1.id, "e3", false);
+    assert_eq!(mastery(&c, "c1"), "understood");
+    // Na sessão de c2, tudo certo: c2 pode ser promovido.
+    ex(&c, &s2.id, "e3", true);
+    let sum2 = finish_session(&c, &s2.id, false).unwrap();
+    assert!(sum2.granted_mastery, "erro atribuído a c1 não pode bloquear o domínio de c2");
+    assert_eq!(mastery(&c, "c2"), "mastered");
+    let sum1 = finish_session(&c, &s1.id, false).unwrap();
+    assert!(!sum1.granted_mastery);
+    assert_eq!(mastery(&c, "c1"), "understood");
+}
+
+#[test]
+fn atl051_shared_flashcard_error_stays_in_its_session_context() {
+    // f1 é do baralho de c1 e também está associado a c2.
+    let c = db();
+    link_to(&c, "c2", "flashcard", "f1");
+    let s1 = start_session(&c, "flashcards", Some("c1"), &ids(&["f1", "f2"])).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let s2 = start_session(&c, "flashcards", Some("c2"), &ids(&["f1"])).unwrap();
+    card(&c, &s2.id, "f1", "again");
+    assert_eq!(mastery(&c, "c2"), "understood");
+    card(&c, &s1.id, "f1", "good");
+    card(&c, &s1.id, "f2", "easy");
+    // Ordem de encerramento invertida: a sessão mais nova termina primeiro.
+    let sum2 = finish_session(&c, &s2.id, false).unwrap();
+    assert!(!sum2.granted_mastery);
+    let sum1 = finish_session(&c, &s1.id, false).unwrap();
+    assert!(sum1.granted_mastery, "erro do cartão na sessão de c2 não bloqueia c1");
+    assert_eq!((mastery(&c, "c1").as_str(), mastery(&c, "c2").as_str()), ("mastered", "understood"));
+}
+
+#[test]
+fn atl051_standalone_error_still_blocks_the_direct_content() {
+    // Fora de sessão o erro vale para o vínculo direto (regra do histórico avulso, inalterada).
+    let c = db();
+    let s = start_session(&c, "exercises", Some("c1"), &ids(&["e1", "e2"])).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    crate::commands::exercises::insert_attempt(
+        &c,
+        crate::commands::exercises::AttemptInput {
+            exercise_id: "e1".into(),
+            answer_given: None,
+            is_correct: Some(false),
+            time_spent_sec: None,
+        },
+    )
+    .unwrap();
+    ex(&c, &s.id, "e1", true);
+    ex(&c, &s.id, "e2", true);
+    let sum = finish_session(&c, &s.id, false).unwrap();
+    assert!(!sum.granted_mastery, "erro avulso depois do início continua bloqueando");
+}
+
+#[test]
+fn atl051_history_of_closed_sessions_is_preserved() {
+    let c = db();
+    link_to(&c, "c1", "exercise", "e3");
+    let s2 = start_session(&c, "exercises", Some("c2"), &ids(&["e3"])).unwrap();
+    ex(&c, &s2.id, "e3", true);
+    let before = finish_session(&c, &s2.id, false).unwrap();
+    // Outra sessão, de outro conteúdo, erra o mesmo exercício depois.
+    let s1 = start_session(&c, "exercises", Some("c1"), &ids(&["e3"])).unwrap();
+    ex(&c, &s1.id, "e3", false);
+    finish_session(&c, &s1.id, true).unwrap();
+    let reread = summarize(&c, &s2.id, false).unwrap();
+    assert_eq!(
+        (reread.granted_mastery, reread.mastery_after.clone(), reread.correct),
+        (before.granted_mastery, before.mastery_after.clone(), before.correct),
+        "o resultado registrado da sessão encerrada não muda"
+    );
+    assert_eq!(mastery(&c, "c2"), "mastered");
 }

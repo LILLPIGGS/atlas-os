@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::State;
 
-use super::exercises::{insert_attempt, AttemptInput};
-use super::flashcards::{apply_flashcard_review, Flashcard};
+use super::exercises::{insert_attempt_from, AttemptInput};
+use super::flashcards::{apply_flashcard_review_from, Flashcard};
 
 pub(crate) const UNDERSTOOD: &str = "understood";
 pub(crate) const MASTERED: &str = "mastered";
@@ -155,6 +155,11 @@ pub(crate) fn exercise_content_id(conn: &Connection, exercise_id: &str) -> Resul
 }
 
 /// Houve erro deste conteúdo registrado depois de `since`, fora da sessão `exclude`?
+///
+/// ATL-051: erros feitos dentro de sessões contam só por `study_session_answers`, com o conteúdo da
+/// sessão. Tentativas e revisões com `session_id` não são contadas de novo pelo vínculo direto do
+/// material (isso bloqueava o domínio de outro conteúdo em sessões simultâneas). O histórico avulso
+/// (`session_id` nulo, inclusive registros antigos) continua contando pelo vínculo direto.
 fn errors_since(conn: &Connection, content_id: &str, since: &str, exclude: &str) -> Result<bool, String> {
     let n: i64 = conn
         .query_row(
@@ -162,10 +167,11 @@ fn errors_since(conn: &Connection, content_id: &str, since: &str, exclude: &str)
                (SELECT COUNT(*) FROM study_session_answers
                  WHERE content_id = ?1 AND outcome = 'wrong' AND answered_at > ?2 AND session_id <> ?3)
              + (SELECT COUNT(*) FROM exercise_attempts a JOIN exercises e ON e.id = a.exercise_id
-                 WHERE e.content_id = ?1 AND a.is_correct = 0 AND a.created_at > ?2)
+                 WHERE e.content_id = ?1 AND a.is_correct = 0 AND a.created_at > ?2 AND a.session_id IS NULL)
              + (SELECT COUNT(*) FROM flashcard_reviews r JOIN flashcards f ON f.id = r.flashcard_id
                  LEFT JOIN flashcard_decks d ON d.id = f.deck_id
-                 WHERE COALESCE(f.content_id, d.content_id) = ?1 AND r.rating = 'again' AND r.created_at > ?2)",
+                 WHERE COALESCE(f.content_id, d.content_id) = ?1 AND r.rating = 'again' AND r.created_at > ?2
+                   AND r.session_id IS NULL)",
             params![content_id, since, exclude],
             |r| r.get(0),
         )
@@ -372,11 +378,11 @@ pub(crate) fn record_answer(conn: &Connection, input: SessionAnswerInput) -> Res
 
     let (wrong, rating, item_content) = if s.kind == "flashcards" {
         let rating = input.rating.clone().ok_or("Avaliação obrigatória para flashcards")?;
-        let card = apply_flashcard_review(conn, &input.item_id, &rating)?;
+        let card = apply_flashcard_review_from(conn, &input.item_id, &rating, Some(&input.session_id))?;
         (rating == "again", Some(rating), card_content_id(conn, &card)?)
     } else {
         let is_correct = input.is_correct.ok_or("Informe se a resposta está correta")?;
-        insert_attempt(
+        insert_attempt_from(
             conn,
             AttemptInput {
                 exercise_id: input.item_id.clone(),
@@ -384,6 +390,7 @@ pub(crate) fn record_answer(conn: &Connection, input: SessionAnswerInput) -> Res
                 is_correct: Some(is_correct),
                 time_spent_sec: None,
             },
+            Some(&input.session_id),
         )?;
         (!is_correct, None, exercise_content_id(conn, &input.item_id)?)
     };
