@@ -695,18 +695,34 @@ pub fn save_content_notes(
     examples_md: Option<String>,
 ) -> Result<Content, String> {
     with_db(&state, |conn| {
-        let ts = now();
-        conn.execute(
+        save_content_notes_row(conn, &id, [notes_md, summary_md, formulas_md, examples_md])
+    })
+}
+
+/// ATL-050: só confirma a gravação se uma linha ativa foi de fato alterada. Antes, um conteúdo na
+/// Lixeira (ou inexistente) não era gravado, mas o comando devolvia o conteúdo como se tivesse salvo.
+pub(crate) fn save_content_notes_row(
+    conn: &rusqlite::Connection,
+    id: &str,
+    [notes_md, summary_md, formulas_md, examples_md]: [Option<String>; 4],
+) -> Result<Content, String> {
+    let ts = now();
+    let changed = conn
+        .execute(
             "UPDATE contents SET notes_md = COALESCE(?1, notes_md), summary_md = COALESCE(?2, summary_md),
              formulas_md = COALESCE(?3, formulas_md), examples_md = COALESCE(?4, examples_md), updated_at = ?5
              WHERE id = ?6 AND deleted_at IS NULL",
             params![notes_md, summary_md, formulas_md, examples_md, ts, id],
         )
         .map_err(|e| e.to_string())?;
-        let sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE id = ?1");
-        conn.query_row(&sql, params![id], map_content)
-            .map_err(|e| e.to_string())
-    })
+    if changed == 0 {
+        return Err(
+            "As anotações não foram salvas: o conteúdo não existe mais ou está na Lixeira.".to_string(),
+        );
+    }
+    let sql = format!("SELECT {CONTENT_COLS} FROM contents WHERE id = ?1");
+    conn.query_row(&sql, params![id], map_content)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -949,6 +965,28 @@ mod trash_tests {
         assert!(ensure_unit_in_subject(&c, "unit", "b", "Inválido").unwrap_err().contains("outra disciplina"));
         let legacy: String = c.query_row("SELECT title FROM contents WHERE id = 'legacy'", [], |r| r.get(0)).unwrap();
         assert_eq!(legacy, "Legado");
+    }
+
+    #[test]
+    fn atl050_notes_are_never_reported_saved_when_nothing_was_written() {
+        let c = db();
+        c.execute_batch(
+            "INSERT INTO courses (id, name, created_at, updated_at) VALUES ('course', 'Curso', '1', '1');
+             INSERT INTO subjects (id, course_id, name, created_at, updated_at)
+               VALUES ('a', 'course', 'Química', '1', '1');
+             INSERT INTO contents (id, subject_id, title, notes_md, created_at, updated_at)
+               VALUES ('vivo', 'a', 'Ativo', '<p>antes</p>', '1', '1'),
+                      ('lixo', 'a', 'Na Lixeira', '<p>antes</p>', '1', '1');
+             UPDATE contents SET deleted_at = '2026-12-03T10:00:00Z' WHERE id = 'lixo';",
+        )
+        .unwrap();
+        let saved = save_content_notes_row(&c, "vivo", [Some("<p>novo</p>".into()), None, None, None]).unwrap();
+        assert_eq!(saved.notes_md.as_deref(), Some("<p>novo</p>"));
+        let err = save_content_notes_row(&c, "lixo", [Some("<p>novo</p>".into()), None, None, None]).unwrap_err();
+        assert!(err.contains("Lixeira"), "{err}");
+        let kept: String = c.query_row("SELECT notes_md FROM contents WHERE id = 'lixo'", [], |r| r.get(0)).unwrap();
+        assert_eq!(kept, "<p>antes</p>");
+        assert!(save_content_notes_row(&c, "nao-existe", [Some("x".into()), None, None, None]).is_err());
     }
 
     #[test]

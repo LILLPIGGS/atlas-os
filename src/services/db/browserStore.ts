@@ -407,7 +407,10 @@ export const browserApi = {
   ) {
     const s = load();
     const c = s.contents.find((x) => x.id === id);
-    if (!c) throw new Error("Conteúdo não encontrado");
+    // ATL-050: nunca confirmar uma gravação que não aconteceu (conteúdo removido ou na Lixeira).
+    if (!c || c.deletedAt) {
+      throw new Error("As anotações não foram salvas: o conteúdo não existe mais ou está na Lixeira.");
+    }
     if (notes.notesMd !== undefined) c.notesMd = notes.notesMd;
     if (notes.summaryMd !== undefined) c.summaryMd = notes.summaryMd;
     if (notes.formulasMd !== undefined) c.formulasMd = notes.formulasMd;
