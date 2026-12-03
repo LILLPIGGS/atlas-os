@@ -41,12 +41,9 @@ import {
   type SaveState,
   type StoredDraft,
 } from "@/domain/noteSaveQueue";
-import { registerPendingSave } from "@/lib/pendingSaves";
+import { attachNoteSave } from "@/lib/pendingSaves";
 
 type Tab = "notes" | "summary" | "formulas" | "examples";
-
-/** Filas de conteúdos que o usuário já deixou (podem ser removidas do registro quando estiverem gravadas). */
-const leftQueues = new WeakSet<NoteSaveQueue>();
 
 const TAB_LABELS: Record<Tab, string> = {
   notes: "Anotações",
@@ -87,6 +84,7 @@ export function ContentPage() {
   const [removeDoubtId, setRemoveDoubtId] = useState<string | null>(null);
   const doubtCtl = useRef<DoubtMarkController | null>(null);
   const queueRef = useRef<NoteSaveQueue | null>(null);
+  const detachQueue = useRef<(() => void) | null>(null);
   const routeId = useRef(id);
   routeId.current = id;
   const startedOnce = useRef<string | null>(null);
@@ -104,47 +102,57 @@ export function ContentPage() {
   const openQueue = (c: Content) => {
     if (queueRef.current?.contentId === c.id) return;
     const drafts = localDraftStore();
-    const q = createNoteSaveQueue({
+    const { queue: q, reused, release } = attachNoteSave(c.id, c.title, () => createNoteSaveQueue({
       contentId: c.id,
       initial: pickNoteFields(c),
       save: (contentId, fields) => api.saveContentNotes(contentId, fields),
       drafts,
-      onState: (st) => {
-        if (queueRef.current === q) setSaveState(st);
-      },
-    });
+    }));
     queueRef.current = q;
     setSaveState(q.state());
-    registerPendingSave(`note:${c.id}:${Date.now()}:${Math.random()}`, {
-      label: c.title,
-      flush: q.flush,
-      isDirty: q.isDirty,
-      isDisposed: () => leftQueues.has(q),
-    });
+    const unsubscribe = q.subscribe(setSaveState);
+    detachQueue.current = () => {
+      unsubscribe();
+      release();
+    };
+    if (reused) {
+      setRecoverDraft(null);
+      return;
+    }
     const draft = drafts.read(c.id);
     if (draft && !sameNoteFields(draft.fields, pickNoteFields(c))) setRecoverDraft(draft);
     else {
       setRecoverDraft(null);
-      if (draft) drafts.clear(c.id);
+      if (draft) {
+        try {
+          drafts.clear(c.id);
+        } catch {
+          // A cópia já é idêntica ao texto gravado.
+        }
+      }
     }
   };
 
-  const load = async () => {
+  const load = async (isCurrent: () => boolean) => {
     if (!id) return;
     try {
       const c = await api.getContent(id);
-      if (routeId.current !== id) return; // a rota já mudou: ignora a resposta atrasada
+      if (!isCurrent()) return;
       if (!c) {
         navigate("/study");
         return;
       }
       openQueue(c);
       setContent(withLocalNotes(c));
-      const sub = await api.getSubject(c.subjectId);
+      const [sub, nextUnit, all, doubts] = await Promise.all([
+        api.getSubject(c.subjectId),
+        c.unitId ? api.getUnit(c.unitId) : Promise.resolve(null),
+        api.listContents(c.subjectId),
+        api.listDoubts({ contentId: c.id, status: "pending" }),
+      ]);
+      if (!isCurrent()) return;
       setSubject(sub);
-      if (c.unitId) setUnit(await api.getUnit(c.unitId));
-      else setUnit(null);
-      const all = await api.listContents(c.subjectId);
+      setUnit(nextUnit);
       // Ordem acadêmica cadastrada (posição → criação → id), a mesma do host.
       const sib = sortByAcademicOrder(
         all.filter((x) => (c.unitId ? x.unitId === c.unitId : !x.unitId)),
@@ -152,15 +160,15 @@ export function ContentPage() {
       setSiblings(sib);
       api
         .listRelatedMaterials(c.id)
-        .then(setRelated)
-        .catch(() => setRelated(null));
-      const doubts = await api.listDoubts({ contentId: c.id, status: "pending" });
+        .then((materials) => { if (isCurrent()) setRelated(materials); })
+        .catch(() => { if (isCurrent()) setRelated(null); });
       setPendingDoubts(doubts.length);
       setErrorDetail(null);
 
       if (startedOnce.current !== c.id && c.mastery === "not_started") {
         startedOnce.current = c.id;
         const res = await api.markContentStarted(c.id);
+        if (!isCurrent()) return;
         if (res.content) {
           setContent((prev) =>
             prev
@@ -178,24 +186,29 @@ export function ContentPage() {
         }
       }
     } catch (e) {
-      setErrorDetail(e instanceof Error ? e.message : String(e));
+      if (isCurrent()) setErrorDetail(e instanceof Error ? e.message : String(e));
     }
   };
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void load(() => active && routeId.current === id);
     return () => {
+      active = false;
       // Saiu do conteúdo (outro conteúdo, unidade, menu…): grava já o que estiver pendente.
       const q = queueRef.current;
       if (!q || q.contentId !== id) return;
-      // A referência continua até o próximo conteúdo abrir: uma edição nesse intervalo ainda vai para a
-      // fila do conteúdo de origem e é gravada pelo agendamento.
-      leftQueues.add(q);
+      queueRef.current = null;
+      detachQueue.current?.();
+      detachQueue.current = null;
       q.dispose();
       if (q.isDirty()) {
         q.flush().catch((e) =>
           toast.push(
-            `Não foi possível salvar as anotações (${e instanceof Error ? e.message : String(e)}). O texto ficou guardado neste computador e será oferecido ao reabrir o conteúdo.`,
+            `Não foi possível salvar as anotações (${e instanceof Error ? e.message : String(e)}). ` +
+              (q.state().hasRecovery
+                ? "O rascunho ficou guardado neste computador."
+                : "Sem rascunho local. Volte à anotação e tente salvar antes de fechar."),
             "error",
           ),
         );
@@ -238,7 +251,7 @@ export function ContentPage() {
   };
 
   const editNotes = (field: keyof Content, html: string) => {
-    if (!content) return;
+    if (!content || recoverDraft) return;
     const q = queueRef.current;
     if (!q || q.contentId !== content.id) return;
     q.update({ [field]: html });
@@ -356,7 +369,7 @@ export function ContentPage() {
     else setFinishOpen(true);
   };
 
-  if (!content) {
+  if (!content || content.id !== id) {
     return (
       <div className="space-y-3 text-sm text-[var(--color-text-muted)]">
         Carregando…
@@ -492,7 +505,7 @@ export function ContentPage() {
             {recoverDraft.editedAt
               ? ` (editadas em ${new Date(recoverDraft.editedAt).toLocaleString("pt-BR")})`
               : ""}
-            . O texto abaixo é a última versão salva.
+            . O texto abaixo é a versão salva. Escolha o que manter antes de editar.
           </span>
           <span className="flex gap-2">
             <Button
@@ -513,8 +526,12 @@ export function ContentPage() {
               variant="ghost"
               onClick={() => {
                 if (!window.confirm("Descartar as alterações não salvas? Isso não pode ser desfeito.")) return;
-                localDraftStore().clear(recoverDraft.contentId);
-                setRecoverDraft(null);
+                try {
+                  localDraftStore().clear(recoverDraft.contentId);
+                  setRecoverDraft(null);
+                } catch {
+                  toast.push("Não foi possível descartar o rascunho local.", "error");
+                }
               }}
             >
               Descartar
@@ -531,6 +548,7 @@ export function ContentPage() {
             variant="ghost"
             onClick={async () => {
               const updated = await api.updateContentMastery(content.id, "not_started");
+              if (routeId.current !== updated.id) return;
               setContent(withLocalNotes(updated));
               setAutoStudyInfo(null);
               toast.push("Alteração automática desfeita");
@@ -608,6 +626,7 @@ export function ContentPage() {
             value={content.mastery}
             onChange={async (e) => {
               const updated = await api.updateContentMastery(content.id, e.target.value);
+              if (routeId.current !== updated.id) return;
               setContent(withLocalNotes(updated));
               setAutoStudyInfo(null);
               toast.push("Estado atualizado");
@@ -633,6 +652,7 @@ export function ContentPage() {
                 content.mastery,
                 confidence,
               );
+              if (routeId.current !== updated.id) return;
               setContent(withLocalNotes(updated));
             }}
           />
@@ -644,27 +664,18 @@ export function ContentPage() {
             max={5}
             value={content.priority}
             onChange={async (e) => {
-              // A atualização completa também grava as anotações: grava antes a fila, na ordem.
+              const priority = e.target.valueAsNumber;
+              if (!Number.isInteger(priority) || priority < 1 || priority > 5) return;
               try {
-                await saveNow();
-              } catch {
-                return;
+                const updated = await api.updateContentPriority(content.id, priority);
+                if (routeId.current !== updated.id) return;
+                setContent((prev) => prev?.id === updated.id ? { ...prev, priority: updated.priority } : prev);
+              } catch (error) {
+                if (routeId.current === content.id) toast.push(
+                  `Não foi possível salvar a prioridade: ${error instanceof Error ? error.message : String(error)}`,
+                  "error",
+                );
               }
-              const updated = await api.updateContent(content.id, {
-                subjectId: content.subjectId,
-                title: content.title,
-                description: content.description ?? undefined,
-                unitId: content.unitId ?? undefined,
-                difficulty: content.difficulty,
-                priority: Number(e.target.value),
-                mastery: content.mastery,
-                confidence: content.confidence ?? undefined,
-                notesMd: content.notesMd ?? undefined,
-                summaryMd: content.summaryMd ?? undefined,
-                formulasMd: content.formulasMd ?? undefined,
-                examplesMd: content.examplesMd ?? undefined,
-              });
-              setContent(withLocalNotes(updated));
             }}
           />
         </Field>
@@ -695,19 +706,22 @@ export function ContentPage() {
             </Button>
           )}
         </div>
-        <VisualEditor
-          key={`${content.id}-${tab}`}
-          value={editorValue}
-          hideDoubtMarks={hideDoubts}
-          placeholder={`Escreva em ${TAB_LABELS[tab].toLowerCase()}…`}
-          onChange={(html) => editNotes(fieldMap[tab], html)}
-          onAddDoubt={(text, applyMark) => {
-            setDoubtQuestion("");
-            setDoubtDraft({ text, applyMark });
-          }}
-          onDoubtClick={(doubtId, anchor) => setDoubtMenu({ doubtId, anchor })}
-          doubtController={doubtCtl}
-        />
+        <fieldset disabled={Boolean(recoverDraft)}>
+          <VisualEditor
+            key={`${content.id}-${tab}`}
+            value={editorValue}
+            readOnly={Boolean(recoverDraft)}
+            hideDoubtMarks={hideDoubts}
+            placeholder={`Escreva em ${TAB_LABELS[tab].toLowerCase()}…`}
+            onChange={(html) => editNotes(fieldMap[tab], html)}
+            onAddDoubt={recoverDraft ? undefined : (text, applyMark) => {
+              setDoubtQuestion("");
+              setDoubtDraft({ text, applyMark });
+            }}
+            onDoubtClick={recoverDraft ? undefined : (doubtId, anchor) => setDoubtMenu({ doubtId, anchor })}
+            doubtController={doubtCtl}
+          />
+        </fieldset>
       </section>
 
       <section
@@ -772,6 +786,7 @@ export function ContentPage() {
               variant={content.mastery === value ? "primary" : "ghost"}
               onClick={async () => {
                 const updated = await api.updateContentMastery(content.id, value);
+                if (routeId.current !== updated.id) return;
                 setContent(withLocalNotes(updated));
                 setAutoStudyInfo(null);
               }}
@@ -975,6 +990,7 @@ function SaveIndicator({ state, onRetry }: { state: SaveState | null; onRetry: (
     return (
       <span role="alert" className="inline-flex items-center gap-2 text-xs text-[var(--color-danger)]">
         Não foi possível salvar.
+        {!state.hasRecovery && " Sem rascunho local."}
         <button type="button" className="underline" onClick={onRetry} title={state.error ?? undefined}>
           Tentar novamente
         </button>
@@ -992,6 +1008,7 @@ function SaveIndicator({ state, onRetry }: { state: SaveState | null; onRetry: (
   return (
     <span role="status" aria-live="polite" className="text-xs">
       {text}
+      {state?.dirty && !state.hasRecovery && " · Sem rascunho local"}
     </span>
   );
 }

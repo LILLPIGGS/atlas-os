@@ -726,6 +726,28 @@ pub(crate) fn save_content_notes_row(
 }
 
 #[tauri::command]
+pub fn update_content_priority(state: State<DbState>, id: String, priority: i64) -> Result<Content, String> {
+    with_db(&state, |conn| update_content_priority_row(conn, &id, priority))
+}
+
+fn update_content_priority_row(
+    conn: &rusqlite::Connection,
+    id: &str,
+    priority: i64,
+) -> Result<Content, String> {
+    if !(1..=5).contains(&priority) {
+        return Err("A prioridade precisa estar entre 1 e 5.".into());
+    }
+    // ATL-050: a alteração de prioridade nunca regrava um retrato antigo das anotações.
+    let sql = format!(
+        "UPDATE contents SET priority = ?1, updated_at = ?2
+         WHERE id = ?3 AND deleted_at IS NULL RETURNING {CONTENT_COLS}"
+    );
+    conn.query_row(&sql, params![priority, now(), id], map_content)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn update_content_mastery(
     state: State<DbState>,
     id: String,
@@ -987,6 +1009,12 @@ mod trash_tests {
         let kept: String = c.query_row("SELECT notes_md FROM contents WHERE id = 'lixo'", [], |r| r.get(0)).unwrap();
         assert_eq!(kept, "<p>antes</p>");
         assert!(save_content_notes_row(&c, "nao-existe", [Some("x".into()), None, None, None]).is_err());
+
+        let prioritized = update_content_priority_row(&c, "vivo", 5).unwrap();
+        assert_eq!(prioritized.priority, 5);
+        assert_eq!(prioritized.notes_md.as_deref(), Some("<p>novo</p>"));
+        assert!(update_content_priority_row(&c, "vivo", 6).is_err());
+        assert!(update_content_priority_row(&c, "lixo", 5).is_err());
     }
 
     #[test]

@@ -5,11 +5,12 @@ import { flushPendingSaves, registerPendingSave, resetPendingSavesForTests } fro
 
 beforeEach(() => resetPendingSavesForTests());
 
-function pending(save: () => Promise<void>) {
+function pending(save: () => Promise<void>, hasRecovery = true) {
   let dirty = true;
   registerPendingSave("note:c1", {
     label: "Eletronegatividade",
     isDirty: () => dirty,
+    hasRecovery: () => hasRecovery,
     flush: async () => {
       await save();
       dirty = false;
@@ -52,6 +53,14 @@ describe("fechamento da janela", () => {
     const event = { preventDefault: vi.fn() };
     await closeRequestHandler({ confirm: () => true })(event);
     expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("avisa sobre perda quando o armazenamento do rascunho também falhou", async () => {
+    pending(() => Promise.reject(new Error("disk full")), false);
+    const confirm = vi.fn().mockReturnValue(false);
+    await closeRequestHandler({ confirm })({ preventDefault: vi.fn() });
+    expect(confirm.mock.calls[0][0]).toMatch(/podem ser perdidas/);
+    expect(confirm.mock.calls[0][0]).not.toMatch(/ficou guardado/);
   });
 
   it("gravação travada estoura o limite de tempo e é tratada como falha", async () => {

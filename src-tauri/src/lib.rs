@@ -49,6 +49,7 @@ pub fn run() {
             commands::create_content,
             commands::update_content,
             commands::save_content_notes,
+            commands::update_content_priority,
             commands::update_content_mastery,
             commands::delete_content,
             commands::reorder_contents,

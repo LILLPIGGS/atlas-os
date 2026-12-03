@@ -146,6 +146,10 @@ export const api = {
     isTauri()
       ? call<Content>("update_content_mastery", { id, mastery, confidence })
       : browserApi.updateContentMastery(id, mastery, confidence),
+  updateContentPriority: (id: string, priority: number) =>
+    isTauri()
+      ? call<Content>("update_content_priority", { id, priority })
+      : browserApi.updateContentPriority(id, priority),
   deleteContent: (id: string) =>
     isTauri() ? call<void>("delete_content", { id }) : browserApi.deleteContent(id),
   reorderContents: (contentIds: string[]) =>

@@ -32,6 +32,8 @@ export type SaveState = {
   savedAt: Date | null;
   /** Há edições ainda não confirmadas pelo host. */
   dirty: boolean;
+  /** A última edição pendente foi gravada no armazenamento de recuperação. */
+  hasRecovery: boolean;
 };
 
 export type StoredDraft = {
@@ -57,6 +59,7 @@ export interface NoteSaveQueue {
   current(): NoteFields;
   isDirty(): boolean;
   state(): SaveState;
+  subscribe(listener: (state: SaveState) => void): () => void;
   /** Cancela o agendamento (não descarta as edições nem o rascunho). */
   dispose(): void;
 }
@@ -67,7 +70,6 @@ type Options = {
   save: (contentId: string, fields: NoteFields) => Promise<unknown>;
   delayMs?: number;
   drafts?: NoteDraftStore;
-  onState?: (state: SaveState) => void;
   now?: () => Date;
 };
 
@@ -98,11 +100,12 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
   let savedRevision = 0;
   let inflight: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let st: SaveState = { status: "idle", error: null, savedAt: null, dirty: false };
+  let st: SaveState = { status: "idle", error: null, savedAt: null, dirty: false, hasRecovery: false };
+  const listeners = new Set<(state: SaveState) => void>();
 
   const emit = (patch: Partial<SaveState>) => {
     st = { ...st, ...patch, dirty: savedRevision < revision };
-    opts.onState?.(st);
+    for (const listener of listeners) listener(st);
   };
 
   const clearTimer = () => {
@@ -114,9 +117,11 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
 
   const writeDraft = () => {
     try {
-      drafts?.write({ contentId, fields: { ...fields }, editedAt: now().toISOString() });
+      if (!drafts) return false;
+      drafts.write({ contentId, fields: { ...fields }, editedAt: now().toISOString() });
+      return true;
     } catch {
-      /* armazenamento local cheio ou indisponível: a gravação no host continua */
+      return false;
     }
   };
 
@@ -137,7 +142,7 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
       } catch {
         /* rascunho sobrando só gera uma oferta de recuperação idêntica, descartada ao abrir */
       }
-      emit({ status: "saved", error: null, savedAt: now() });
+      emit({ status: "saved", error: null, savedAt: now(), hasRecovery: false });
     } else {
       emit({ status: "saving", error: null });
     }
@@ -169,8 +174,7 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
       }
       if (!changed) return;
       revision += 1;
-      writeDraft();
-      emit({ status: inflight ? "saving" : "pending" });
+      emit({ status: inflight ? "saving" : "pending", hasRecovery: writeDraft() });
       clearTimer();
       timer = setTimeout(() => {
         timer = null;
@@ -182,13 +186,23 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
     current: () => ({ ...fields }),
     isDirty: () => savedRevision < revision,
     state: () => st,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     dispose: clearTimer,
   };
 }
 
 /** Rascunhos no `localStorage` (por conteúdo). Melhor esforço: não sobrevive a todo encerramento abrupto. */
-export function localDraftStore(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null =
-  typeof localStorage === "undefined" ? null : localStorage): NoteDraftStore {
+export function localDraftStore(storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null): NoteDraftStore {
+  if (storage === undefined) {
+    try {
+      storage = globalThis.localStorage;
+    } catch {
+      storage = null;
+    }
+  }
   const key = (id: string) => `atlas.noteDraft.${id}`;
   return {
     read(contentId) {
@@ -196,14 +210,16 @@ export function localDraftStore(storage: Pick<Storage, "getItem" | "setItem" | "
         const raw = storage?.getItem(key(contentId));
         if (!raw) return null;
         const d = JSON.parse(raw) as StoredDraft;
-        if (!d || d.contentId !== contentId || typeof d.fields !== "object") return null;
+        if (!d || d.contentId !== contentId || !d.fields || typeof d.fields !== "object" ||
+          NOTE_FIELDS.some((field) => d.fields[field] != null && typeof d.fields[field] !== "string")) return null;
         return { contentId, fields: pickNoteFields(d.fields), editedAt: String(d.editedAt ?? "") };
       } catch {
         return null;
       }
     },
     write(draft) {
-      storage?.setItem(key(draft.contentId), JSON.stringify(draft));
+      if (!storage) throw new Error("Armazenamento local indisponível");
+      storage.setItem(key(draft.contentId), JSON.stringify(draft));
     },
     clear(contentId) {
       storage?.removeItem(key(contentId));

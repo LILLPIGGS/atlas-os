@@ -32,13 +32,15 @@ export function closeRequestHandler(deps: Partial<Deps> = {}) {
     try {
       result = await d.flush(d.timeoutMs);
     } catch (e) {
-      result = { ok: false, failed: [{ label: "anotações", error: e instanceof Error ? e.message : String(e) }] };
+      result = { ok: false, failed: [{ label: "anotações", error: e instanceof Error ? e.message : String(e), hasRecovery: false }] };
     }
     if (result.ok) return;
     const list = result.failed.map((f) => `• ${f.label}: ${f.error}`).join("\n");
     const closeAnyway = d.confirm(
       `Não foi possível salvar algumas anotações:\n${list}\n\n` +
-        "O texto ficou guardado neste computador e será oferecido para recuperação quando você abrir o conteúdo de novo.\n\n" +
+        (result.failed.every((item) => item.hasRecovery)
+          ? "O texto ficou guardado neste computador para recuperação ao reabrir o conteúdo.\n\n"
+          : "Algumas alterações não têm rascunho de recuperação e podem ser perdidas se você fechar agora.\n\n") +
         "OK = fechar o Atlas mesmo assim · Cancelar = continuar no Atlas e tentar salvar de novo",
     );
     if (!closeAnyway) event.preventDefault();

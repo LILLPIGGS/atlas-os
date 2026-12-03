@@ -78,6 +78,7 @@ export function VisualEditor({
   className,
   onAddDoubt,
   hideDoubtMarks = false,
+  readOnly = false,
   onDoubtClick,
   doubtController,
 }: {
@@ -88,6 +89,7 @@ export function VisualEditor({
   /** Quando o usuário pede "Adicionar dúvida" sobre a seleção. */
   onAddDoubt?: (selectedText: string, applyMark: (doubtId: string) => void) => void;
   hideDoubtMarks?: boolean;
+  readOnly?: boolean;
   /** Clique (ou Shift+F10) numa marcação de dúvida: posição na tela para o menu. */
   onDoubtClick?: (doubtId: string, anchor: { top: number; left: number; bottom: number }) => void;
   doubtController?: React.MutableRefObject<DoubtMarkController | null>;
@@ -121,6 +123,7 @@ export function VisualEditor({
       DoubtMark,
     ],
     content: mdToEditorHtml(value),
+    editable: !readOnly,
     editorProps: {
       attributes: {
         class: cn(
@@ -188,6 +191,10 @@ export function VisualEditor({
       });
     },
   });
+
+  useEffect(() => {
+    editor?.setEditable(!readOnly, false);
+  }, [editor, readOnly]);
 
   useEffect(() => {
     if (!editor) return;

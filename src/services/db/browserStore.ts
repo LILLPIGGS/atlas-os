@@ -419,6 +419,18 @@ export const browserApi = {
     save(s);
     return c;
   },
+  async updateContentPriority(id: string, priority: number) {
+    const s = load();
+    const c = s.contents.find((x) => x.id === id && !x.deletedAt);
+    if (!c) throw new Error("Conteúdo não encontrado");
+    if (!Number.isInteger(priority) || priority < 1 || priority > 5) {
+      throw new Error("A prioridade precisa estar entre 1 e 5.");
+    }
+    c.priority = priority;
+    c.updatedAt = nowIso();
+    save(s);
+    return c;
+  },
   async updateContentMastery(id: string, mastery: string, confidence?: number) {
     const s = load();
     const c = s.contents.find((x) => x.id === id);

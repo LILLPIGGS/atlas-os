@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   saveContentNotes: vi.fn(),
   updateContentMastery: vi.fn(),
   updateContent: vi.fn(),
+  updateContentPriority: vi.fn(),
 }));
 vi.mock("@/services/api", () => ({ api }));
 vi.mock("@/components/VisualEditor", () => ({
@@ -59,6 +60,7 @@ function renderAt(path = "/study/c1") {
     <ToastProvider>
       <MemoryRouter initialEntries={[path]}>
         <Link to="/study/c2">ir para outro</Link>
+        <Link to="/study/c1">voltar à primeira anotação</Link>
         <Link to="/units/u1">menu lateral</Link>
         <Where />
         <Routes>
@@ -88,6 +90,7 @@ beforeEach(() => {
   api.listRelatedMaterials.mockResolvedValue({ exerciseIds: [], flashcardIds: [], mindMaps: [] });
   api.listDoubts.mockResolvedValue([]);
   api.saveContentNotes.mockImplementation(async (id: string) => asContent(rows[id]));
+  api.updateContentPriority.mockImplementation(async (id: string, priority: number) => asContent(rows[id], { priority }));
 });
 afterEach(() => vi.useRealTimers());
 
@@ -98,6 +101,57 @@ async function openC1() {
 }
 
 describe("ContentPage — salvamento das anotações (ATL-050)", () => {
+  it("mudar a prioridade não regrava anotações de uma revisão anterior", async () => {
+    let release!: () => void;
+    const firstWrite = new Promise<void>((resolve) => { release = resolve; });
+    api.saveContentNotes.mockImplementationOnce(() => firstWrite);
+    api.updateContent.mockResolvedValue(asContent(rows.c1));
+    await openC1();
+    type("<p>primeira edição</p>");
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    fireEvent.change(screen.getAllByRole("spinbutton")[1], { target: { value: "5" } });
+    await settle();
+    type("<p>edição durante a mudança de prioridade</p>");
+    release();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(api.updateContentPriority).toHaveBeenCalledWith("c1", 5);
+    expect(api.updateContent).not.toHaveBeenCalled();
+    expect(notesSaved().at(-1)).toEqual(["c1", "<p>edição durante a mudança de prioridade</p>"]);
+  });
+
+  it("uma mudança tardia de domínio não substitui o conteúdo de destino", async () => {
+    let release!: (content: unknown) => void;
+    api.updateContentMastery.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    await openC1();
+    fireEvent.change(screen.getByDisplayValue("Em estudo"), { target: { value: "understood" } });
+    fireEvent.click(screen.getByRole("link", { name: "ir para outro" }));
+    await screen.findByRole("heading", { name: "Polaridade" });
+    await act(async () => { release(asContent(rows.c1, { mastery: "understood" })); });
+    expect(screen.getByRole("heading", { name: "Polaridade" })).toBeInTheDocument();
+    expect(editor().value).toBe("<p>original c2</p>");
+  });
+
+  it("reusa a fila se a mesma anotação for reaberta durante uma gravação", async () => {
+    let release!: () => void;
+    const firstWrite = new Promise<void>((resolve) => { release = resolve; });
+    api.saveContentNotes.mockImplementationOnce(() => firstWrite);
+    await openC1();
+    type("<p>primeira revisão</p>");
+    fireEvent.click(screen.getByRole("link", { name: "menu lateral" }));
+    await settle();
+    fireEvent.click(screen.getByRole("link", { name: "voltar à primeira anotação" }));
+    await screen.findByRole("heading", { name: "Eletronegatividade" });
+    const restoredText = editor().value;
+    type("<p>segunda revisão</p>");
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    const beforeRelease = notesSaved();
+    release();
+    await settle();
+    expect(restoredText).toBe("<p>primeira revisão</p>");
+    expect(beforeRelease).toEqual([["c1", "<p>primeira revisão</p>"]]);
+    expect(notesSaved()).toEqual([["c1", "<p>primeira revisão</p>"], ["c1", "<p>segunda revisão</p>"]]);
+  });
+
   it("falha na gravação automática mostra o erro e 'Tentar novamente' grava", async () => {
     api.saveContentNotes.mockRejectedValueOnce(new Error("disk I/O error"));
     await openC1();
