@@ -70,3 +70,46 @@ Aí o botão do Atlas passa a funcionar.
 
 - Nunca coloque `atlas.key` no chat nem no Git.
 - Só no secret do GitHub Actions.
+
+## Validação da atualização assinada (0.5.8 → 0.5.9) sem a chave de produção
+
+A chave de produção (`atlas.key`) só existe no secret do GitHub Actions e na máquina do usuário. Ela **não** é usada
+em testes locais. A cadeia de verificação (manifesto → download → assinatura minisign → instalador → dados
+preservados) é validada com um **par de chaves descartável** e um **identificador isolado**, sem tocar no
+`tauri.conf.json` versionado:
+
+1. `npx tauri signer generate --ci -p "" -w <temp>\test.key` (e um segundo par, `other.key`, para o caso de
+   assinatura inválida). Os arquivos ficam fora do repositório.
+2. Overlay de configuração (`--config overlay.json`, também fora do repositório): `identifier`
+   `com.atlas.pls.<teste>`, `productName` próprio (instala em outra pasta), `bundle.targets: ["nsis"]`, `pubkey` de
+   teste, endpoint `http://127.0.0.1:8765/latest.json` e `dangerousInsecureTransportProtocol: true` (só no overlay
+   de teste; **nunca** no arquivo versionado).
+3. Build "novo": `TAURI_SIGNING_PRIVATE_KEY=<temp>\test.key npx tauri build --bundles nsis --config overlay59.json`.
+   Gera `…_0.5.9_x64-setup.exe` e `.sig`.
+4. Manifesto: `scripts/generate-latest-json.ps1 -BundleDir … -OutputPath …` (o mesmo script do workflow) e
+   troca da URL para o servidor local.
+5. Build "antigo": mesmo overlay com `"version": "0.5.8"` e `--no-bundle`.
+6. Servidor estático local (127.0.0.1) e o 0.5.8 aberto num perfil descartável. Casos: sem rede, manifesto
+   inválido, versão mais antiga, mesma versão, assinatura de outra chave, instalador adulterado com a
+   assinatura original e, por fim, atualização válida, conferindo depois que o 0.5.9 instalado abre com os
+   mesmos dados.
+
+O resultado da última execução está em `TESTING.md` §5. Os artefatos de teste **não** são publicados e não
+servem como release.
+
+### Distribuição de teste controlada (Cursor, com autorização do usuário)
+
+Para validar com a chave **de produção** antes da release pública:
+
+1. Rodar o workflow **Release** por `workflow_dispatch` só depois da autorização do usuário. Hoje o workflow
+   publica uma release normal (`softprops/action-gh-release`), e `releases/latest/download/latest.json`
+   passaria a apontar para ela. Para um teste controlado, antes de disparar: incluir `draft: true` (ou
+   `prerelease: true`) no passo de publicação. Uma release em rascunho ou pré-release **não** é servida por
+   `releases/latest`, então os usuários não recebem nada.
+2. Baixar do rascunho o instalador 0.5.9, o `.sig` e o `latest.json` e conferir: `version` = `0.5.9`, `notes` =
+   `Atlas 0.5.2.6`, URL com a tag `v0.5.2.6` e `.sig` igual ao do manifesto.
+3. Num Windows com o 0.5.2.5 (0.5.8) **instalado pela release oficial**, servir esse `latest.json` sem publicá-lo.
+   Como o endpoint do app instalado é fixo, o único teste real sem publicar é instalar o 0.5.9 do rascunho por
+   cima (mesmo identificador `com.atlas.pls`) e conferir que os dados continuam lá. O botão **Atualizar** só pode
+   ser validado de ponta a ponta com a chave de produção depois que a release deixar de ser rascunho.
+4. Publicar (tirar do rascunho) é decisão do usuário.

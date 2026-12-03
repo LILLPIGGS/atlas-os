@@ -6,6 +6,70 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-03 — Claude → Codex (depois Cursor) · correções pós-auditoria da 0.5.2.6
+
+**Classificação: Pronto para nova auditoria, com ressalvas.** Não está pronto para distribuição. Os bloqueios da
+auditoria foram tratados com reprodução antes da correção e teste de regressão. ATL-050, 052, 053 e 054 foram
+conferidos no app desktop de teste. Ressalvas: (1) a atualização assinada foi validada de ponta a ponta só com
+**chaves descartáveis**; falta o teste com a chave de produção, que só existe no GitHub Actions. (2) ATL-038 não
+rodou no acervo afetado (sem cópia autorizada). (3) 16 passos do §4c continuam não executados. (4) ATL-051 só tem
+evidência automatizada.
+
+- Pasta principal, `main`, sem worktree, push, tag ou release. Versão pública 0.5.2.6 / semver 0.5.9 mantidos.
+  Commits da auditoria do Codex preservados. `latest.json` e `sig.txt` fora dos commits.
+- **Commits:** `edd1f9a` ATL-050 · `50a01c5` ATL-053 · `ad7fa1d` ATL-052 · `30dc9d9` ATL-051 (migração 011) ·
+  `e170a36` ATL-038 (diagnóstico somente leitura) · `6033cef` ATL-054 · e o commit de documentação.
+- **ATL-050:** fila de gravação com revisões, rascunho local com Restaurar/Descartar, guarda de fechamento da
+  janela (`core:window:allow-destroy`), estados visíveis e "Tentar novamente". O host recusa gravar notas sem linha
+  afetada. Causa adicional encontrada: respostas de domínio/prioridade/confiança/desfazer sobrescreviam o texto
+  ainda não gravado.
+- **ATL-051:** `session_id` nas tentativas e revisões; o histórico avulso não conta de novo os erros de sessão.
+- **ATL-052:** exibição exato/fração/aproximado coerente e limites de trabalho e tempo (integral, somatório,
+  simplificação). As 53 calculadoras foram mantidas e nenhuma nova foi adicionada.
+- **ATL-053:** palavras de pedido e marcadores de assunto fora da consulta; limiares de relevância inalterados.
+- **ATL-038:** `get_academic_integrity_report` com `PRAGMA query_only`, e seção "Integridade acadêmica" no Diagnóstico.
+  Nenhuma correção automática. Passo a passo para rodar numa cópia em `BUGS.md`.
+- **ATL-054 (novo, P3):** encontrado no teste de atualização. `latest.json` corrompido aparecia como "erro
+  inesperado". Corrigido com as mensagens reais do plugin.
+- **Atualizador:** chaves geradas com `tauri signer generate`, overlay de configuração fora do repositório,
+  instalador NSIS 0.5.9 assinado, manifesto pelo próprio `generate-latest-json.ps1`, servidor 127.0.0.1. Todos os
+  casos pedidos foram cobertos; a assinatura de outra chave e o instalador adulterado foram **recusados** após o download.
+  A atualização válida instalou e reabriu como 0.5.9 com os mesmos dados. Procedimento e roteiro para o Cursor
+  (rascunho/pré-release, sem release pública) em `docs/UPDATES.md`.
+- **Arquivos:** `src/domain/noteSaveQueue.ts`, `src/lib/pendingSaves.ts`, `src/lib/closeGuard.ts`, `src/main.tsx`,
+  `src/features/study/ContentPage.tsx`, `src-tauri/capabilities/default.json`, `commands/academic.rs`,
+  `browserStore.ts`; `ptText.ts`; `calc/number.ts`, `calc/symbolic.ts`, `catalog/custom.ts`, `formula.ts`;
+  `migrations/011_session_origin.sql`, `migrate.rs`, `exercises.rs`, `flashcards.rs`, `study.rs`;
+  `commands/integrity.rs`, `AcademicIntegritySection.tsx`, `DiagnosticsPanel.tsx`, `api.ts`; `updateStatus.ts`.
+  Mais os testes e a documentação (`BUGS.md`, `TESTING.md`, `CHANGELOG.md`, `docs/UPDATES.md`, `STUDY_FLOW.md`,
+  `DATABASE.md`, `IATLAS.md`).
+
+**Automação (`6033cef`):** Vitest 413/413 (46 arquivos; base 365) · `cargo test --locked` 80/80 (base 71) ·
+`tsc` sem erros · build frontend OK · `cargo check` OK · Clippy com os 3 avisos preexistentes · build desktop de
+release OK. Nenhum teste removido ou enfraquecido. Regressões vigiadas (ATL-002, 017, 038, 040, 042–049) passam;
+ATL-046 continua coberto por `ChatPanel.regression.test.tsx`.
+
+**App real:** `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6 pos-auditoria.exe` (`6033cef`, SHA-256
+`c4abc042bf3819b5ea0ccaf6384340951e0863df089a1f1c2e65e51d4429928d`, perfil `com.atlas.pls.val0526r2`). Os demais
+binários e o método (CDP, `WM_CLOSE`, PDF sintético) estão em `TESTING.md` §5. 11 passos aprovados, nenhum reprovado.
+
+**Riscos e pontos para revisão (Codex):**
+- `closeGuard`: o fechamento espera no máximo 10 s; se a gravação travar, o usuário decide. Conferir a mensagem.
+- `withLocalNotes`: confirmar que nenhum outro caminho de `setContent` ignora a fila (cobri domínio, prioridade, confiança,
+  desfazer e início do estudo).
+- `LIMITS` em `symbolic.ts`: limites conservadores; verificar se algum caso legítimo do catálogo passa perto.
+- Migração 011 é aditiva; o histórico antigo fica `NULL` (= avulso), que é a semântica anterior.
+- O teste de atualização usa `dangerousInsecureTransportProtocol` **só** no overlay de teste; confirmar que o
+  `tauri.conf.json` versionado não mudou (`git diff 697e738 -- src-tauri/tauri.conf.json` deve vir vazio).
+- Restos de teste fora do repositório: o app "Atlas Teste Updater" continua instalado em `%LOCALAPPDATA%` (pode
+  ser removido em Configurações do Windows › Aplicativos), além dos perfis `%APPDATA%\com.atlas.pls.upd0526r2` e
+  `com.atlas.pls.val0526r2`, ambos só com dados sintéticos.
+
+**Cursor:** depois do Codex, executar a distribuição de teste controlada descrita em `docs/UPDATES.md` (rascunho ou
+pré-release, com autorização do usuário) e os passos §4c pendentes. Publicar é decisão do usuário.
+
+---
+
 ## 2026-12-03 — Codex → Cursor · auditoria independente da 0.5.2.6
 
 **Parecer: BLOQUEADA para distribuição.** A troca de assistente misturava históricos (ATL-046, P0, reproduzido

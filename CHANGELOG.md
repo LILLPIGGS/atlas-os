@@ -5,6 +5,23 @@
 **Estado:** implementada na `main` local, testada por testes automatizados, **não validada no app real e não publicada**.
 Instalador Tauri (semver interno): **0.5.9**. A interface mostra 0.5.2.6. Decisões técnicas: `docs/STUDY_FLOW.md`.
 
+### Correções pós-auditoria independente (2026-12-03)
+- **Anotações (ATL-050):** o salvamento automático passou a usar uma fila com revisões: uma gravação por vez, sempre
+  com o texto mais recente, e "Salvo" só depois da confirmação do banco. Mudar domínio, prioridade ou confiança não
+  desfaz mais o texto digitado. Cada edição fica num rascunho local até ser gravada. Ao reabrir, o Atlas oferece
+  "Restaurar" ou "Descartar". Fechar a janela espera as gravações pendentes. Se uma falhar, o Atlas pergunta antes de
+  fechar. A falha aparece como "Não foi possível salvar." com "Tentar novamente", e gravar num conteúdo que foi para
+  a Lixeira dá erro em vez de "Salvo".
+- **Sessões simultâneas (ATL-051):** um erro dado numa sessão não bloqueia mais o domínio de outro conteúdo que
+  compartilha o mesmo material. As respostas registram a sessão de origem (migração 011).
+- **Cálculos (ATL-052):** valor arredondado não aparece mais como exato. Frações mostram também o decimal, e
+  resultados aproximados mostram "≈". Integrais, somatórios e simplificações têm limites de trabalho e de tempo,
+  com mensagem clara, e não travam mais a interface. As 53 calculadoras foram mantidas.
+- **IATLAS e PDFs (ATL-053):** pedidos como "Busque no meu PDF a frase sobre …" passaram a encontrar o trecho. As
+  palavras do pedido não contam mais como assunto da busca. Os limiares de relevância não mudaram.
+- **Integridade acadêmica (ATL-038):** novo diagnóstico somente leitura em Configurações › Diagnóstico. Ele lista
+  conteúdos fora da unidade, materiais ligados a outra disciplina e relações quebradas, sem alterar nada.
+
 ### Atualizações
 - A tela de Atualizações mostrava **0.5.2.2** com o 0.5.2.5 instalado e dizia que essa era a versão mais recente.
   Causa: `get_app_version` (Rust) devolvia um texto fixo. Agora a versão vem do executável em todo o app.

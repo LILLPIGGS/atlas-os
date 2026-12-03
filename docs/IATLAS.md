@@ -55,6 +55,16 @@ prefixo, só documentos fora da Lixeira, filtro opcional por disciplina. Somente
 3. Dizer quando não encontrou, em vez de responder com o material "mais parecido" de outro assunto.
 4. Modelos pesados (embeddings neurais, LLM local) exigem apresentar impacto (download, RAM, CPU) e autorização.
 
+## Pedidos de busca em PDF (ATL-053, 0.5.2.6)
+
+`ptText.topicTerms` ignora as palavras de pedido ("busque", "procure", "encontre", "localize", "pesquise", "pdf",
+"pdfs" e flexões). Quando a pergunta tem uma fonte ou um verbo de busca seguido de um marcador de assunto
+("sobre", "acerca de", "a respeito de", "que fala/trata/menciona/aborda/explica"), só o que vem depois do
+marcador é assunto. Antes, "Busque no meu PDF a frase sobre polaridade sintetica" virava a consulta
+`busqu pdf fras polar sintet`. Os termos do pedido não existem no PDF e derrubavam a cobertura abaixo de
+`MIN_COVERAGE` (0,5). Os limiares de `retrieval.ts` **não** mudaram. Sem assunto depois do marcador, a IATLAS
+continua sem responder com o material (não inventa). Testes: `src/ai/iatlas/atl053.pdfQuery.test.ts`.
+
 ## Limitações conhecidas (0.5.2.5)
 
 - **Busca por palavras, não por significado:** sinônimos que não aparecem nos materiais não são encontrados

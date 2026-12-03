@@ -109,6 +109,22 @@ Vitest: 313 testes em 39 arquivos; Rust: 67 testes. Todos passando em 2026-12-02
 | `src/domain/calc/catalog.test.ts` | Ida e volta de **todas** as incógnitas das 34 fórmulas; unidades; entradas inválidas; busca; calculadoras próprias (integrais, pH, massa molar, código de cores, conversões…) | — |
 | `src/features/tools/CalculationsPage.test.tsx` | Busca por fórmula, filtro, incógnita, unidades, resultado exato/aproximado, erro acessível, rótulos dinâmicos | — |
 
+## 3c. Inventário — correções pós-auditoria da 0.5.2.6
+
+Vitest: 413 testes em 46 arquivos; Rust: 80 testes. Todos passando em 2026-12-03 (`main` local, `6033cef`).
+
+| Arquivo | Cobre | Bugs |
+|---|---|---|
+| `src/domain/noteSaveQueue.test.ts` | Uma gravação por vez com o texto mais recente, revisões, rascunho apagado só após confirmação, falha sem "salvo", `flush` rejeita | ATL-050 |
+| `src/features/study/ContentPage.autosave.test.tsx` | Domínio/prioridade não desfazem o texto, sair da página grava, falha → alerta e "Tentar novamente", recuperação de rascunho, sem rejeição não tratada | ATL-050 |
+| `src/lib/closeGuard.test.ts` | Fechar a janela espera gravações; falha pergunta antes de fechar; cancelar mantém a janela | ATL-050 |
+| `commands::academic` (Rust) `atl050_*` | Gravar notas num conteúdo inexistente ou na Lixeira é erro | ATL-050 |
+| `commands::study` (Rust) `atl051_*`, `migration_011_*` | Erro da sessão A não bloqueia o Dominado da sessão B com material compartilhado; histórico avulso continua valendo; migração preserva registros | ATL-051 |
+| `src/domain/calc/atl052.test.ts` | Arredondado nunca "Exato"; fração com decimal; limites de integral, somatório e simplificação em tempo limitado | ATL-052 |
+| `src/ai/iatlas/atl053.pdfQuery.test.ts` | Pedido em linguagem natural encontra e cita o PDF; sem assunto não responde; "frase" como assunto real | ATL-053 |
+| `commands::integrity` (Rust), `src/features/settings/AcademicIntegritySection.test.tsx` | Diagnóstico aponta os casos, não escreve nada, escrita normal depois | ATL-038 |
+| `src/features/updates/updateStatus.test.ts` | Mensagens reais do plugin (decodificação, chave diferente, assinatura inválida, manifesto inacessível) | ATL-054 |
+
 ## 4. Validação manual no aplicativo (obrigatória para marcar "Validado")
 
 Rode o app com **identificador isolado**. Assim o banco, as cópias de PDF, os backups e o armazenamento do WebView
@@ -204,7 +220,7 @@ são a informação mais valiosa desta validação: elas mostram o que o acervo 
 
 ## 4c. Roteiro manual — 0.5.2.6
 
-Use o executável `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6.exe` (identificador isolado `com.atlas.pls.test`)
+Use o executável `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6 pos-auditoria.exe` (identificador isolado `com.atlas.pls.val0526r2`, `6033cef`)
 com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou e tire um print quando falhar.
 
 | # | Ação | Esperado | Bugs |
@@ -229,6 +245,13 @@ com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou 
 | 18 | Massa molar de `CuSO4·5H2O`; pH de [H⁺] = 1e-3 | ≈ 249,68 g/mol; pH 3, ácida | — |
 | 19 | Importar `docs/examples/atlas-ai-v1-relacoes.json` (Central de IA › Importar) numa unidade de teste | Conteúdos, exercícios, flashcards e mapa criados e relacionados entre si | — |
 | 20 | Processar dois PDFs seguidos na Biblioteca | O segundo não recebe "Outro PDF ainda está sendo extraído" quando o primeiro já terminou | ATL-039 |
+| 21 | Num conteúdo, digitar e fechar a janela no X em seguida; reabrir | O texto digitado está lá | ATL-050 |
+| 22 | Digitar e mudar o estado de aprendizado ou a prioridade | O texto continua; "Salvo às…" só depois de gravar | ATL-050 |
+| 23 | Com um conteúdo aberto, mandá-lo para a Lixeira por outra tela e digitar | "Não foi possível salvar." + "Tentar novamente"; nunca "Salvo". Restaurar da Lixeira e tentar de novo grava | ATL-050 |
+| 24 | Digitar e encerrar o Atlas pelo Gerenciador de Tarefas; reabrir o conteúdo | Aviso de rascunho com "Restaurar"/"Descartar"; Restaurar grava | ATL-050 |
+| 25 | IATLAS: "Busque no meu PDF a frase sobre <tema do PDF>"; depois um tema que não está no PDF | Responde com o trecho e a página; para o tema ausente diz que não encontrou | ATL-053 |
+| 26 | Cálculos: somatório com 1 000 000 termos de uma expressão longa | Recusa na hora, com o máximo de termos sugerido; a interface não trava | ATL-052 |
+| 27 | Configurações › Diagnóstico › "Verificar integridade" | Relatório sem alterar nada; casos ambíguos pedem decisão | ATL-038 |
 
 ## 5. Resultados registrados
 
@@ -239,6 +262,66 @@ com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou 
 | 2026-12-02 | `claude/iatlas-0525` sobre `3e37d74` (0.5.2.5) | Claude | Vitest 128/128 (23 arquivos) · Rust 37/37 · `tsc` sem erros · Clippy sem avisos novos | **Não executado** (roteiro §6 pendente) |
 | 2026-12-02 | `main` local (0.5.2.6) | Claude | Vitest 313/313 (39 arquivos) · Rust 67/67 · `tsc` sem erros · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiro §4c pendente) |
 | 2026-12-03 | `main` local a partir de `154d2ab` | Codex | Vitest 365/365 (40 arquivos) · Rust 71/71 · TypeScript, build frontend e Cargo check OK · Clippy 3 avisos preexistentes | **Parcial**, perfil descartável e PDF sintético. Indexação e histórico persistiram após reinício. Consulta curta com citação passou e pergunta longa reproduziu ATL-053. |
+| 2026-12-03 | `main` local, `6033cef` (correções pós-auditoria) | Claude | Vitest 413/413 (46 arquivos) · Rust 80/80 · `tsc` sem erros · build frontend e `cargo check` OK · Clippy 3 avisos preexistentes · build desktop de release OK | **Parcial**: 11 passos do §4c aprovados (16 não executados) em app de teste, nenhum reprovado; atualização assinada 0.5.8 → 0.5.9 aprovada com chaves de teste (detalhes abaixo) |
+
+### Correções pós-auditoria da 0.5.2.6 (Claude, 2026-12-03)
+
+**Executáveis testados** (overlay de teste no `--config`; o `tauri.conf.json` versionado não muda):
+
+| Executável | Commit | Identificador | SHA-256 |
+|---|---|---|---|
+| `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6 pos-auditoria.exe` (final, 0.5.9 / UI 0.5.2.6) | `6033cef` | `com.atlas.pls.val0526r2` | `c4abc042bf3819b5ea0ccaf6384340951e0863df089a1f1c2e65e51d4429928d` |
+| `%LOCALAPPDATA%\Atlas Teste Updater\atlas.exe` (instalado pela atualização, 0.5.9) | `e170a36` | `com.atlas.pls.upd0526r2` | `35f1f597e9250686ce8d6e6696e969c3d9cd21bd5091acb626fee8529628566` |
+| Instalador de teste `…_0.5.9_x64-setup.exe` (assinado com chave descartável) | `e170a36` | `com.atlas.pls.upd0526r2` | `1ffecddcbb6858e3e441efc67c731075e576deefdb7358cbddb934238c9afe2b` |
+| App antigo de teste (0.5.8, `--no-bundle`) | `e170a36` | `com.atlas.pls.upd0526r2` | `b974dbc99ab7c977cf62ee6f3581da6f32d4ccba6962b9e6cea7312df58ab06d` |
+
+Os dois executáveis 0.5.9 diferem apenas em 3 bytes do marcador de tipo de pacote (`UNK` → `NSS`), que o Tauri grava ao
+empacotar. Os executáveis de teste usam a chave pública **de teste** e o endpoint `http://127.0.0.1:8765/latest.json`:
+não consultam o GitHub nem aceitam instaladores assinados com a chave de produção.
+
+**Método:** perfis novos e descartáveis; interface controlada pelo WebView2 (CDP local); digitação real
+(`Input.insertText`); fechamento real da janela por `WM_CLOSE` (o mesmo do botão X); queda simulada por `taskkill /F`
+**só do PID de teste**. PDF sintético gerado no teste. Sem banco, documentos ou chaves reais. O Atlas instalado do
+usuário ficou aberto e intocado o tempo todo. Durante a rodada o usuário também usou a janela de teste (conversa
+"Olá" na Central de IA), o que não afetou os resultados.
+
+**Atualização assinada 0.5.8 → 0.5.9 (chaves descartáveis, servidor local, botões reais do painel):**
+
+| Caso | Resultado |
+|---|---|
+| Manifesto gerado por `scripts/generate-latest-json.ps1` a partir do instalador real | Aprovado: `version` 0.5.9, `notes` "Atlas 0.5.2.6", tag `v0.5.2.6`, assinatura do `.sig` |
+| Manifesto corrompido | Aprovado: recusado, sem download. Mensagem corrigida em ATL-054 e conferida no executável final |
+| Versão mais antiga (0.5.7) / mesma versão (0.5.8) | Aprovado: "Você está atualizado." |
+| Sem rede (servidor parado) | Aprovado: "Não foi possível verificar…" (o plugin dá a mesma mensagem para qualquer falha do endpoint) |
+| Assinatura de outra chave | Aprovado: baixou e **recusou** ("signature was created with a different key"); nada instalado |
+| Instalador adulterado com a assinatura original | Aprovado: **recusado** ("signature verification failed"); nada instalado |
+| Atualização válida | Aprovado: baixou, verificou, instalou (NSIS passivo), reabriu como 0.5.9 |
+| Dados preservados | Aprovado: mesmo conteúdo (mesmo ID), mesma unidade e anotação de marcação intacta |
+| Chave de **produção** | **Não executado**: só existe no GitHub Actions. Procedimento para o Cursor em `docs/UPDATES.md` |
+
+**§4c** (A = Aprovado, R = Reprovado, NE = Não executado, B = Bloqueado):
+
+| # | Estado | Evidência |
+|---|---|---|
+| 1 | A (executável de teste) | Painel mostrou a versão pública e todos os casos acima. O executável oficial instalado não foi usado |
+| 2 | A | A unidade lista o conteúdo; 3 conteúdos e 1 unidade sem problemas no diagnóstico |
+| 3 | NE | Nenhuma unidade vazia no perfil de teste (substituído pelo passo 27) |
+| 4–8 | NE | Dúvidas no editor não exercitadas nesta rodada |
+| 9 | NE | — |
+| 10–14 | NE | Sessões não exercitadas no app nesta rodada (cobertas pelos testes Rust e de interface) |
+| 15 | NE | — |
+| 16 | A | ∫x² de 0 a 3 = 9 "Exato"; ∫exp(−x²) de 0 a 1 ≈ 0,746824133 "Aproximado" |
+| 17 | A | "doze" → alerta "Símbolo desconhecido" sem travar |
+| 18 | NE | — |
+| 19 | A | Exemplo colado → prévia pediu destino → disciplina escolhida → 2 conteúdos, 2 exercícios, 1 flashcard e 1 mapa ligados aos conteúdos; diagnóstico continuou limpo |
+| 20 | NE | Um PDF só |
+| 21 | A | Fechar no X 2–4 ms depois de digitar (status "Alterações não salvas"); ao reabrir o texto estava gravado. Repetido no executável final |
+| 22 | NE | No app, só edições rápidas (banco = tela, rascunho limpo); a troca de domínio está coberta por `ContentPage.autosave.test.tsx` |
+| 23 | A | "Não foi possível salvar." + "Tentar novamente", rascunho guardado, nunca "Salvo"; restaurar + tentar de novo gravou |
+| 24 | A | Rascunho sobreviveu ao `taskkill /F`; "Restaurar" gravou e limpou o rascunho |
+| 25 | A | Resposta com o trecho e "PDF sintético ATL-053 (p. 1)"; tema ausente → "Não encontrei nos seus materiais…" |
+| 26 | A | Recusa imediata com o máximo sugerido (285.714 termos) |
+| 27 | A | "Nenhum problema encontrado"; gravações normais em seguida |
 
 ### Auditoria independente da 0.5.2.6
 

@@ -15,6 +15,13 @@ Cálculos. Os problemas ficam em [`BUGS.md`](../BUGS.md); os roteiros de teste, 
 Motivos: o domínio não pode ser "ganho" por uma sessão parcial; um erro em outra tela durante uma sessão longa
 invalida o "tudo certo". As regras ficam no host para que a interface e a importação não divirjam.
 
+**Origem das respostas (ATL-051, migração 011).** `exercise_attempts.session_id` e `flashcard_reviews.session_id`
+guardam a sessão que gerou o registro (NULL para respostas avulsas e para o histórico anterior à migração).
+`errors_since` conta os erros de sessão pela tabela `study_session_answers` (o conteúdo da **sessão**). Do histórico,
+conta só os registros avulsos (`session_id IS NULL`) ligados pelo vínculo direto. Antes, um material compartilhado
+entre dois conteúdos tinha o erro de uma sessão contado de novo pelo vínculo direto, e isso impedia o **Dominado**
+de outro conteúdo numa sessão simultânea.
+
 ## 2. Sessões (`/study/session`)
 
 - URL: `?kind=exercises|flashcards&content=ID` (ou `&deck=ID`, ou `&due=all` para a revisão de flashcards).
@@ -71,8 +78,35 @@ invalida o "tudo certo". As regras ficam no host para que a interface e a import
   primitiva é conferida derivando o resultado em pontos de amostra; se não confere ou não há regra, a ferramenta diz
   que não é suportado. A integral definida usa a primitiva quando ela concorda com Simpson adaptativo; senão, só o valor
   numérico, marcado como aproximado. Singularidades no intervalo são detectadas por amostragem e recusadas.
-- **Somatório:** no máximo 10⁶ termos.
+- **Somatório:** no máximo 10⁶ termos e, no total, 10⁷ nós avaliados (termos × tamanho da expressão). Acima disso,
+  a ferramenta recusa e informa quantos termos cabem.
+- **Exibição (ATL-052):** `displayValue`/`texValue` (`number.ts`). Exato mostra o valor completo (até 15 algarismos,
+  sem ruído de ponto flutuante). Fração mostra `p/q ≈ decimal`. Aproximado sempre leva `≈`. Um valor só é exato
+  se o decimal mostrado for o próprio valor (tolerância de ruído 1e-13 relativo). Uma fração só vale até 32 ulps
+  de distância.
+- **Limites computacionais (`LIMITS` em `symbolic.ts`):** 200 mil avaliações por integral numérica; 4 s de teto
+  por operação; `simplify` completo até 300 nós (acima disso, `simplifyCore`, mais rápido e previsível); resultado
+  simbólico com mais de 3 000 nós é recusado. A derivada informa quando a simplificação foi parcial.
 - **Arquitetura:** `FormulaCalc` (variáveis + um `Solver` por incógnita, com TeX `@id` para a substituição) e
   `CustomCalc` (campos + `compute`). A interface é gerada a partir das definições; para adicionar uma calculadora basta
   incluí-la no catálogo (`catalog/formulas.ts` ou `catalog/custom.ts`). O teste de catálogo verifica automaticamente que
   todas as incógnitas de cada fórmula são consistentes entre si (ida e volta).
+
+## 7. Salvamento das anotações (ATL-050)
+
+- **Fila por conteúdo** (`src/domain/noteSaveQueue.ts`): cada edição aumenta `revision`. Só uma gravação roda por
+  vez, sempre com o retrato mais recente. Edições feitas durante a gravação geram outra gravação logo depois.
+  `savedRevision` só avança quando o host confirma. O debounce é de 700 ms; `flush()` grava na hora e rejeita
+  em caso de falha.
+- **Rascunho local** (`localStorage`, chave `atlas.noteDraft.<id>`): escrito a cada edição e apagado só depois
+  da confirmação da última revisão. Ao abrir um conteúdo com rascunho diferente do banco, a página oferece
+  **Restaurar** ou **Descartar**. Descartar pede confirmação, e nada é descartado em silêncio.
+- **Respostas do servidor** (domínio, prioridade, confiança, desfazer) não sobrescrevem o texto em edição. A página
+  reaplica os campos da fila sobre a resposta (`withLocalNotes`).
+- **Saída**: trocar de conteúdo ou de rota grava antes, e uma falha vira aviso. Fechar a janela
+  (`src/lib/closeGuard.ts`, registrado em `main.tsx`) aguarda as gravações pendentes (`src/lib/pendingSaves.ts`,
+  até 10 s). Se alguma falhar, o Atlas pergunta se quer fechar mesmo assim, e o rascunho local continua
+  guardado. A permissão `core:window:allow-destroy` é necessária para fechar depois da espera.
+- **Estados visíveis** (`role=status`): "Salvando…", "Alterações não salvas", "Salvo às HH:mm". Em falha, a página
+  mostra `role=alert` "Não foi possível salvar." com **Tentar novamente**. O host recusa gravar num conteúdo
+  inexistente ou na Lixeira (`save_content_notes` com 0 linhas → erro).

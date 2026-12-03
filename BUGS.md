@@ -9,12 +9,23 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
+## Correções pós-auditoria — 0.5.2.6 (2026-12-03, `main` local, Claude)
+
+**Pronto para nova auditoria, com ressalvas.** Não está pronto para distribuição. ATL-050, ATL-051, ATL-052 e ATL-053
+foram reproduzidos antes da correção, corrigidos com testes de regressão e, exceto ATL-051, conferidos no aplicativo
+desktop de teste em perfil descartável. ATL-054 surgiu no teste de atualização assinada e foi corrigido. ATL-038
+ganhou um diagnóstico somente leitura, que ainda precisa rodar numa cópia autorizada do acervo afetado. Nenhuma
+correção automática foi feita. A atualização 0.5.8 → 0.5.9 foi validada de ponta a ponta com **chaves de teste**.
+Falta a validação com a chave de produção (só no GitHub Actions). Detalhes em [`TESTING.md`](TESTING.md#5-resultados-registrados)
+e na seção "Correções pós-auditoria" abaixo.
+
 ## Estado da auditoria independente — 0.5.2.6 (2026-12-03, `main` local)
 
-**Bloqueada para distribuição.** A rodada independente confirmou o mecanismo de ATL-038 em SQLite de teste e
-fechou novas entradas pelo CRUD. A correspondência com o acervo afetado segue pendente. ATL-046 foi corrigido
-com regressões simuladas. ATL-050 e a atualização assinada de ponta a ponta seguem pendentes. Veja os testes e
-o smoke parcial em [`TESTING.md`](TESTING.md#5-resultados-registrados) e os achados ATL-042 a ATL-053 abaixo.
+**Bloqueada para distribuição** (situação antes das correções acima). A rodada independente confirmou o
+mecanismo de ATL-038 em SQLite de teste e fechou novas entradas pelo CRUD. A correspondência com o acervo afetado
+segue pendente. ATL-046 foi corrigido com regressões simuladas. ATL-050 e a atualização assinada de ponta a ponta
+seguiam pendentes. Veja os testes e o smoke parcial em [`TESTING.md`](TESTING.md#5-resultados-registrados) e os
+achados ATL-042 a ATL-053 abaixo.
 
 ## Registro da implementação — 0.5.2.6 Study Flow & Stability (2026-12-02, `main` local, sem push)
 
@@ -118,7 +129,7 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-035 | P1 | Confirmado (0.5.2.5) | HTML do editor (`<h2>`, `<p>`) aparecia como texto nas respostas | 0.5.2.5 | Corrigido (testes) |
 | ATL-036 | P0 | Confirmado (0.5.2.5) | Respostas sem relação com a pergunta (eletronegatividade × uso da vírgula) | 0.5.2.5 | Corrigido (testes) |
 | ATL-037 | P2 | Confirmado (0.5.2.5) | Sem contexto de conversa: "me dá um exemplo", "e isso tem relação com…", troca de assunto | 0.5.2.5 | Corrigido (testes) |
-| ATL-038 | P1 | Mecanismo reproduzido em SQLite de teste | Vínculo cruzado pode deixar conteúdo fora da unidade. | 0.5.2.6 | Parcial — proteção coberta por testes, falta confirmar a causa no acervo afetado |
+| ATL-038 | P1 | Mecanismo reproduzido em SQLite de teste | Vínculo cruzado pode deixar conteúdo fora da unidade. | 0.5.2.6 | Parcial: proteção coberta por testes; diagnóstico somente leitura disponível (`e170a36`); falta rodá-lo no acervo afetado |
 | ATL-039 | P2 | Confirmado (0.5.2.6) | Extrator de PDF mantinha a trava ao entregar o resultado: falso "Outro PDF ainda está sendo extraído" (teste intermitente) | 0.5.2.6 | Corrigido (testes) |
 | ATL-040 | P2 | Confirmado (0.5.2.6) | Remover a marcação de uma dúvida removia também as marcas de outras dúvidas sobrepostas | 0.5.2.6 | Corrigido (testes) |
 | ATL-041 | P2 | Confirmado (0.5.2.6) | Atualizações: falha de rede/manifesto virava instrução de chave de assinatura; "mais recente" mostrado sem resposta do verificador | 0.5.2.6 | Corrigido (testes) |
@@ -130,10 +141,11 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-047 | P1 | Confirmado (navegador) | PDF do IndexedDB chamava leitura exclusiva do desktop. Perfil vazio quebrava a carga e a busca podia citar material removido. | 0.5.2.6 | Corrigido (testes) |
 | ATL-048 | P1 | Confirmado (auditoria 0.5.2.6) | Prévia antiga seguia aplicável ao editar o JSON e a rejeição do host ficava sem tratamento. | 0.5.2.6 | Corrigido (testes) |
 | ATL-049 | P1 | Confirmado (navegador) | Importador declarava sucesso após descartar referências locais e relações. | 0.5.2.6 | Corrigido (testes), importação relacional restrita ao desktop |
-| ATL-050 | P1 | Confirmado por inspeção | Autosave tem janela de 700 ms antes da escrita e rejeição sem tratamento na tarefa agendada. Fechar a janela nesse intervalo pode perder edições. | Estabilização | Pendente |
-| ATL-051 | P2 | Potencial (consulta SQL) | Erro em atividade compartilhada pode bloquear a promoção de outro conteúdo em uma sessão simultânea. | Estabilização | Pendente |
-| ATL-052 | P2 | Confirmado por inspeção | Resultado arredondado a seis algarismos pode aparecer como exato. A integração não impõe orçamento global de avaliações. | Estabilização | Pendente |
-| ATL-053 | P2 | Reproduzido no aplicativo isolado | O IATLAS não encontra um PDF indexado com uma pergunta em linguagem natural, mas encontra e cita o trecho com os mesmos termos isolados. | 0.6.0 | Pendente |
+| ATL-050 | P1 | Reproduzido (testes) | Autosave tem janela de 700 ms antes da escrita e rejeição sem tratamento na tarefa agendada. Fechar a janela nesse intervalo pode perder edições. Mudar o domínio desfazia o texto em edição. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`edd1f9a`); aguarda revisão |
+| ATL-051 | P2 | Reproduzido (teste Rust) | Erro em atividade compartilhada pode bloquear a promoção de outro conteúdo em uma sessão simultânea. | 0.5.2.6 | Corrigido (testes) (`30dc9d9`) |
+| ATL-052 | P2 | Reproduzido (testes) | Resultado arredondado a seis algarismos pode aparecer como exato. A integração não impõe orçamento global de avaliações. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`ad7fa1d`) |
+| ATL-053 | P2 | Reproduzido no aplicativo isolado | O IATLAS não encontra um PDF indexado com uma pergunta em linguagem natural, mas encontra e cita o trecho com os mesmos termos isolados. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`50a01c5`) |
+| ATL-054 | P3 | Confirmado (atualização de ponta a ponta) | `latest.json` corrompido aparecia como "erro inesperado" em vez de "formato inválido" (o plugin relata "error decoding response body"). A atualização continuava recusada. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`6033cef`) |
 
 ---
 
@@ -268,6 +280,76 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
   que não encontrou material para “Busque no meu PDF a frase sobre polaridade sintetica”. Na mesma conversa,
   “polaridade sintetica” recuperou o trecho e a página 1. `knowledgeEngine.ts` e o ranqueamento textual são
   pontos de investigação. O teste observado confirma o falso negativo, sem isolar a etapa que o produz.
+
+## Correções pós-auditoria — 0.5.2.6 (2026-12-03, `main` local, sem push)
+
+Evidência de app real: build Tauri de release com overlay de teste (identificadores `com.atlas.pls.upd0526r2` e
+`com.atlas.pls.val0526r2`, chave de atualização descartável), controlado pela interface via WebView2/CDP.
+Digitação real (`Input.insertText`) e fechamento real da janela (`WM_CLOSE`, o mesmo do botão X). Sem banco ou
+chaves reais. Roteiro e resultados em `TESTING.md` §4c/§5.
+
+### ATL-050 — Anotações podiam se perder no autosave · P1 · Corrigido (testes) e conferido no app de teste
+- **Causas:** (1) o debounce de 700 ms chamava `void flushSave()` num timer; a rejeição ficava sem tratamento.
+  (2) Fechar a janela não esperava a gravação. (3) Respostas do servidor (domínio, prioridade, confiança, desfazer)
+  substituíam o conteúdo inteiro, inclusive o texto ainda não gravado, e a edição se perdia. (4) `save_content_notes`
+  respondia sucesso mesmo sem gravar nada (conteúdo na Lixeira).
+- **Correção (`edd1f9a`):** fila de gravação com revisões (`noteSaveQueue.ts`), rascunho local com Restaurar/Descartar,
+  `withLocalNotes` sobre as respostas do servidor, registro de gravações pendentes e guarda de fechamento
+  (`pendingSaves.ts`, `closeGuard.ts`, `core:window:allow-destroy`), estados "Salvando…/Alterações não
+  salvas/Salvo às…/Não foi possível salvar + Tentar novamente". O host recusa gravação sem linhas afetadas.
+- **Testes:** `noteSaveQueue.test.ts` (9), `ContentPage.autosave.test.tsx` (7; 6 falhavam antes, mais uma rejeição
+  não tratada), `closeGuard.test.ts` (5) e o teste Rust `atl050_notes_are_never_reported_saved_when_nothing_was_written`.
+- **App de teste:** edições rápidas → banco igual à tela; fechar no X 2–4 ms depois de digitar (status "Alterações
+  não salvas") → ao reabrir, o texto estava no banco (repetido no executável final); falha real (conteúdo levado à
+  Lixeira com a página aberta) → "Não foi possível salvar." + rascunho guardado, nunca "Salvo"; restaurar e
+  "Tentar novamente" → gravado; processo encerrado à força antes do debounce → rascunho sobreviveu, "Restaurar"
+  gravou e limpou o rascunho.
+
+### ATL-051 — Erro numa sessão bloqueava o domínio de outro conteúdo · P2 · Corrigido (testes)
+- **Causa:** `errors_since` somava os erros da sessão (pelo conteúdo da sessão) e o histórico avulso pelo
+  vínculo direto do material. As respostas de sessão também ficavam no histórico, e por isso um erro dado na
+  sessão do conteúdo A num material compartilhado contava de novo para o conteúdo B.
+- **Correção (`30dc9d9`):** migração 011 (`session_id` em `exercise_attempts` e `flashcard_reviews`). O histórico
+  só conta registros avulsos (`session_id IS NULL`).
+- **Testes:** 4 `atl051_*` (2 falhavam antes) e `migration_011_keeps_legacy_attempts_and_reviews`. **App:** não
+  executado; o cenário exige duas sessões simultâneas com material compartilhado.
+
+### ATL-052 — Valor arredondado como "exato" e cálculos sem limite global · P2 · Corrigido (testes) e conferido no app de teste
+- **Causas:** a marca de exatidão era decidida antes da formatação a 6 algarismos, então um valor arredondado
+  aparecia como exato. Simpson, somatório e `simplify` não tinham orçamento total: houve bloqueios de 7,5 s,
+  9,5 s e 33 s na interface.
+- **Correção (`ad7fa1d`):** `displayValue`/`texValue` (exato completo, `p/q ≈ decimal`, `≈` no aproximado),
+  tolerância de fração de 32 ulps, `LIMITS` (avaliações, trabalho do somatório, nós, tempo) e `simplifyCore`
+  acima de 300 nós. As 53 calculadoras foram mantidas.
+- **Testes:** `atl052.test.ts` (13; 11 falhavam antes). **App:** ∫x² de 0 a 3 = 9 "Exato"; ∫exp(−x²) de 0 a 1
+  ≈ 0,746824133 "Aproximado"; "doze" → alerta claro; somatório de 10⁶ termos de uma expressão de 35 operações
+  recusado na hora com o máximo sugerido (285.714).
+
+### ATL-053 — Falso negativo da IATLAS em PDF · P2 · Corrigido (testes) e conferido no app de teste
+- **Causa:** "Busque no meu PDF a frase sobre polaridade sintetica" virava `busqu pdf fras polar sintet`. As
+  palavras do pedido não existem no PDF e derrubavam a cobertura abaixo de `MIN_COVERAGE` (0,5).
+- **Correção (`50a01c5`):** palavras de pedido e marcadores de assunto em `ptText.topicTerms`. Limiares inalterados.
+- **Testes:** `atl053.pdfQuery.test.ts` (8; 5 falhavam antes). **App:** PDF sintético gerado no teste e
+  processado pela Biblioteca. A pergunta longa respondeu o trecho e citou "PDF sintético ATL-053 (p. 1)". Para
+  "fotossintese lunar" (ausente), respondeu "Não encontrei nos seus materiais…".
+
+### ATL-054 — Manifesto corrompido aparecia como "erro inesperado" · P3 · Corrigido (testes) e conferido no app de teste
+- **Encontrado** no teste de atualização assinada: o plugin 2.2.0 relata `latest.json` truncado como "error decoding
+  response body". A atualização era recusada corretamente; só a explicação estava errada.
+- **Correção (`6033cef`):** `describeUpdateError` reconhece "decod" como formato inválido. Os testes usam as quatro
+  mensagens reais capturadas. **App (executável final):** "O arquivo de versão publicado está em um formato inválido."
+
+### ATL-038 — diagnóstico (`e170a36`) · continua Parcial
+- `get_academic_integrity_report` (somente leitura, `PRAGMA query_only`) e Configurações › Diagnóstico ›
+  "Verificar integridade". Três testes Rust (achados, nenhuma escrita, escrita normal depois), dois de interface.
+  **App:** o relatório rodou e as gravações seguiram normais depois; a importação do exemplo `atlas-ai-v1` manteve
+  o relatório limpo.
+- **Não executado no acervo afetado:** não há cópia autorizada nesta rodada e o banco original não foi tocado.
+  Próximo passo do usuário: no Atlas instalado, Configurações › Backup › criar backup (gera
+  `%APPDATA%\com.atlas.pls\backups\atlas-backup-<data>.db`). Com o executável de teste **fechado**, esvaziar a pasta de
+  teste `%APPDATA%\com.atlas.pls.val0526r2` (só tem dados sintéticos; inclui `-wal`/`-shm` antigos) e copiar
+  o backup para lá com o nome `atlas.db`. Nada é feito no perfil real. Depois abrir `Atlas TESTE 0.5.2.6 pos-auditoria.exe` → Configurações ›
+  Diagnóstico › "Verificar integridade" e enviar o relatório. A cópia recebe a migração 011; o original não muda. Correção somente depois, com backup, prévia, transação e IDs preservados; casos ambíguos com o usuário.
 
 ## Detalhes — 0.5.2.5 (branch `claude/iatlas-0525`)
 
