@@ -314,12 +314,31 @@ fn scan(conn: &Connection) -> Result<IntegrityReport, String> {
 
 /// Roda a verificação com o banco em modo somente leitura (qualquer escrita falharia).
 pub(crate) fn academic_integrity_report(conn: &Connection) -> Result<IntegrityReport, String> {
-    conn.execute_batch("PRAGMA query_only = ON;").map_err(|e| e.to_string())?;
+    let already_read_only = conn
+        .pragma_query_value(None, "query_only", |row| row.get::<_, bool>(0))
+        .map_err(|error| error.to_string())?;
+    if already_read_only {
+        return scan(conn);
+    }
+
+    struct RestoreWriteMode<'a> {
+        conn: &'a Connection,
+        armed: bool,
+    }
+    impl Drop for RestoreWriteMode<'_> {
+        fn drop(&mut self) {
+            if self.armed {
+                let _ = self.conn.pragma_update(None, "query_only", false);
+            }
+        }
+    }
+
+    conn.pragma_update(None, "query_only", true).map_err(|error| error.to_string())?;
+    let mut restore = RestoreWriteMode { conn, armed: true };
     let result = scan(conn);
-    let reset = conn.execute_batch("PRAGMA query_only = OFF;").map_err(|e| e.to_string());
-    let report = result?;
-    reset?;
-    Ok(report)
+    conn.pragma_update(None, "query_only", false).map_err(|error| error.to_string())?;
+    restore.armed = false;
+    result
 }
 
 #[tauri::command]
@@ -331,6 +350,14 @@ pub fn get_academic_integrity_report(state: State<DbState>) -> Result<IntegrityR
 mod tests {
     use super::*;
     use crate::db::run_migrations;
+
+    #[test]
+    fn atl038_preserves_existing_read_only_mode() {
+        let c = db();
+        c.execute_batch("PRAGMA query_only = ON;").unwrap();
+        academic_integrity_report(&c).unwrap();
+        assert!(c.execute("DELETE FROM contents", []).is_err());
+    }
 
     fn db() -> Connection {
         let c = Connection::open_in_memory().unwrap();
