@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Copy, MapPin, Sparkles, Upload } from "lucide-react";
 import { FORMAT_INSTRUCTIONS } from "./promptTemplates";
@@ -27,6 +27,7 @@ import {
   type AtlasAiPayload,
 } from "@/domain/atlasFormat";
 import { api } from "@/services/api";
+import { errorMessage } from "@/lib/errors";
 import { pruneDanglingRefs } from "@/domain/atlasRefs";
 import type { Content, Course, Subject, Unit } from "@/types/models";
 import { HelpTip } from "@/features/help/HelpTip";
@@ -111,6 +112,8 @@ export function AiImportPanel() {
   const [contents, setContents] = useState<Content[]>([]);
 
   const [importText, setImportText] = useState("");
+  const importInProgress = useRef(false);
+  const [importBusy, setImportBusy] = useState(false);
   const [source, setSource] = useState("claude");
   const [preview, setPreview] = useState<{
     summary: ReturnType<typeof summarizeAtlasPayload>;
@@ -214,7 +217,22 @@ export function AiImportPanel() {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const validateAndPreview = async () => {
+  const runImportOperation = async (operation: () => Promise<void>) => {
+    if (importInProgress.current) return;
+    importInProgress.current = true;
+    setImportBusy(true);
+    try {
+      await operation();
+    } catch (error) {
+      toast.push(errorMessage(error, "Não foi possível concluir a importação."), "error");
+    } finally {
+      importInProgress.current = false;
+      setImportBusy(false);
+    }
+  };
+
+  const validateAndPreview = () => runImportOperation(async () => {
+    setPreview(null);
     let parsedJson: unknown;
     try {
       const trimmed = importText.trim();
@@ -266,9 +284,9 @@ export function AiImportPanel() {
       flashcards: true,
     });
     toast.push("Prévia pronta — revise o destino antes de importar", "info");
-  };
+  });
 
-  const applyImport = async () => {
+  const applyImport = () => runImportOperation(async () => {
     if (!preview) return;
     const dest = previewDest ?? destination;
     const payload = filterPayload(preview.payload, sections);
@@ -296,8 +314,9 @@ export function AiImportPanel() {
       `Importado no destino: ${formatDestinationPath(dest)} — ${result.created?.contents ?? 0} conteúdos, ${result.created?.exercises ?? 0} exercícios, ${result.created?.flashcards ?? 0} flashcards`,
     );
     setPreview(null);
+    setPreviewDest(null);
     setImportText("");
-  };
+  });
 
   const showCourseSelect =
     levels.needsCourse &&
@@ -553,12 +572,17 @@ export function AiImportPanel() {
             <Textarea
               className="min-h-[200px] font-mono text-xs"
               value={importText}
-              onChange={(e) => setImportText(e.target.value)}
+              disabled={importBusy}
+              onChange={(e) => {
+                setImportText(e.target.value);
+                setPreview(null);
+                setPreviewDest(null);
+              }}
               placeholder="Cole aqui o pacote gerado pela IA…"
             />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void validateAndPreview()}>Validar e pré-visualizar</Button>
+            <Button disabled={importBusy} onClick={() => void validateAndPreview()}>Validar e pré-visualizar</Button>
             <Button variant="ghost" onClick={() => void copy(FORMAT_INSTRUCTIONS)}>
               Copiar instruções do formato
             </Button>
@@ -675,10 +699,10 @@ export function AiImportPanel() {
               </p>
 
               <div className="flex gap-2">
-                <Button variant="primary" onClick={() => void applyImport()}>
+                <Button variant="primary" disabled={importBusy} onClick={() => void applyImport()}>
                   Confirmar importação
                 </Button>
-                <Button onClick={() => setPreview(null)}>Descartar</Button>
+                <Button disabled={importBusy} onClick={() => setPreview(null)}>Descartar</Button>
               </div>
             </div>
           )}

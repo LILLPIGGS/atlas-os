@@ -8,6 +8,32 @@ beforeEach(() => {
 });
 
 describe("importAtlasPayload com destino hierárquico", () => {
+  it("recusa relacionamentos que o navegador não pode persistir antes de gravar o conteúdo", async () => {
+    await expect(browserApi.importAtlasPayload({
+      source: "teste", apply: true,
+      payload: {
+        format: "atlas-ai-v1", version: 1,
+        contents: [{ ref: "c1", title: "Conteúdo com relações" }],
+        exercises: [{ contentRef: "c1", title: "Exercício", stemMd: "Descreva.", kind: "discursive" }],
+      },
+    })).rejects.toThrow(/aplicativo desktop/);
+    expect(await browserApi.listContents()).toHaveLength(0);
+  });
+
+  it("impede vincular um conteúdo a uma unidade de outra disciplina também fora da importação", async () => {
+    const course = await browserApi.createCourse({ name: "Curso de teste", kind: "formal" });
+    const chemistry = await browserApi.createSubject({ courseId: course.id, name: "Química" });
+    const physics = await browserApi.createSubject({ courseId: course.id, name: "Física" });
+    const unit = await browserApi.createUnit({ subjectId: chemistry.id, name: "Polaridade" });
+    const content = await browserApi.createContent({ subjectId: chemistry.id, unitId: unit.id, title: "Ligações" });
+
+    await expect(browserApi.createContent({ subjectId: physics.id, unitId: unit.id, title: "Vetores" }))
+      .rejects.toThrow(/outra disciplina/);
+    await expect(browserApi.updateContent(content.id, { subjectId: physics.id, title: content.title }))
+      .rejects.toThrow(/outra disciplina/);
+    expect(await browserApi.getContent(content.id)).toMatchObject({ subjectId: chemistry.id, unitId: unit.id });
+  });
+
   it("cria disciplina dentro de curso existente sem duplicar o curso", async () => {
     const course = await browserApi.createCourse({
       name: "Estudo simulado",

@@ -281,20 +281,31 @@ pub(crate) fn start_session(
     if kind != "exercises" && kind != "flashcards" {
         return Err(format!("Tipo de sessão inválido: {kind}"));
     }
+    let content_id = content_id.filter(|c| !c.is_empty());
+    let mastery_before = match content_id {
+        Some(c) => Some(content_mastery(conn, c)?.ok_or_else(|| "Conteúdo não encontrado".to_string())?),
+        None => None,
+    };
+    let eligible = content_id
+        .map(|c| related_ids(conn, c, if kind == "exercises" { "exercise" } else { "flashcard" }))
+        .transpose()?;
     let mut items: Vec<String> = Vec::new();
     for id in item_ids {
-        if !items.contains(id) && item_exists(conn, kind, id)? {
+        let exists = if let Some(eligible) = &eligible {
+            if !eligible.contains(id) {
+                return Err("Um dos itens não está associado ao conteúdo da sessão.".into());
+            }
+            true
+        } else {
+            item_exists(conn, kind, id)?
+        };
+        if exists && !items.contains(id) {
             items.push(id.clone());
         }
     }
     if items.is_empty() {
         return Err("Não há materiais para esta sessão.".into());
     }
-    let content_id = content_id.filter(|c| !c.is_empty());
-    let mastery_before = match content_id {
-        Some(c) => Some(content_mastery(conn, c)?.ok_or_else(|| "Conteúdo não encontrado".to_string())?),
-        None => None,
-    };
     let id = new_id();
     let ts = now();
     conn.execute(
@@ -407,9 +418,9 @@ pub(crate) fn summarize(conn: &Connection, session_id: &str, granted: bool) -> R
             && s.content_id.is_some()
             && session_grants_mastery(t, false, false)
             && s.mastery_after.as_deref() == Some(MASTERED));
-    let mastery_after = match &s.content_id {
-        Some(c) => content_mastery(conn, c)?,
-        None => s.mastery_after.clone(),
+    let mastery_after = match (&s.content_id, s.status.as_str()) {
+        (Some(c), "active") => content_mastery(conn, c)?,
+        _ => s.mastery_after.clone(),
     };
     Ok(SessionSummary {
         session_id: session_id.to_string(),

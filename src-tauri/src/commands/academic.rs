@@ -485,29 +485,30 @@ pub fn create_unit(state: State<DbState>, input: UnitInput) -> Result<Unit, Stri
     })
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitUpdateInput {
+    name: String,
+    description: Option<String>,
+    objectives_md: Option<String>,
+    position: Option<i64>,
+}
+
+fn update_unit_row(conn: &rusqlite::Connection, id: &str, input: UnitUpdateInput) -> Result<Unit, String> {
+    conn.execute(
+        "UPDATE units SET name = ?1, description = ?2, objectives_md = ?3,
+         position = COALESCE(?4, position), updated_at = ?5
+         WHERE id = ?6 AND deleted_at IS NULL",
+        params![input.name, input.description, input.objectives_md, input.position, now(), id],
+    )
+    .map_err(|e| e.to_string())?;
+    let sql = format!("SELECT {UNIT_COLS} FROM units WHERE id = ?1 AND deleted_at IS NULL");
+    conn.query_row(&sql, params![id], map_unit).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
-pub fn update_unit(state: State<DbState>, id: String, input: UnitInput) -> Result<Unit, String> {
-    with_db(&state, |conn| {
-        let ts = now();
-        conn.execute(
-            "UPDATE units SET subject_id = ?1, name = ?2, description = ?3, objectives_md = ?4,
-             position = COALESCE(?5, position), updated_at = ?6
-             WHERE id = ?7 AND deleted_at IS NULL",
-            params![
-                input.subject_id,
-                input.name,
-                input.description,
-                input.objectives_md,
-                input.position,
-                ts,
-                id
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-        let sql = format!("SELECT {UNIT_COLS} FROM units WHERE id = ?1");
-        conn.query_row(&sql, params![id], map_unit)
-            .map_err(|e| e.to_string())
-    })
+pub fn update_unit(state: State<DbState>, id: String, input: UnitUpdateInput) -> Result<Unit, String> {
+    with_db(&state, |conn| update_unit_row(conn, &id, input))
 }
 
 #[tauri::command]
@@ -562,9 +563,37 @@ pub fn get_content(state: State<DbState>, id: String) -> Result<Option<Content>,
     })
 }
 
+/// Conteúdos novos ou movidos precisam pertencer a uma unidade ativa da mesma disciplina.
+pub(crate) fn ensure_unit_in_subject(
+    conn: &rusqlite::Connection,
+    unit_id: &str,
+    subject_id: &str,
+    title: &str,
+) -> Result<(), String> {
+    let owner: Option<(String, Option<String>)> = conn
+        .query_row(
+            "SELECT subject_id, deleted_at FROM units WHERE id = ?1",
+            params![unit_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    match owner {
+        None => Err(format!("O conteúdo \"{title}\" aponta para uma unidade que não existe.")),
+        Some((_, Some(_))) => Err(format!("O conteúdo \"{title}\" aponta para uma unidade que está na Lixeira.")),
+        Some((owner, None)) if owner != subject_id => Err(format!(
+            "O conteúdo \"{title}\" aponta para uma unidade de outra disciplina. Escolha uma unidade da disciplina de destino."
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
 #[tauri::command]
 pub fn create_content(state: State<DbState>, input: ContentInput) -> Result<Content, String> {
     with_db(&state, |conn| {
+        if let Some(uid) = &input.unit_id {
+            ensure_unit_in_subject(conn, uid, &input.subject_id, &input.title)?;
+        }
         let id = new_id();
         let ts = now();
         let next_pos: i64 = conn
@@ -615,6 +644,18 @@ pub fn create_content(state: State<DbState>, input: ContentInput) -> Result<Cont
 #[tauri::command]
 pub fn update_content(state: State<DbState>, id: String, input: ContentInput) -> Result<Content, String> {
     with_db(&state, |conn| {
+        if let Some(uid) = &input.unit_id {
+            let unchanged: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM contents WHERE id = ?1 AND subject_id = ?2 AND unit_id = ?3)",
+                    params![id, input.subject_id, uid],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if !unchanged {
+                ensure_unit_in_subject(conn, uid, &input.subject_id, &input.title)?;
+            }
+        }
         let ts = now();
         conn.execute(
             "UPDATE contents SET subject_id = ?1, unit_id = ?2, title = ?3, description = ?4, difficulty = ?5,
@@ -886,6 +927,28 @@ mod trash_tests {
         c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
         run_migrations(&c).unwrap();
         c
+    }
+
+    #[test]
+    fn unit_edit_uses_the_frontend_shape_and_preserves_its_subject() {
+        let c = db();
+        c.execute_batch(
+            "INSERT INTO courses (id, name, created_at, updated_at) VALUES ('course', 'Curso', '1', '1');
+             INSERT INTO subjects (id, course_id, name, created_at, updated_at)
+               VALUES ('a', 'course', 'Química', '1', '1'), ('b', 'course', 'Física', '1', '1');
+             INSERT INTO units (id, subject_id, name, created_at, updated_at)
+               VALUES ('unit', 'a', 'Antiga', '1', '1');
+             INSERT INTO contents (id, subject_id, unit_id, title, created_at, updated_at)
+               VALUES ('legacy', 'b', 'unit', 'Legado', '1', '1');",
+        )
+        .unwrap();
+        let input = serde_json::from_value(serde_json::json!({"name": "Nova", "objectivesMd": "Teste"})).unwrap();
+        let unit = update_unit_row(&c, "unit", input).unwrap();
+        assert_eq!((unit.subject_id.as_str(), unit.name.as_str()), ("a", "Nova"));
+        assert!(ensure_unit_in_subject(&c, "unit", "a", "Válido").is_ok());
+        assert!(ensure_unit_in_subject(&c, "unit", "b", "Inválido").unwrap_err().contains("outra disciplina"));
+        let legacy: String = c.query_row("SELECT title FROM contents WHERE id = 'legacy'", [], |r| r.get(0)).unwrap();
+        assert_eq!(legacy, "Legado");
     }
 
     #[test]

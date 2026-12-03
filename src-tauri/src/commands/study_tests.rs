@@ -176,6 +176,26 @@ fn empty_sessions_cannot_be_started() {
 }
 
 #[test]
+fn content_session_rejects_an_item_from_another_content() {
+    let c = db();
+    assert!(start_session(&c, "exercises", Some("c1"), &ids(&["e1", "e3"])).is_err());
+    let count: i64 = c.query_row("SELECT COUNT(*) FROM study_sessions", [], |r| r.get(0)).unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn a_closed_session_keeps_its_result_after_a_manual_mastery_change() {
+    let c = db();
+    let s = start_session(&c, "exercises", Some("c1"), &ids(&["e1", "e2"])).unwrap();
+    ex(&c, &s.id, "e1", true);
+    ex(&c, &s.id, "e2", true);
+    assert!(finish_session(&c, &s.id, false).unwrap().granted_mastery);
+    set(&c, "c1", "needs_review");
+    assert_eq!(summarize(&c, &s.id, false).unwrap().mastery_after.as_deref(), Some("mastered"));
+    assert_eq!(mastery(&c, "c1"), "needs_review");
+}
+
+#[test]
 fn later_complete_clean_session_recovers_mastery() {
     let c = db();
     let s = start_session(&c, "exercises", Some("c1"), &ids(&["e1", "e2"])).unwrap();

@@ -23,6 +23,7 @@ import {
   type AtlasAiPayload,
 } from "@/domain/atlasFormat";
 import { browserV2 } from "@/services/db/browserV2";
+import { contentRefsOf } from "@/domain/atlasRefs";
 
 function isActive<T extends { deletedAt?: string | null }>(item: T): boolean {
   return !item.deletedAt;
@@ -81,6 +82,13 @@ function emptyStore(): Store {
       position,
     })),
   };
+}
+
+function validateContentUnit(store: Store, subjectId: string, unitId?: string | null) {
+  if (!unitId) return;
+  const unit = store.units.find((candidate) => candidate.id === unitId && isActive(candidate));
+  if (!unit) throw new Error("A unidade não existe ou está na Lixeira.");
+  if (unit.subjectId !== subjectId) throw new Error("A unidade pertence a outra disciplina.");
 }
 
 function load(): Store {
@@ -325,6 +333,7 @@ export const browserApi = {
   },
   async createContent(input: Partial<Content> & { subjectId: string; title: string }) {
     const s = load();
+    validateContentUnit(s, input.subjectId, input.unitId);
     const siblings = s.contents.filter((c) => c.subjectId === input.subjectId && isActive(c));
     const nextPos =
       input.position ??
@@ -372,8 +381,13 @@ export const browserApi = {
     const s = load();
     const c = s.contents.find((x) => x.id === id);
     if (!c) throw new Error("Conteúdo não encontrado");
+    const nextUnit = input.unitId === undefined ? c.unitId : input.unitId;
+    if (input.subjectId !== c.subjectId || nextUnit !== c.unitId) {
+      validateContentUnit(s, input.subjectId, nextUnit);
+    }
     Object.assign(c, {
       ...input,
+      unitId: nextUnit,
       difficulty: input.difficulty ?? c.difficulty,
       priority: input.priority ?? c.priority,
       mastery: input.mastery ?? c.mastery,
@@ -977,6 +991,10 @@ export const browserApi = {
     const parsed = parseAtlasPayload(input.payload);
     if (!parsed.ok) throw new Error(parsed.error);
     const data = parsed.data;
+    if (data.mindMaps?.length || data.relations?.length ||
+        [...(data.exercises ?? []), ...(data.flashcards ?? [])].some((material) => contentRefsOf(material).length)) {
+      throw new Error("Para importar mapas mentais e relações entre materiais, use o aplicativo desktop.");
+    }
     const dest = {
       ...data.destination,
       ...input.destination,
