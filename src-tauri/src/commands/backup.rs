@@ -1,5 +1,5 @@
 use crate::db::{db_path, new_id, now, with_db, DbState};
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -1421,6 +1421,37 @@ fn create_unit_row(
     Ok(uid)
 }
 
+/// ATL-038: um conteúdo só pode entrar numa unidade ativa da mesma disciplina. Antes, um `unitId`
+/// vindo do JSON (ou um destino de outra disciplina) gravava o conteúdo com `subject_id` de uma
+/// disciplina e `unit_id` de outra — e a página da unidade, que lista pela disciplina dela, não o mostrava.
+fn ensure_unit_in_subject(
+    conn: &rusqlite::Connection,
+    unit_id: &str,
+    subject_id: &str,
+    title: &str,
+) -> Result<(), String> {
+    let owner: Option<(String, Option<String>)> = conn
+        .query_row(
+            "SELECT subject_id, deleted_at FROM units WHERE id = ?1",
+            params![unit_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    match owner {
+        None => Err(format!(
+            "O conteúdo \"{title}\" aponta para uma unidade que não existe (unitId \"{unit_id}\"). Use unitName ou escolha a unidade no destino."
+        )),
+        Some((_, Some(_))) => Err(format!(
+            "O conteúdo \"{title}\" aponta para uma unidade que está na Lixeira."
+        )),
+        Some((owner, None)) if owner != subject_id => Err(format!(
+            "O conteúdo \"{title}\" aponta para uma unidade de outra disciplina. Escolha uma unidade da disciplina de destino."
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
 fn insert_content(
     conn: &rusqlite::Connection,
     c: &Value,
@@ -1434,6 +1465,9 @@ fn insert_content(
         .get("title")
         .and_then(|v| v.as_str())
         .unwrap_or("Conteúdo");
+    if let Some(uid) = unit_id {
+        ensure_unit_in_subject(conn, uid, subject_id, title)?;
+    }
     let notes = c.get("notesMd").and_then(|v| v.as_str());
     let summary = c.get("summaryMd").and_then(|v| v.as_str());
     let formulas = c.get("formulasMd").and_then(|v| v.as_str());

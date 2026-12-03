@@ -249,3 +249,46 @@ fn documented_example_imports_end_to_end() {
     assert_eq!(count(&c, "SELECT COUNT(*) FROM subjects"), 2, "nenhuma disciplina nova");
     assert_eq!(count(&c, "SELECT COUNT(*) FROM contents WHERE unit_id = 'u1'"), 3);
 }
+
+/// ATL-038: conteúdo gravado com a disciplina de um lado e a unidade de outra ficava invisível na
+/// página da unidade (que lista pela disciplina dela). Agora a importação recusa e desfaz tudo.
+#[test]
+fn content_never_lands_in_a_unit_of_another_subject() {
+    let c = db();
+    let before = count(&c, "SELECT COUNT(*) FROM contents");
+    let payload = json!({ "format": "atlas-ai-v1", "version": 1,
+        "contents": [ { "title": "Vetores", "notesMd": "x" } ] });
+
+    // destino: disciplina Física, mas unidade u1 (de Química)
+    let mismatch = AiImportDestination { subject_id: Some("fis".into()), ..unit_dest() };
+    let err = run(&c, payload.clone(), mismatch).unwrap_err();
+    assert!(err.contains("outra disciplina"), "{err}");
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM contents"), before, "nada gravado");
+
+    // unitId vindo do JSON também é conferido (destino só com a disciplina)
+    let only_subject = AiImportDestination {
+        course_id: Some("co".into()),
+        subject_id: Some("fis".into()),
+        placement: Some("existing_subject".into()),
+        ..Default::default()
+    };
+    let foreign = json!({ "format": "atlas-ai-v1", "version": 1,
+        "contents": [ { "title": "Vetores", "unitId": "u1" } ] });
+    let err = run(&c, foreign, only_subject.clone()).unwrap_err();
+    assert!(err.contains("outra disciplina"), "{err}");
+    let ghost = json!({ "format": "atlas-ai-v1", "version": 1,
+        "contents": [ { "title": "Vetores", "unitId": "inventado-123" } ] });
+    assert!(run(&c, ghost, only_subject.clone()).unwrap_err().contains("não existe"));
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM contents"), before);
+
+    // o caminho válido continua funcionando e o conteúdo aparece na unidade certa
+    run(&c, payload, unit_dest()).unwrap();
+    assert_eq!(
+        count(&c, "SELECT COUNT(*) FROM contents WHERE title = 'Vetores' AND unit_id = 'u1' AND subject_id = 'quim'"),
+        1
+    );
+    assert_eq!(
+        count(&c, "SELECT COUNT(*) FROM contents c JOIN units u ON u.id = c.unit_id WHERE u.subject_id <> c.subject_id"),
+        0
+    );
+}

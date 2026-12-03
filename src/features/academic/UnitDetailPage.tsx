@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { BackButton } from "@/components/BackButton";
 import { useToast } from "@/components/ui/Toast";
 import { Markdown } from "@/components/Markdown";
+import { errorMessage } from "@/lib/errors";
 
 export function UnitDetailPage() {
   const { id } = useParams();
@@ -28,22 +29,32 @@ export function UnitDetailPage() {
   const [editModal, setEditModal] = useState(false);
   const [contentForm, setContentForm] = useState({ title: "", description: "" });
   const [editForm, setEditForm] = useState({ name: "", description: "", objectivesMd: "" });
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = async () => {
     if (!id) return;
-    const u = await api.getUnit(id);
-    if (!u) {
-      navigate("/academic");
+    // ATL-038: uma falha aqui deixava a tela vazia (ou em "Carregando…") sem explicar nada.
+    let u: Unit | null;
+    let unitContents: Content[];
+    try {
+      setLoadError(null);
+      u = await api.getUnit(id);
+      if (!u) {
+        navigate("/academic");
+        return;
+      }
+      setUnit(u);
+      const sub = await api.getSubject(u.subjectId);
+      setSubject(sub);
+      const allContents = await api.listContents(u.subjectId);
+      unitContents = allContents
+        .filter((c) => c.unitId === u!.id)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title));
+      setContents(unitContents);
+    } catch (e) {
+      setLoadError(errorMessage(e));
       return;
     }
-    setUnit(u);
-    const sub = await api.getSubject(u.subjectId);
-    setSubject(sub);
-    const allContents = await api.listContents(u.subjectId);
-    const unitContents = allContents
-      .filter((c) => c.unitId === u.id)
-      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title));
-    setContents(unitContents);
 
     try {
       const ex = await api.listExercises(u.subjectId);
@@ -79,6 +90,15 @@ export function UnitDetailPage() {
     ).length;
     return Math.round((done / contents.length) * 100);
   }, [contents]);
+
+  if (loadError) {
+    return (
+      <div role="alert" className="space-y-2 text-sm">
+        <p className="text-[var(--color-danger)]">Não foi possível carregar a unidade: {loadError}</p>
+        <Button onClick={() => void load()}>Tentar novamente</Button>
+      </div>
+    );
+  }
 
   if (!unit) {
     return <div className="text-sm text-[var(--color-text-muted)]">Carregando…</div>;
