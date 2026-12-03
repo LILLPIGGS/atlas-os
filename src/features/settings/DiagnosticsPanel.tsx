@@ -6,6 +6,7 @@ import { toPublicVersion } from "@/lib/versionLabel";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { AcademicIntegritySection } from "./AcademicIntegritySection";
 
 export function DiagnosticsPanel() {
   const toast = useToast();
@@ -163,6 +164,8 @@ export function DiagnosticsPanel() {
           </Button>
         </div>
       </section>
+
+      <AcademicIntegritySection />
 
       <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
         <h3 className="mb-2 font-semibold">Erros recentes de IA</h3>

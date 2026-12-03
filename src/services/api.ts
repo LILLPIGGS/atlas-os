@@ -6,6 +6,24 @@ import { browserAi } from "@/services/db/browserAi";
 import { browserDocuments } from "@/services/db/browserDocuments";
 import { browserKnowledge } from "@/services/db/browserKnowledge";
 import type { AssistantId } from "@/ai/types";
+
+/** ATL-038 — resultado do diagnóstico de integridade acadêmica (`commands/integrity.rs`). */
+export type AcademicIntegrityIssue = {
+  kind: string;
+  severity: "hidden" | "inconsistent" | "orphan";
+  entityType: string;
+  entityId: string;
+  title: string;
+  detail: string;
+  suggestion: string;
+  ambiguous: boolean;
+};
+export type AcademicIntegrityReport = {
+  checkedAt: string;
+  activeContents: number;
+  activeUnits: number;
+  issues: AcademicIntegrityIssue[];
+};
 import type {
   Assessment,
   Content,
@@ -757,6 +775,11 @@ export const api = {
       : Promise.resolve(),
   listAiErrors: (limit?: number) =>
     isTauri() ? call("list_ai_errors", { limit: limit ?? 20 }) : Promise.resolve([]),
+  /** ATL-038: diagnóstico de integridade acadêmica, somente leitura (só no aplicativo desktop). */
+  getAcademicIntegrityReport: () =>
+    isTauri()
+      ? call<AcademicIntegrityReport>("get_academic_integrity_report")
+      : Promise.reject(new Error("O diagnóstico de integridade está disponível no aplicativo instalado.")),
   getDiagnostics: () =>
     isTauri()
       ? call<{

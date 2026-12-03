@@ -179,6 +179,7 @@ pub fn run() {
             commands::log_ai_error,
             commands::list_ai_errors,
             commands::get_diagnostics,
+            commands::get_academic_integrity_report,
             // secrets / AI providers 0.5.0.1
             commands::set_ai_api_key,
             commands::clear_ai_api_key,
