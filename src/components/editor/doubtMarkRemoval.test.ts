@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import Highlight from "@tiptap/extension-highlight";
 import { DoubtMark } from "./DoubtMark";
 import { doubtMarkRanges, removeDoubtMarkById } from "@/components/VisualEditor";
 
@@ -15,11 +16,20 @@ afterEach(() => {
 });
 
 function make(html: string) {
-  editor = new Editor({ extensions: [StarterKit, DoubtMark], content: html });
+  editor = new Editor({ extensions: [StarterKit, Highlight, DoubtMark], content: html });
   return editor;
 }
 
 describe("remoção da marcação de dúvida", () => {
+  it("reabre dúvidas sobrepostas sem confundir suas marcas com um destaque comum", () => {
+    const ed = make(
+      '<p><mark>realce comum</mark> e <mark data-doubt-id="d1"><mark data-doubt-id="d2">dúvidas</mark></mark></p>',
+    );
+    expect(doubtMarkRanges(ed, "d1")).toHaveLength(1);
+    expect(doubtMarkRanges(ed, "d2")).toHaveLength(1);
+    expect(ed.getHTML()).toContain("<mark>realce comum</mark>");
+  });
+
   it("remove só a marca e preserva o texto", () => {
     const ed = make(
       '<p>A <mark data-doubt-id="d1">tendência periódica</mark> explica o raio.</p>',

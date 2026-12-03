@@ -25,7 +25,8 @@ export const DoubtMark = Mark.create({
     };
   },
   parseHTML() {
-    return [{ tag: "mark[data-doubt-id]" }];
+    // O realce genérico também lê <mark>. Dê preferência à regra que reconhece a dúvida.
+    return [{ tag: "mark[data-doubt-id]", priority: 60 }];
   },
   renderHTML({ HTMLAttributes }) {
     return [
