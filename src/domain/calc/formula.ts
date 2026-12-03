@@ -1,5 +1,5 @@
 /** Resolução genérica de calculadoras de fórmula: escolher a incógnita, converter, substituir. */
-import { exactness, formatNumber, parseNumber, texNumber } from "./number";
+import { displayValue, exactness, parseNumber, texNumber, texValue } from "./number";
 import { QUANTITIES, fromSI, texUnit, toSI, unitOf, type Quantity, type QuantityId } from "./units";
 import type { CalcResult, Constraint, CustomInput, FormulaCalc, VarDef } from "./types";
 import { InputError } from "./types";
@@ -92,15 +92,16 @@ export function solveFormula(def: FormulaCalc, input: FormulaInput): CalcResult 
     steps.push(`Isolando $${target.symbol}$: $${target.symbol} = ${symbolic}$`);
     if (conversions.length) steps.push(`Convertendo para o SI: ${conversions.join(" · ")}`);
     steps.push(`Substituindo: $${target.symbol} = ${substituted}$`);
-    const siText = `${texNumber(resultSI)}${texUnit(siId)}`;
+    // ATL-052: "=" só para valor exato; arredondamento aparece como "≈".
+    const siText = `${texValue(resultSI, exactness(resultSI, !solver.irrational), 10)}${texUnit(siId)}`;
     steps.push(
       outUnit !== siId
-        ? `Resultado: $${target.symbol} = ${siText} = ${texNumber(out)}${texUnit(outUnit)}$`
-        : `Resultado: $${target.symbol} = ${siText}$`,
+        ? `Resultado: $${target.symbol} ${siText} ${texValue(out, ex, 10)}${texUnit(outUnit)}$`
+        : `Resultado: $${target.symbol} ${siText}$`,
     );
     return {
       ok: true,
-      lines: [{ label: target.label, value: `${ex.exact ? "" : "≈ "}${formatNumber(out)}`, unit: outUnit || undefined }],
+      lines: [{ label: target.label, value: displayValue(out, ex), unit: outUnit || undefined }],
       exact: ex.exact,
       exactNote: ex.fraction ? `Forma exata: ${ex.fraction}` : undefined,
       steps,

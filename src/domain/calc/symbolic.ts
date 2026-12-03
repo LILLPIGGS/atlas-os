@@ -10,6 +10,47 @@ import { ExpressionError, dependsOn, evaluateNode, isRationalExpression, math, p
 
 export class UnsupportedError extends Error {}
 
+/**
+ * ATL-052 — limites computacionais. Tudo aqui roda na thread da interface, então cada operação tem
+ * um orçamento determinístico (contagem de avaliações / nós) e um teto de tempo como garantia extra.
+ * Estourar um limite sempre gera uma mensagem; nunca um resultado truncado em silêncio.
+ */
+export const LIMITS = {
+  /** Avaliações da função na integração numérica (Simpson adaptativo + amostragem). */
+  integrandEvaluations: 200_000,
+  /** Termos × nós da expressão no somatório (~100 ns por nó). */
+  summationWork: 10_000_000,
+  /** Acima disto a simplificação completa do mathjs pode levar segundos: usa a simplificação parcial. */
+  fullSimplifyNodes: 300,
+  /** Resultado simbólico maior que isto não é mostrado. */
+  maxResultNodes: 3_000,
+  /** Teto de tempo (ms) de integração e somatório. */
+  timeBudgetMs: 4_000,
+};
+
+export function nodeCount(n: MathNode): number {
+  let c = 0;
+  n.traverse(() => {
+    c++;
+  });
+  return c;
+}
+
+/** Simplifica sem travar a interface: completa em árvores pequenas, parcial nas grandes. */
+function simplifyBounded(n: MathNode, what: string): { node: MathNode; full: boolean } {
+  const size = nodeCount(n);
+  if (size <= LIMITS.fullSimplifyNodes) return { node: math.simplify(n) as MathNode, full: true };
+  const core = math.simplifyCore(n) as MathNode;
+  if (nodeCount(core) > LIMITS.maxResultNodes) {
+    throw new UnsupportedError(
+      `${what} ficou grande demais (mais de ${LIMITS.maxResultNodes} operações) para calcular e mostrar com segurança. Simplifique a expressão ou reduza a ordem.`,
+    );
+  }
+  return { node: core, full: false };
+}
+
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
 type N = MathNode & { type: string; args?: MathNode[]; fn?: unknown; op?: string; content?: MathNode; name?: string };
 
 const P = (s: string) => math.parse(s);
@@ -179,7 +220,8 @@ const SAMPLES = [-2.3, -1.1, -0.37, 0.41, 0.9, 1.7, 2.9, 4.2];
 function checkAntiderivative(f: MathNode, F: MathNode, v: string): boolean {
   let dF: MathNode;
   try {
-    dF = math.derivative(F, v);
+    // Só para avaliar em pontos de amostra: a simplificação seria custo sem benefício.
+    dF = math.derivative(F, v, { simplify: false }) as MathNode;
   } catch {
     return false;
   }
@@ -219,7 +261,7 @@ export function integrate(expr: string, v = "x"): IndefiniteResult {
     }
     throw e;
   }
-  let F = math.simplify(P(raw)) as MathNode;
+  let F = simplifyBounded(P(raw), "A primitiva").node;
   if (!checkAntiderivative(f, F, v)) {
     const plain = P(raw);
     if (!checkAntiderivative(f, plain, v)) {
@@ -230,17 +272,41 @@ export function integrate(expr: string, v = "x"): IndefiniteResult {
   return { primitive: F, tex: `${toTex(F)} + C`, text: `${F.toString()} + C`, rules: [...rules] };
 }
 
-export function differentiate(expr: string, v = "x", order = 1): { node: MathNode; tex: string; text: string } {
+export function differentiate(
+  expr: string,
+  v = "x",
+  order = 1,
+): { node: MathNode; tex: string; text: string; simplified: boolean } {
   const f = parseSafe(expr, [v]);
   if (!Number.isInteger(order) || order < 1 || order > 5) throw new ExpressionError("Ordem da derivada: de 1 a 5.");
   let d: MathNode = f;
-  for (let i = 0; i < order; i++) d = math.simplify(math.derivative(d, v)) as MathNode;
-  return { node: d, tex: toTex(d), text: d.toString() };
+  let simplified = true;
+  for (let i = 0; i < order; i++) {
+    const raw = math.derivative(d, v, { simplify: false }) as MathNode;
+    const r = simplifyBounded(raw, order > 1 ? `A derivada de ordem ${i + 1}` : "A derivada");
+    d = r.node;
+    simplified &&= r.full;
+  }
+  return { node: d, tex: toTex(d), text: d.toString(), simplified };
 }
 
-function simpson(f: (x: number) => number, a: number, b: number): { value: number; converged: boolean } {
+function simpson(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  budget = LIMITS.integrandEvaluations,
+): { value: number; converged: boolean; evaluations: number } {
   let converged = true;
+  let evaluations = 0;
+  const started = now();
   const eval1 = (x: number) => {
+    evaluations += 1;
+    if (evaluations > budget || (evaluations % 4096 === 0 && now() - started > LIMITS.timeBudgetMs)) {
+      throw new UnsupportedError(
+        `A integração numérica passou do limite de ${budget.toLocaleString("pt-BR")} avaliações sem atingir a precisão necessária. ` +
+          "O resultado não seria confiável: tente um intervalo menor ou divida a integral em partes.",
+      );
+    }
     const y = f(x);
     if (!Number.isFinite(y)) throw new UnsupportedError(`a função não está definida em x = ${x}`);
     return y;
@@ -264,7 +330,8 @@ function simpson(f: (x: number) => number, a: number, b: number): { value: numbe
   const fb = eval1(b);
   const fm = eval1((a + b) / 2);
   const whole = ((b - a) / 6) * (fa + 4 * fm + fb);
-  return { value: rec(a, b, fa, fm, fb, whole, 1e-10, 40), converged };
+  const value = rec(a, b, fa, fm, fb, whole, 1e-10, 40);
+  return { value, converged, evaluations };
 }
 
 export interface DefiniteResult {
@@ -281,7 +348,13 @@ export function definiteIntegral(expr: string, a: number, b: number, v = "x"): D
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
   const sign = a < b ? 1 : -1;
-  const fx = (x: number) => evaluateNode(f, { [v]: x });
+  // Compila uma vez (antes, cada avaliação recompilava a expressão).
+  const code = f.compile();
+  const fx = (x: number) => {
+    const y = code.evaluate({ [v]: x });
+    if (typeof y !== "number") throw new ExpressionError("O resultado não é um número real.");
+    return y;
+  };
   // continuidade no intervalo (amostragem densa) — integrais impróprias não são suportadas
   for (let i = 0; i <= 2000; i++) {
     const x = lo + ((hi - lo) * i) / 2000;
@@ -316,9 +389,21 @@ export function summation(expr: string, from: number, to: number, v = "k"): { va
   const terms = to - from + 1;
   if (terms > 1_000_000) throw new ExpressionError("Somatório com mais de 1 000 000 de termos.");
   const node = parseSafe(expr, [v]);
+  const size = nodeCount(node);
+  if (terms * size > LIMITS.summationWork) {
+    const max = Math.floor(LIMITS.summationWork / size);
+    throw new ExpressionError(
+      `Somatório pesado demais para calcular sem travar o Atlas: ${terms.toLocaleString("pt-BR")} termos de uma expressão com ${size} operações. ` +
+        `Para esta expressão, use no máximo ${max.toLocaleString("pt-BR")} termos.`,
+    );
+  }
   const code = node.compile();
+  const started = now();
   let s = 0;
   for (let k = from; k <= to; k++) {
+    if ((k - from) % 8192 === 8191 && now() - started > LIMITS.timeBudgetMs) {
+      throw new ExpressionError("O somatório levou tempo demais e foi interrompido; reduza o número de termos.");
+    }
     const t = code.evaluate({ [v]: k });
     if (typeof t !== "number" || !Number.isFinite(t)) throw new ExpressionError(`Termo indefinido em ${v} = ${k}.`);
     s += t;

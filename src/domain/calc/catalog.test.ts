@@ -25,7 +25,8 @@ function okValue(r: CalcResult): string {
 /** Lê o valor mostrado ("≈ 1,5 × 10⁻³") de volta para número. */
 function shown(r: CalcResult): number {
   const sup: Record<string, string> = { "⁻": "-", "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
-  const t = okValue(r).replace("≈", "").replace("−", "-").trim().replace(",", ".");
+  // ATL-052: frações exatas aparecem como "p/q ≈ decimal"; o decimal é a parte depois do "≈".
+  const t = okValue(r).split("≈").pop()!.replace("−", "-").trim().replace(",", ".");
   const m = /^(-?[\d.]+)(?:\s*×\s*10([⁻⁰-⁹¹²³]+))?$/.exec(t);
   if (!m) throw new Error(`valor inesperado: ${t}`);
   const exp = m[2] ? Number([...m[2]].map((c) => sup[c]).join("")) : 0;

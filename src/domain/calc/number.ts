@@ -35,7 +35,7 @@ function splitSci(x: number, sig: number): { mant: string; exp: number } | null 
 export function formatNumber(x: number, sig = 6): string {
   if (Number.isNaN(x)) return "indefinido";
   if (!Number.isFinite(x)) return x > 0 ? "∞" : "−∞";
-  const c = clean(x);
+  const c = denoise(x);
   const sci = splitSci(c, sig);
   if (sci) return `${sci.mant} × 10${String(sci.exp).split("").map((ch) => SUP[ch] ?? ch).join("")}`;
   return String(Number(c.toPrecision(sig))).replace(".", ",").replace("-", "−");
@@ -44,24 +44,42 @@ export function formatNumber(x: number, sig = 6): string {
 /** TeX: "1{,}5", "1{,}23 \\times 10^{-5}". */
 export function texNumber(x: number, sig = 6): string {
   if (!Number.isFinite(x)) return x > 0 ? "\\infty" : "-\\infty";
-  const c = clean(x);
+  const c = denoise(x);
   const sci = splitSci(c, sig);
   if (sci) return `${sci.mant.replace(",", "{,}")} \\times 10^{${sci.exp}}`;
   return String(Number(c.toPrecision(sig))).replace(".", "{,}");
 }
 
-/** Fração p/q (q ≤ maxDen) equivalente a x, se houver. */
+/**
+ * ATL-052 — tolerância do "ruído de ponto flutuante". Contas com + − × ÷ e conversões de unidade
+ * erram no máximo algumas unidades em 10⁻¹⁶ (relativo); 10⁻¹³ cobre cadeias longas sem aceitar
+ * dígitos reais. Antes, `clean` (12 algarismos) era aplicado sempre: 1234567,1234567 virava
+ * 1234567,12346 e era classificado como decimal exato.
+ */
+const NOISE = 1e-13;
+/** Fração: só aceita diferença de poucas unidades de arredondamento (ulps) — a tolerância
+ * relativa simples deixava 1234567,1234567 "virar" 1234567 + 10/81. */
+const FRACTION_ULPS = 32;
+
+/** x sem ruído de ponto flutuante — ou o próprio x, se a diferença for maior que ruído. */
+export function denoise(x: number): number {
+  if (!Number.isFinite(x) || x === 0) return x;
+  const c = clean(x);
+  return Math.abs(x - c) <= NOISE * Math.abs(x) ? c : x;
+}
+
+/** Fração p/q (q ≤ maxDen) equivalente a x, se houver (só diferença de ruído é aceita). */
 export function asFraction(x: number, maxDen = 1000): { n: number; d: number } | null {
   if (!Number.isFinite(x)) return null;
   for (let d = 1; d <= maxDen; d++) {
     const n = Math.round(x * d);
-    if (Math.abs(x - n / d) <= 1e-11 * Math.max(1, Math.abs(x))) return { n, d };
+    if (Math.abs(x - n / d) <= FRACTION_ULPS * Number.EPSILON * Math.abs(x)) return { n, d };
   }
   return null;
 }
 
 function decimals(x: number): number {
-  const s = String(clean(x));
+  const s = String(denoise(x));
   if (s.includes("e")) {
     const [m, e] = s.split("e");
     const md = (m.split(".")[1] ?? "").length;
@@ -88,4 +106,25 @@ export function exactness(x: number, rationalOnly: boolean): Exactness {
     if (f && f.d > 1) return { exact: true, fraction: `${f.n}/${f.d}` };
   }
   return { exact: false };
+}
+
+/**
+ * ATL-052 — texto do valor de um resultado. Um resultado marcado como exato nunca é mostrado
+ * arredondado: decimal exato aparece completo; fração aparece como fração, com o decimal marcado
+ * "≈"; resultado aproximado sempre leva "≈".
+ */
+export function displayValue(x: number, ex: Exactness, sig = 6): string {
+  if (!ex.exact) return `≈ ${formatNumber(x, sig)}`;
+  if (ex.fraction) return `${ex.fraction.replace("-", "−")} ≈ ${formatNumber(x, sig)}`;
+  return formatNumber(denoise(x), 15);
+}
+
+/** Relação para os passos em TeX: "=" só quando o valor mostrado é o valor exato. */
+export function texValue(x: number, ex: Exactness, sig = 6): string {
+  if (ex.exact && !ex.fraction) return `= ${texNumber(denoise(x), 15)}`;
+  if (ex.fraction) {
+    const [n, d] = ex.fraction.split("/");
+    return `= ${n.startsWith("-") ? "-" : ""}\\frac{${n.replace("-", "")}}{${d}} \\approx ${texNumber(x, sig)}`;
+  }
+  return `\\approx ${texNumber(x, sig)}`;
 }

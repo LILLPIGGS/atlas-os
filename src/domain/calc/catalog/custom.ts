@@ -2,15 +2,16 @@
 import { CATEGORY_LABELS, UNITS, convert, type UnitCategory } from "@/domain/unitConversions";
 import { evaluateNode, parseSafe } from "../expression";
 import { guard, list, num } from "../formula";
-import { exactness, formatNumber, parseNumber, texNumber } from "../number";
+import { displayValue, exactness, formatNumber, parseNumber, texNumber, texValue } from "../number";
 import { definiteIntegral, differentiate, integrate, summation } from "../symbolic";
 import { fromSI, texUnit } from "../units";
 import { InputError, type CalcResult, type CustomCalc, type CustomInput, type ResultLine } from "../types";
 import { ATOMIC_MASS, molarMass } from "./chemistry";
 
+/** ATL-052: o valor mostrado e o passo final usam a mesma classificação (nunca "=" para arredondado). */
 const fmt = (x: number, rational: boolean) => {
   const e = exactness(x, rational);
-  return { text: `${e.exact ? "" : "≈ "}${formatNumber(x)}`, exact: e.exact, fraction: e.fraction };
+  return { text: displayValue(x, e), exact: e.exact, fraction: e.fraction, tex: texValue(x, e, 10) };
 };
 
 function ok(lines: ResultLine[], exact: boolean | null, steps: string[], extra: Partial<Extract<CalcResult, { ok: true }>> = {}): CalcResult {
@@ -76,12 +77,15 @@ const integralDef: CustomCalc = {
     const b = numOrExpr(inp, "b", "o limite superior");
     const r = definiteIntegral(inp.values.f ?? "", a, b, v);
     const f = parseSafe(inp.values.f ?? "", [v]);
-    const shown = r.method === "primitive" ? fmt(r.value, true) : { text: `≈ ${formatNumber(r.value, 9)}`, exact: false, fraction: undefined };
+    const shown =
+      r.method === "primitive"
+        ? fmt(r.value, true)
+        : { text: `≈ ${formatNumber(r.value, 9)}`, exact: false, fraction: undefined, tex: `\\approx ${texNumber(r.value, 9)}` };
     const steps = [`Integral: $\\int_{${texNumber(a)}}^{${texNumber(b)}} ${f.toTex()}\\,d${v}$`];
     if (r.method === "primitive") {
       steps.push(...r.rules.map((x) => `Regra: ${x}`));
       steps.push(`Primitiva: $F(${v}) = ${r.primitiveTex}$`);
-      steps.push(`Teorema Fundamental do Cálculo: $F(${texNumber(b)}) - F(${texNumber(a)}) = ${texNumber(r.value, 9)}$`);
+      steps.push(`Teorema Fundamental do Cálculo: $F(${texNumber(b)}) - F(${texNumber(a)}) ${shown.tex}$`);
     } else {
       steps.push("Não há primitiva por regras conhecidas: integração numérica por Simpson adaptativo (tolerância 10⁻¹⁰).");
     }
@@ -107,7 +111,9 @@ const derivative: CustomCalc = {
     const d = differentiate(inp.values.f ?? "", v, n);
     const f = parseSafe(inp.values.f ?? "", [v]);
     const lines: ResultLine[] = [{ label: n === 1 ? "Derivada" : `Derivada de ordem ${n}`, value: d.text, tex: d.tex }];
-    const steps = [`Derivando $${f.toTex()}$ em relação a $${v}$${n > 1 ? ` (${n} vezes)` : ""}.`, `Resultado simplificado: $${d.tex}$`];
+    const steps = [`Derivando $${f.toTex()}$ em relação a $${v}$${n > 1 ? ` (${n} vezes)` : ""}.`, d.simplified
+        ? `Resultado simplificado: $${d.tex}$`
+        : `Resultado (simplificação parcial, porque a expressão é grande): $${d.tex}$`];
     let exact: boolean | null = true;
     if ((inp.values.p ?? "").trim()) {
       const x0 = numOrExpr(inp, "p", "o ponto");
@@ -116,7 +122,7 @@ const derivative: CustomCalc = {
       const shown = fmt(val, false);
       exact = shown.exact;
       lines.push({ label: `Valor em ${v} = ${formatNumber(x0)}`, value: shown.text });
-      steps.push(`Substituindo $${v} = ${texNumber(x0)}$: $${texNumber(val)}$`);
+      steps.push(`Substituindo $${v} = ${texNumber(x0)}$: $f^{(${n})} ${shown.tex}$`);
     }
     return ok(lines, exact, steps);
   }),
@@ -140,7 +146,7 @@ const sum: CustomCalc = {
     return ok([{ label: "Soma", value: shown.text }, { label: "Termos", value: String(r.terms) }], shown.exact, [
       `$\\sum_{k=${m}}^{${n}} ${f.toTex()}$`,
       `Somando ${r.terms} termo(s): ${r.terms <= 6 ? `$${Array.from({ length: r.terms }, (_, i) => texNumber(evaluateNode(f, { k: m + i }))).join(" + ")}$` : "termo a termo"}`,
-      `Resultado: $${texNumber(r.value, 10)}$`,
+      `Resultado: $S ${shown.tex}$`,
     ], { exactNote: shown.fraction ? `Forma exata: ${shown.fraction}` : undefined });
   }),
 };
@@ -168,21 +174,21 @@ const percent: CustomCalc = {
     if (mode === "of") {
       const p = num(inp, "p", "p"); const y = num(inp, "y", "y");
       const r = (p / 100) * y; const s = fmt(r, true);
-      return ok([{ label: `${formatNumber(p)}% de ${formatNumber(y)}`, value: s.text }], s.exact, [`$\\frac{${texNumber(p)}}{100} \\cdot ${texNumber(y)} = ${texNumber(r)}$`]);
+      return ok([{ label: `${formatNumber(p)}% de ${formatNumber(y)}`, value: s.text }], s.exact, [`$\\frac{${texNumber(p)}}{100} \\cdot ${texNumber(y)} ${s.tex}$`]);
     }
     if (mode === "ratio") {
       const x = num(inp, "x", "x"); const y = num(inp, "y", "y", { constraint: "nonzero" });
       const r = (x / y) * 100; const s = fmt(r, true);
-      return ok([{ label: "Proporção", value: s.text, unit: "%" }], s.exact, [`$\\frac{${texNumber(x)}}{${texNumber(y)}} \\cdot 100 = ${texNumber(r)}\\%$`]);
+      return ok([{ label: "Proporção", value: s.text, unit: "%" }], s.exact, [`$\\frac{${texNumber(x)}}{${texNumber(y)}} \\cdot 100 ${s.tex}\\%$`]);
     }
     if (mode === "change") {
       const a = num(inp, "a", "a", { constraint: "nonzero" }); const b = num(inp, "b", "b");
       const r = ((b - a) / Math.abs(a)) * 100; const s = fmt(r, true);
-      return ok([{ label: r >= 0 ? "Aumento" : "Redução", value: s.text.replace(/[-−]/, ""), unit: "%" }], s.exact, [`$\\frac{${texNumber(b)} - ${texNumber(a)}}{|${texNumber(a)}|} \\cdot 100 = ${texNumber(r)}\\%$`]);
+      return ok([{ label: r >= 0 ? "Aumento" : "Redução", value: s.text.replace(/[-−]/, ""), unit: "%" }], s.exact, [`$\\frac{${texNumber(b)} - ${texNumber(a)}}{|${texNumber(a)}|} \\cdot 100 ${s.tex}\\%$`]);
     }
     const p = num(inp, "p", "p"); const y = num(inp, "y", "y");
     const r = y * (1 + p / 100); const s = fmt(r, true);
-    return ok([{ label: "Valor final", value: s.text }, { label: p >= 0 ? "Acréscimo" : "Desconto", value: formatNumber(Math.abs(r - y)) }], s.exact, [`$${texNumber(y)} \\cdot \\left(1 + \\frac{${texNumber(p)}}{100}\\right) = ${texNumber(r)}$`]);
+    return ok([{ label: "Valor final", value: s.text }, { label: p >= 0 ? "Acréscimo" : "Desconto", value: formatNumber(Math.abs(r - y)) }], s.exact, [`$${texNumber(y)} \\cdot \\left(1 + \\frac{${texNumber(p)}}{100}\\right) ${s.tex}$`]);
   }),
 };
 
@@ -202,14 +208,14 @@ const powerRoot: CustomCalc = {
       if (x < 0 && !(Number.isInteger(n) && Math.abs(n) % 2 === 1)) throw new InputError("Não há raiz real de número negativo com índice par (ou não inteiro).");
       const r = x < 0 ? -Math.pow(-x, 1 / n) : Math.pow(x, 1 / n);
       const s = fmt(r, false);
-      return ok([{ label: "Raiz", value: s.text }], s.exact, [`$\\sqrt[${texNumber(n)}]{${texNumber(x)}} = ${texNumber(r, 10)}$`]);
+      return ok([{ label: "Raiz", value: s.text }], s.exact, [`$\\sqrt[${texNumber(n)}]{${texNumber(x)}} ${s.tex}$`]);
     }
     if (x === 0 && n < 0) throw new InputError("Zero elevado a expoente negativo não está definido.");
     if (x < 0 && !Number.isInteger(n)) throw new InputError("Base negativa com expoente não inteiro não tem resultado real.");
     const r = Math.pow(x, n);
     if (!Number.isFinite(r)) throw new InputError("Resultado grande demais para ser representado.");
     const s = fmt(r, Number.isInteger(n));
-    return ok([{ label: "Potência", value: s.text }], s.exact, [`$${texNumber(x)}^{${texNumber(n)}} = ${texNumber(r, 10)}$`], { exactNote: s.fraction ? `Forma exata: ${s.fraction}` : undefined });
+    return ok([{ label: "Potência", value: s.text }], s.exact, [`$${texNumber(x)}^{${texNumber(n)}} ${s.tex}$`], { exactNote: s.fraction ? `Forma exata: ${s.fraction}` : undefined });
   }),
 };
 
@@ -229,7 +235,7 @@ const logarithm: CustomCalc = {
     const r = Math.log(x) / Math.log(b);
     const s = fmt(r, false);
     const bt = inp.values.base === "e" ? "\\ln" : `\\log_{${texNumber(b)}}`;
-    return ok([{ label: "Logaritmo", value: s.text }], s.exact, [`$${bt} ${texNumber(x)} = \\frac{\\ln ${texNumber(x)}}{\\ln ${texNumber(b)}} = ${texNumber(r, 10)}$`]);
+    return ok([{ label: "Logaritmo", value: s.text }], s.exact, [`$${bt} ${texNumber(x)} = \\frac{\\ln ${texNumber(x)}}{\\ln ${texNumber(b)}} ${s.tex}$`]);
   }),
 };
 
@@ -255,15 +261,15 @@ const trig: CustomCalc = {
       const rad = fn === "asin" ? Math.asin(x) : fn === "acos" ? Math.acos(x) : Math.atan(x);
       const out = deg ? (rad * 180) / Math.PI : rad;
       const s = fmt(out, false);
-      return ok([{ label: TRIG_LABEL[fn], value: s.text, unit: u.trim() }], s.exact, [`$\\${fn === "asin" ? "arcsin" : fn === "acos" ? "arccos" : "arctan"}(${texNumber(x)}) = ${texNumber(out, 10)}${deg ? "^{\\circ}" : "\\,\\mathrm{rad}"}$`], { warnings: ["Valor principal da função inversa."] });
+      return ok([{ label: TRIG_LABEL[fn], value: s.text, unit: u.trim() }], s.exact, [`$\\${fn === "asin" ? "arcsin" : fn === "acos" ? "arccos" : "arctan"}(${texNumber(x)}) ${s.tex}${deg ? "^{\\circ}" : "\\,\\mathrm{rad}"}$`], { warnings: ["Valor principal da função inversa."] });
     }
     const rad = deg ? (x * Math.PI) / 180 : x;
     if (fn === "tan" && Math.abs(Math.cos(rad)) < 1e-12) throw new InputError("Tangente indefinida (cos θ = 0, ex.: 90°).");
     const r = fn === "sin" ? Math.sin(rad) : fn === "cos" ? Math.cos(rad) : Math.tan(rad);
     const s = fmt(r, false);
     return ok([{ label: `${TRIG_LABEL[fn]}(${formatNumber(x)}${u})`, value: s.text }], s.exact, [
-      ...(deg ? [`Convertendo: $${texNumber(x)}^{\\circ} = ${texNumber(rad, 10)}\\,\\mathrm{rad}$`] : []),
-      `$\\${fn}(${texNumber(rad, 10)}) = ${texNumber(r, 10)}$`,
+      ...(deg ? [`Convertendo: $${texNumber(x)}^{\\circ} ${texValue(rad, exactness(rad, false), 10)}\\,\\mathrm{rad}$`] : []),
+      `$\\${fn}(${texNumber(rad, 10)}) ${s.tex}$`,
     ]);
   }),
 };
@@ -286,7 +292,7 @@ const distance: CustomCalc = {
       { label: "Ponto médio", value: `(${formatNumber((x1 + x2) / 2)}; ${formatNumber((y1 + y2) / 2)})` },
       { label: "Inclinação", value: dx === 0 ? "reta vertical (indefinida)" : formatNumber(dy / dx) },
     ];
-    return ok(lines, s.exact, [`$d = \\sqrt{(${texNumber(x2)} - ${texNumber(x1)})^2 + (${texNumber(y2)} - ${texNumber(y1)})^2} = \\sqrt{${texNumber(dx * dx + dy * dy)}} = ${texNumber(d, 10)}$`]);
+    return ok(lines, s.exact, [`$d = \\sqrt{(${texNumber(x2)} - ${texNumber(x1)})^2 + (${texNumber(y2)} - ${texNumber(y1)})^2} = \\sqrt{${texNumber(dx * dx + dy * dy)}} ${s.tex}$`]);
   }),
 };
 
@@ -319,7 +325,7 @@ const areas: CustomCalc = {
     return ok([{ label: `Área do ${shape.label}`, value: s.text, unit: inp.values.out || "m²" }], s.exact, [
       `$${shape.tex}$`,
       `Medidas no SI: ${shape.fields.map(([sym], i) => `$${sym} = ${texNumber(vals[i])}\\,\\mathrm{m}$`).join(", ")}`,
-      `$A = ${texNumber(a, 10)}\\,\\mathrm{m^2}${(inp.values.out || "m²") !== "m²" ? ` = ${texNumber(out, 10)}${texUnit(inp.values.out || "m²")}` : ""}$`,
+      `$A ${texValue(a, exactness(a, !shape.irrational), 10)}\\,\\mathrm{m^2}${(inp.values.out || "m²") !== "m²" ? ` ${s.tex}${texUnit(inp.values.out || "m²")}` : ""}$`,
     ]);
   }),
 };
@@ -351,8 +357,8 @@ function seriesParallel(id: string, name: string, quantity: "resistance" | "capa
       const s = fmt(out, true);
       const shown = vals.map((x) => texNumber(fromSI(x, quantity, unit)));
       const step = sumDirect
-        ? `$${symbol}_{eq} = ${shown.join(" + ")} = ${texNumber(out, 10)}${texUnit(unit)}$`
-        : `$\\frac{1}{${symbol}_{eq}} = ${shown.map((x) => `\\frac{1}{${x}}`).join(" + ")} \\Rightarrow ${symbol}_{eq} = ${texNumber(out, 10)}${texUnit(unit)}$`;
+        ? `$${symbol}_{eq} = ${shown.join(" + ")} ${s.tex}${texUnit(unit)}$`
+        : `$\\frac{1}{${symbol}_{eq}} = ${shown.map((x) => `\\frac{1}{${x}}`).join(" + ")} \\Rightarrow ${symbol}_{eq} ${s.tex}${texUnit(unit)}$`;
       return ok([{ label: `${symbol} equivalente`, value: s.text, unit }], s.exact, [step], { exactNote: s.fraction ? `Forma exata: ${s.fraction} ${unit}` : undefined });
     }),
   };
