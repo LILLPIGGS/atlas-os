@@ -20,7 +20,5 @@ export function publicVersionFromNotes(notes?: string | null): string | null {
 }
 
 export function toPublicVersion(semverOrPublic: string, notes?: string | null): string {
-  const fromNotes = publicVersionFromNotes(notes);
-  if (fromNotes) return fromNotes;
-  return SEMVER_TO_PUBLIC[semverOrPublic] ?? semverOrPublic;
+  return SEMVER_TO_PUBLIC[semverOrPublic] ?? publicVersionFromNotes(notes) ?? semverOrPublic;
 }

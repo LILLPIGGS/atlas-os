@@ -60,48 +60,28 @@ jobs:
       - name: Read version
         id: ver
         shell: pwsh
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
-          # Tag pública (ex. v0.5.2.1) ≠ semver do instalador (tauri.conf, ex. 0.5.4)
-          $ref = "${{ github.ref_name }}"
-          if ($ref -like "v*") {
-            $display = $ref.Substring(1)
-            $tag = $ref
-          } else {
-            $display = (Get-Content package.json | ConvertFrom-Json).version
-            $tag = "v$display"
+          $display = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "v$display"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -cne $tag) {
+            throw "A tag do Git precisa corresponder a $tag."
           }
-          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
-          $semver = $conf.version
+          if ($env:REQUESTED_TAG -and $env:REQUESTED_TAG -cne $tag) {
+            throw "A tag informada precisa corresponder a $tag."
+          }
           echo "display=$display" >> $env:GITHUB_OUTPUT
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
-          echo "semver=$semver" >> $env:GITHUB_OUTPUT
 
       - name: Build latest.json
+        id: manifest
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          $display = "${{ steps.ver.outputs.display }}"
-          $tag = "${{ steps.ver.outputs.tag }}"
-          $semver = "${{ steps.ver.outputs.semver }}"
-          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-          if (-not $setup) { throw "NSIS setup.exe não encontrado" }
-          $sigPath = "$($setup.FullName).sig"
-          if (-not (Test-Path $sigPath)) { throw "Arquivo .sig não encontrado: $sigPath" }
-          $sig = (Get-Content $sigPath -Raw).Trim()
-          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/$($setup.Name)"
-          # version = semver do binário (updater); notes = label público 0.5.2.1
-          $manifest = @{
-            version  = $semver
-            notes    = "Atlas $display"
-            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-            platforms = @{
-              "windows-x86_64" = @{
-                signature = $sig
-                url       = $url
-              }
-            }
-          }
-          $manifest | ConvertTo-Json -Depth 6 | Set-Content -Path latest.json -Encoding utf8NoBOM
-          Get-Item latest.json
+          $setup = & ./scripts/generate-latest-json.ps1 -Repository $env:GITHUB_REPOSITORY -Tag $env:RELEASE_TAG -PassThru
+          "setup=src-tauri/target/release/bundle/nsis/$($setup.Name)" >> $env:GITHUB_OUTPUT
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -110,8 +90,8 @@ jobs:
           name: Atlas ${{ steps.ver.outputs.display }}
           generate_release_notes: true
           files: |
-            src-tauri/target/release/bundle/nsis/*-setup.exe
-            src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+            ${{ steps.manifest.outputs.setup }}
+            ${{ steps.manifest.outputs.setup }}.sig
             latest.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

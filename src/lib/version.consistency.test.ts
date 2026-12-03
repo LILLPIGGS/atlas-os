@@ -42,8 +42,8 @@ describe("versão do Atlas — fonte única", () => {
     }
   });
 
-  it("notas do manifesto têm prioridade sobre o mapa (release 'Atlas 0.5.2.5')", () => {
-    expect(toPublicVersion("0.5.8", "Atlas 0.5.2.5")).toBe("0.5.2.5");
+  it("usa as notas do manifesto quando o instalador é de uma versão desconhecida", () => {
+    expect(toPublicVersion("0.5.10", "Atlas 0.5.2.7")).toBe("0.5.2.7");
     expect(toPublicVersion("9.9.9")).toBe("9.9.9");
   });
 

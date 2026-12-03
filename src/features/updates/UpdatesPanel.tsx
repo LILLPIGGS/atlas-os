@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate, isTauri } from "@/lib/utils";
 import { toPublicVersion } from "@/lib/versionLabel";
+import { errorMessage } from "@/lib/errors";
 import type { UpdateHistoryItem } from "@/types/v2";
-import { runUpdateCheck } from "./updateStatus";
+import { describeUpdateError, runUpdateCheck } from "./updateStatus";
 
 type UpdateState =
   | { kind: "idle" }
@@ -79,7 +80,7 @@ export function UpdatesPanel() {
   }, [copy.available, copy.upToDate, installed, refreshMeta, toast]);
 
   useEffect(() => {
-    void refreshMeta();
+    void refreshMeta().catch(() => undefined);
   }, [refreshMeta]);
 
   useEffect(() => {
@@ -120,17 +121,18 @@ export function UpdatesPanel() {
         toVersion: publicVer,
         status: "installed",
         notes: "Aguardando reinício",
-      });
+      }).catch(() => undefined);
       toast.push(`Atualização ${publicVer} instalada. Reinicie o Atlas.`, "info");
-      await refreshMeta();
+      await refreshMeta().catch(() => undefined);
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setState({ kind: "error", message });
+      const detail = errorMessage(e);
+      const message = describeUpdateError(detail);
+      setState({ kind: "error", message, detail });
       await api.logUpdateCheck({
         fromVersion: installed,
         status: "error",
-        notes: message,
-      });
+        notes: detail,
+      }).catch(() => undefined);
       toast.push(message, "error");
     }
   };

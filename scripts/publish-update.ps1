@@ -18,14 +18,15 @@ npm run tauri build
 if ($LASTEXITCODE -ne 0) { throw "Build falhou" }
 
 Write-Host "==> generate-latest-json"
-powershell -ExecutionPolicy Bypass -File .\scripts\generate-latest-json.ps1
+& .\scripts\generate-latest-json.ps1
 
 $v = (Get-Content .\package.json | ConvertFrom-Json).version
+$installerVersion = (Get-Content .\src-tauri\tauri.conf.json | ConvertFrom-Json).version
 Write-Host ""
 Write-Host "PRONTO para o GitHub Release v$v"
 Write-Host "Anexe:"
-Write-Host "  - src-tauri\target\release\bundle\nsis\Atlas_${v}_x64-setup.exe"
-Write-Host "  - src-tauri\target\release\bundle\nsis\Atlas_${v}_x64-setup.exe.sig"
+Write-Host "  - src-tauri\target\release\bundle\nsis\Atlas_${installerVersion}_x64-setup.exe"
+Write-Host "  - src-tauri\target\release\bundle\nsis\Atlas_${installerVersion}_x64-setup.exe.sig"
 Write-Host "  - latest.json"
 Write-Host "Tag: v$v  |  Publish release"
 Write-Host "Depois no Atlas: Configuracoes -> Atualizacoes -> Verificar"

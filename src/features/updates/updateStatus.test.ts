@@ -11,9 +11,25 @@ describe("verificação de atualizações (0.5.2.6)", () => {
     expect(r).toEqual({ kind: "available", version: "0.5.2.6", notes: "Atlas 0.5.2.6", date: "2026-12-03" });
   });
 
+  it("preserva a versão conhecida do instalador quando as notas trazem um rótulo antigo", async () => {
+    const result = await runUpdateCheck(async () => ({ version: "0.5.9", body: "Atlas 0.5.2.5" }));
+    expect(result).toMatchObject({ kind: "available", version: "0.5.2.6" });
+  });
+
+  it("não atribui uma falha genérica do plugin necessariamente à rede", () => {
+    expect(describeUpdateError("Could not fetch a valid release JSON from the remote")).toMatch(/manifesto válido/);
+  });
+
+  it("converte até um erro circular em resultado de falha", async () => {
+    const error = { message: "HTTP 404", self: undefined as unknown };
+    error.self = error;
+    await expect(runUpdateCheck(() => Promise.reject(error))).resolves.toMatchObject({
+      kind: "error", detail: "HTTP 404",
+    });
+  });
+
   it.each([
     ["error sending request for url (https://github.com/...)", /Sem conexão/],
-    ["Could not fetch a valid release JSON from the remote", /Sem conexão/],
     ["HTTP status client error (404 Not Found)", /não encontrou o arquivo de versão/],
     ["the signature verification failed: minisign", /assinatura/],
     ["failed to deserialize update response: invalid type", /formato inválido/],

@@ -6,6 +6,7 @@
  * resposta inválida) vira "Não foi possível verificar atualizações", com o motivo.
  */
 import { toPublicVersion } from "@/lib/versionLabel";
+import { errorMessage } from "@/lib/errors";
 
 /** Formato mínimo do objeto devolvido por `check()` do `@tauri-apps/plugin-updater`. */
 export type UpdaterUpdate = {
@@ -22,6 +23,9 @@ export type UpdateCheckOutcome =
 /** Traduz a falha técnica do updater para uma explicação curta, sem inventar causa. */
 export function describeUpdateError(raw: string): string {
   const m = raw.toLowerCase();
+  if (m.includes("could not fetch a valid release json")) {
+    return "Não foi possível obter um manifesto válido do servidor de atualizações.";
+  }
   if (/(error sending request|dns|timed? ?out|connection|network|offline|could not fetch|failed to fetch)/.test(m)) {
     return "Sem conexão com o servidor de atualizações. Verifique a internet e tente de novo.";
   }
@@ -45,8 +49,8 @@ export async function runUpdateCheck(
   try {
     update = await check();
   } catch (e) {
-    const detail = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e);
-    return { kind: "error", message: describeUpdateError(detail ?? ""), detail: detail ?? "" };
+    const detail = errorMessage(e);
+    return { kind: "error", message: describeUpdateError(detail), detail };
   }
   if (update === null) return { kind: "upToDate" };
   if (!update || typeof update.version !== "string" || !update.version.trim()) {
