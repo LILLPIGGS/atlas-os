@@ -7,6 +7,8 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { APP_SEMVER, APP_VERSION } from "./appVersion";
 import { SEMVER_TO_PUBLIC, toPublicVersion } from "./versionLabel";
+import { RELEASES } from "@/features/whats-new/WhatsNewPage";
+import { RELEASE_NOTES } from "@/ai/iatlas/systemKnowledge/releases";
 
 const root = resolve(__dirname, "../..");
 const read = (p: string) => readFileSync(resolve(root, p), "utf8");
@@ -45,9 +47,7 @@ describe("versão do Atlas — fonte única", () => {
     expect(toPublicVersion("9.9.9")).toBe("9.9.9");
   });
 
-  it("as notas de versão começam pela versão atual (O que há de novo e IATLAS)", async () => {
-    const { RELEASES } = await import("@/features/whats-new/WhatsNewPage");
-    const { RELEASE_NOTES } = await import("@/ai/iatlas/systemKnowledge/releases");
+  it("as notas de versão começam pela versão atual (O que há de novo e IATLAS)", () => {
     expect(RELEASES[0].version).toBe(APP_VERSION);
     expect(RELEASE_NOTES[0].version).toBe(APP_VERSION);
   });

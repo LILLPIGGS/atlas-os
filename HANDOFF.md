@@ -50,7 +50,11 @@ Detalhes técnicos em [`docs/STUDY_FLOW.md`](docs/STUDY_FLOW.md).
 | Tela de Cálculos | Conferida no navegador (modo navegador do Vite): Lei de Ohm e integral definida |
 | App real | **Não validado** — roteiro `TESTING.md` §4c |
 
-Executável de teste (identificador `com.atlas.pls.test`): `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6.exe`.
+Executável de teste (identificador `com.atlas.pls.test`): `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6.exe` (SHA-256 `87034432…AF8E84`, build `tauri build --no-bundle` de `b11f9b5`).
+
+**Nota para o Codex:** com um `cargo build --release` rodando em paralelo, dois testes de interface passaram do tempo
+padrão do Testing Library (1 s) e falharam; sem carga, 313/313. O teste de notas de versão foi trocado para importação
+estática. Avaliar se vale aumentar `asyncUtilTimeout` no `src/test/setup.ts`.
 
 ### Riscos e pontos para revisão (Codex)
 1. `commands/study.rs`: regra "sem erros desde o início da sessão" consulta tentativas e revisões por horário — conferir
