@@ -7,6 +7,7 @@ import {
 } from "@/ai/iatlas";
 import { getAiSecrets, streamAnthropicViaHost, streamOpenAiViaHost } from "@/ai/credentials";
 import type { AiContextScope, AiSource, AssistantId, StreamHandlers } from "@/ai/types";
+import { APP_VERSION } from "@/lib/appVersion";
 
 const IATLAS_SYSTEM = `Você é o IATLAS, assistente acadêmico do aplicativo ATLAS.
 Regra absoluta para fatos acadêmicos: use APENAS o CONTEXTO ACADEMICO fornecido.
@@ -22,7 +23,7 @@ Formatação:
 - Evite excesso de negrito, títulos e listas.
 - Não invente Markdown quebrado.`;
 
-const MODEL_LOCAL = "iatlas-local-0.5.2.6";
+const MODEL_LOCAL = `iatlas-local-${APP_VERSION}`;
 
 export type ChatTurnResult = {
   content: string;

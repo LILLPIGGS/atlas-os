@@ -59,10 +59,36 @@ Cada fase precisa de autorização do usuário para começar. Nenhuma fase conta
 - [ ] Validação no app real com o acervo do usuário (`TESTING.md` §4b)
 - [ ] Revisão do Cursor e do Codex
 
-## ATLAS 0.5.2.6 — planejado
+## ATLAS 0.5.2.6 — Study Flow & Stability (semver instalador 0.5.9) — implementada, não validada
 
-- [ ] ATL-038: a unidade não mostra os conteúdos (reproduzir com uma cópia dos dados na instância de teste, depois corrigir)
-- [ ] Demais itens da navegação acadêmica que aparecerem na validação da 0.5.2.5
+- [x] Atualizações: versão real do executável e mensagens honestas (ATL-011, ATL-041)
+- [x] Dúvidas interativas: abrir, perguntar à IATLAS sem envio automático, remover marcação (ATL-040)
+- [x] Anterior/próximo e Voltar à unidade pela ordem acadêmica
+- [x] Ferramentas › Cálculos (matemática, eletrônica, eletricidade, física, química, conversões) — local, sem IA
+- [x] Materiais relacionados (exercícios, flashcards, mapas) e importação atlas-ai-v1 com referências locais
+- [x] Sessões de exercícios e flashcards com resultado e próximos passos; domínio automático no host
+- [x] Estabilidade: migrações atômicas (ATL-017), trava do extrator de PDF (ATL-039)
+- [~] ATL-038: causa provável corrigida; confirmar com o acervo real
+- [ ] Revisão do Codex e do Cursor
+- [ ] Validação no app real (`TESTING.md` §4c)
+- [ ] Publicação (Cursor, só depois da validação)
+
+## IATLAS 0.6.0 — planejamento (não iniciado)
+
+Objetivo: a IATLAS deixa de só **recuperar** trechos e passa a **organizar explicações** a partir do acervo do usuário,
+continuando **local** e **sem serviços externos obrigatórios**. Cada item precisa de desenho técnico aprovado antes de começar.
+
+- [ ] **Assimilação contextual:** entender a pergunta em relação ao que o usuário está estudando (conteúdo aberto, unidade, sessão recente)
+- [ ] **Recuperação melhor:** índice local (FTS5 ou termos, ATL-018), sinônimos acadêmicos, trechos com contexto vizinho
+- [ ] **Relacionamento entre conceitos:** usar as relações entre materiais (0.5.2.6) e pré-requisitos para encadear explicações
+- [ ] **Explicações progressivas:** do essencial ao detalhe, com o usuário pedindo para aprofundar
+- [ ] **Exemplos contextualizados:** priorizar exemplos e exercícios do próprio acervo
+- [ ] **Adaptação ao nível:** usar o domínio (Não iniciado → Dominado) e os erros recentes para ajustar a explicação
+- [ ] **Recuperar × organizar:** separar "o que os materiais dizem" (citado) de "como a IATLAS organizou" (sem inventar fatos)
+- [ ] **Anotações e PDFs:** entender melhor a estrutura (títulos, fórmulas, tabelas, páginas) das anotações e dos PDFs processados
+- [ ] **Lacunas de conhecimento:** apontar pré-requisitos não estudados e dúvidas em aberto ligadas ao tema
+- [ ] **Respostas fundamentadas:** toda afirmação com fonte (disciplina › unidade › conteúdo ou documento e página); sem fonte, dizer que não encontrou
+- [ ] **Restrições:** tudo offline; modelos neurais locais só com autorização explícita do usuário (download e hardware); GPT/Claude continuam opcionais e separados
 
 ## Família 0.5.x (planejado — 0.5.3 Knowledge Graph suspenso até estabilidade)
 

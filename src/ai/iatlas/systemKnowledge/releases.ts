@@ -11,6 +11,31 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.2.6",
+    name: "Study Flow & Stability",
+    highlights: [
+      "Sessões de estudo (exercícios e flashcards) com resultado, itens para rever e próximos passos sem repetição em loop",
+      "Regras de domínio no host: erro → Compreendido; Dominado só com sessão do conteúdo completa e sem erros",
+      "Menu da dúvida marcada: abrir no Caderno, perguntar à IATLAS (rascunho, sem envio automático) ou remover",
+      "Navegação anterior/próximo e Voltar à unidade pela ordem acadêmica",
+      "Ferramentas › Cálculos: matemática (integrais, derivadas, somatórios), eletrônica, eletricidade, física, química e conversões — local, sem IA",
+      "atlas-ai-v1: referências locais (ref/contentRef), materiais relacionados, âncoras e mapas mentais",
+    ],
+    fixes: [
+      "Tela de atualizações mostrava 0.5.2.2 e 'mais recente' com o 0.5.2.5 instalado (versão fixa no código)",
+      "Falha de rede/manifesto na verificação de atualização aparecia como problema de chave de assinatura",
+      "Remover uma dúvida tirava também a marcação de outras dúvidas sobrepostas",
+      "Migrações do banco agora são atômicas (ATL-017); falso 'outro PDF sendo extraído' (ATL-039)",
+      "Importação podia gravar conteúdo numa unidade de outra disciplina, invisível na página da unidade (ATL-038, causa provável)",
+    ],
+    pending: [
+      "Validação manual no app real (roteiro em TESTING.md)",
+      "ATL-038: confirmar com o acervo do usuário",
+      "Publicação da versão (responsabilidade do Cursor, após revisão do Codex)",
+    ],
+    validationStatus: "user_pending",
+  },
+  {
     version: "0.5.2.5",
     name: "Intelligence & Stability Hotfix",
     highlights: [

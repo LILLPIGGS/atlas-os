@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.5.2.6 — Study Flow & Stability (não publicada)
+
+**Estado:** implementada na `main` local, testada por testes automatizados, **não validada no app real e não publicada**.
+Instalador Tauri (semver interno): **0.5.9**. A interface mostra 0.5.2.6. Decisões técnicas: `docs/STUDY_FLOW.md`.
+
+### Atualizações
+- A tela de Atualizações mostrava **0.5.2.2** com o 0.5.2.5 instalado e dizia que essa era a versão mais recente.
+  Causa: `get_app_version` (Rust) devolvia um texto fixo. Agora a versão vem do executável em todo o app.
+- Falha de rede, manifesto ausente ou assinatura inválida aparecem como "Não foi possível verificar atualizações", com o
+  motivo — antes, erros de rede abriam instruções sobre chave de assinatura. "Você está na versão mais recente" só
+  aparece quando o verificador responde que não há versão nova.
+
+### Sessões de estudo e domínio
+- Sessões de exercícios e de flashcards com progresso, uma resposta por item, resultado (acertos, erros, pulados,
+  domínio antes → depois), lista "Para rever" e próximos passos sem cair em ciclo.
+- Recarregar a página retoma a sessão.
+- Flashcards: espaço revela; teclas 1–4 avaliam.
+- Domínio automático: um erro leva o conteúdo para **Compreendido**; **Dominado** só com uma sessão do conteúdo
+  concluída, completa e sem erros.
+- "Praticar este conteúdo" na página do conteúdo, com os exercícios, flashcards e mapas relacionados.
+
+### Dúvidas e navegação
+- Menu na marcação da dúvida: abrir no Caderno de dúvidas, perguntar à IATLAS (com o texto preenchido, sem enviar) ou
+  remover a marcação (só a marca ou a dúvida inteira, com confirmação).
+- Remover uma dúvida não apaga mais as marcações de outras dúvidas no mesmo trecho.
+- Anterior / próximo e "Voltar à unidade" na ordem acadêmica da unidade.
+
+### Ferramentas › Cálculos (novo)
+- 53 calculadoras: matemática (integral indefinida e definida, derivada, somatório, porcentagem, potência e raiz,
+  logaritmo, trigonometria, distância entre pontos, áreas), eletrônica (resistores e capacitores em série/paralelo,
+  divisores, código de cores, RC, frequência, duty cycle, pico ↔ RMS), eletricidade (Ohm, potência, energia, kWh e custo,
+  potência CA), física (movimento, Newton, trabalho, energias, potência, pressão, densidade, lentes, refração, ondas),
+  química (mols, massa molar pela fórmula, concentrações, diluição, gases ideais, pH/pOH) e conversões.
+- Escolha do que calcular, unidades por campo, resultado automático, marca **Exato/Aproximado**, substituição e
+  resolução passo a passo, condições de aplicação e mensagens claras para entradas inválidas.
+- Busca por nome, grandeza ou fórmula (ex.: "V = R I"), sem diferenciar acentos.
+- Tudo local e determinístico: sem IA e sem executar o texto digitado. O que não é suportado é informado.
+
+### Importação atlas-ai-v1
+- Referências locais (`ref`, `contentRef`, `contentRefs`, `anchor`), materiais relacionados e mapas mentais. A IA externa
+  não precisa (nem deve) escrever IDs do banco.
+- O gerador de prompt passa a pedir essas referências; exemplo em `docs/examples/atlas-ai-v1-relacoes.json`.
+
+### Estabilidade
+- Migrações do banco são atômicas (ATL-017).
+- Falso "Outro PDF ainda está sendo extraído" (ATL-039).
+- Importação não grava mais um conteúdo numa unidade de outra disciplina; a página da unidade mostra o erro e
+  "Tentar novamente" quando o carregamento falha (ATL-038 — causa provável; falta confirmar com o acervo real).
+
+### Limites conhecidos
+- O integrador simbólico cobre regras comuns; integração por partes, frações parciais e substituições não lineares não
+  são suportadas (a integral definida cai no cálculo numérico, marcado como aproximado).
+- Dúvidas excluídas não vão para a Lixeira.
+
 ## 0.5.2.5 — Intelligence & Stability Hotfix (não publicada)
 
 **Estado:** implementada (branch `claude/iatlas-0525`, integrada à `main` local), testada por testes automatizados, **não validada no app real e
@@ -30,7 +84,7 @@ não publicada**. Instalador Tauri (semver interno): **0.5.8**. A interface most
 
 ### Limites conhecidos
 - A IATLAS continua extrativa (não é um modelo de linguagem) e a busca é por palavras, não por significado.
-- Unidade que não mostra os conteúdos (ATL-038): registrado para a 0.5.2.6.
+- Unidade que não mostra os conteúdos (ATL-038): tratado na 0.5.2.6.
 
 ## 0.5.2.2 — 2026-12-02 — Stability & AI Response Refinement (+ Fase 0)
 

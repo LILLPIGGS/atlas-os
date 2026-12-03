@@ -87,6 +87,28 @@ Vitest: 128 testes em 23 arquivos, todos passando em 2026-12-02 (`claude/iatlas-
 literais e misturava Eletronegatividade e Polaridade. O teste da pergunta visível (ATL-023) também falhou com a primeira
 versão da correção, que tinha uma condição de corrida (ver `BUGS.md`).
 
+## 3b. Inventário de testes — 0.5.2.6 (Study Flow & Stability)
+
+Vitest: 313 testes em 39 arquivos; Rust: 67 testes. Todos passando em 2026-12-02 (`main` local).
+
+| Arquivo | Cobre | Bugs |
+|---|---|---|
+| `src/lib/version.consistency.test.ts` | Mesma versão em `package.json`, `tauri.conf.json`, `Cargo.toml`, `appVersion.ts`; semver → rótulo público; comando Rust lê a versão do pacote; sem versões fixas na interface e no orquestrador; notas de versão começam pela atual | ATL-011 |
+| `src/features/updates/updateStatus.test.ts` | "Mais recente" só com resposta `null` do verificador; rede/404/assinatura → "Não foi possível verificar" com motivo | ATL-041 |
+| `src/components/editor/doubtMarkRemoval.test.ts` | Remover a marcação de uma dúvida não toca nas sobrepostas | ATL-040 |
+| `src/features/study/DoubtMarkMenu.test.tsx`, `src/domain/doubtActions.test.ts` | Menu da dúvida: abrir, perguntar à IATLAS, remover (só marca × excluir com confirmação) | — |
+| `src/features/ai-hub/AiHubPage.prefill.test.tsx` | Rascunho da IATLAS preenchido, sem envio automático, estado limpo depois de ler | — |
+| `src/features/doubts/DoubtsPage.focus.test.tsx` | `?doubt=` foca a dúvida; "Voltar à anotação" só com caminho interno; dúvida excluída | — |
+| `src/domain/academicOrder.test.ts` | Ordem acadêmica (posição, criação) para anterior/próximo | — |
+| `src/domain/sessionRunner.test.ts`, `src/services/studySessionBackend.test.ts`, `src/features/study/StudySessionPage.test.tsx` | Sessões: uma resposta por item, progresso, pular, resultado, próximos passos sem ciclo, retomar com `&session=`, teclado nos flashcards | — |
+| `commands::study::tests` (Rust) | Regras de domínio, sessões, respostas únicas, vizinhos na unidade, migração 010, releitura do resultado | — |
+| `src/domain/atlasRefs.test.ts`, `commands::import_relations::tests` (Rust) | Refs locais, relações, mapas mentais, rollback total, exemplo documentado de ponta a ponta; unidade de outra disciplina recusada | ATL-038 |
+| `src/features/academic/UnitDetailPage.load.test.tsx` | Unidade lista só os seus conteúdos, em ordem; erro de carregamento com "Tentar novamente" | ATL-038 |
+| `db::migrate::tests` (Rust) | Migração que falha no meio não deixa nada gravado | ATL-017 |
+| `src/domain/calc/engine.test.ts` | Números pt-BR, parser seguro (recusa `import`, matrizes, nomes desconhecidos), integrais verificadas por derivação, definidas, derivadas, somatórios, exato × aproximado | — |
+| `src/domain/calc/catalog.test.ts` | Ida e volta de **todas** as incógnitas das 34 fórmulas; unidades; entradas inválidas; busca; calculadoras próprias (integrais, pH, massa molar, código de cores, conversões…) | — |
+| `src/features/tools/CalculationsPage.test.tsx` | Busca por fórmula, filtro, incógnita, unidades, resultado exato/aproximado, erro acessível, rótulos dinâmicos | — |
+
 ## 4. Validação manual no aplicativo (obrigatória para marcar "Validado")
 
 Rode o app com **identificador isolado**. Assim o banco, as cópias de PDF, os backups e o armazenamento do WebView
@@ -180,6 +202,34 @@ Na Central de IA, com **IATLAS** selecionada, numa conversa nova:
 Anote para cada linha: passou/falhou, a pergunta exata e um print quando falhar. Respostas ruins com o seu acervo real
 são a informação mais valiosa desta validação: elas mostram o que o acervo sintético dos testes não cobre.
 
+## 4c. Roteiro manual — 0.5.2.6
+
+Use o executável `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6.exe` (identificador isolado `com.atlas.pls.test`)
+com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou e tire um print quando falhar.
+
+| # | Ação | Esperado | Bugs |
+|---|---|---|---|
+| 1 | Configurações › Atualizações (no executável **instalado** 0.5.2.6, não no de teste) | Mostra 0.5.2.6; sem internet: "Não foi possível verificar atualizações" com o motivo, nunca instruções de chave | ATL-011, 041 |
+| 2 | Abrir cada unidade das suas disciplinas | Os conteúdos aparecem, na ordem da unidade | ATL-038 |
+| 3 | Se alguma unidade continuar vazia: anotar disciplina/unidade e rodar no banco **de teste** a consulta do `BUGS.md` (ATL-038) | Informar o resultado ao Claude | ATL-038 |
+| 4 | Num conteúdo, selecionar um trecho e marcar como dúvida; marcar outra dúvida sobreposta | As duas marcas aparecem | — |
+| 5 | Clicar na marcação › **Abrir dúvida** | Caderno de dúvidas focado na dúvida, com "Voltar à anotação" | — |
+| 6 | Marcação › **Perguntar ao IATLAS** | Central de IA com a pergunta preenchida e **não enviada** | — |
+| 7 | Marcação › **Remover marcação** › "só a marcação" | Só aquela marca some; a sobreposta continua; a dúvida segue no Caderno | ATL-040 |
+| 8 | Remover › "excluir a dúvida" | Pede confirmação avisando que não vai para a Lixeira | — |
+| 9 | Anterior / Próximo / Voltar à unidade | Seguem a ordem dos conteúdos na unidade | — |
+| 10 | "Praticar este conteúdo" › exercícios; responder errado um item | Ao terminar: resultado, item em "Para rever", domínio vai para Compreendido | — |
+| 11 | Repetir só com acertos, até o fim | Domínio vai para Dominado | — |
+| 12 | Iniciar uma sessão e recarregar (Ctrl+R) no meio | Retoma do mesmo ponto | — |
+| 13 | Flashcards: espaço revela, 1–4 avaliam | Funciona só pelo teclado; resultado no fim | — |
+| 14 | Botões de próximo passo no resultado (exercícios → flashcards → …) | Não volta em ciclo para o mesmo modo | — |
+| 15 | Ferramentas › Cálculos: buscar "V = R I"; calcular corrente com 12 V e 2 kΩ em mA | 6 mA, "Exato", passos com conversão para o SI | — |
+| 16 | Integral definida de `exp(-x^2)` de 0 a 1; depois `x^2` de 0 a 3 | ≈ 0,746824 "Aproximado"; 9 "Exato" | — |
+| 17 | Digitar texto inválido (ex.: "doze") num campo | Mensagem clara, sem travar | — |
+| 18 | Massa molar de `CuSO4·5H2O`; pH de [H⁺] = 1e-3 | ≈ 249,68 g/mol; pH 3, ácida | — |
+| 19 | Importar `docs/examples/atlas-ai-v1-relacoes.json` (Central de IA › Importar) numa unidade de teste | Conteúdos, exercícios, flashcards e mapa criados e relacionados entre si | — |
+| 20 | Processar dois PDFs seguidos na Biblioteca | O segundo não recebe "Outro PDF ainda está sendo extraído" quando o primeiro já terminou | ATL-039 |
+
 ## 5. Resultados registrados
 
 | Data | Branch / base | Agente | Automatizado | App real |
@@ -187,3 +237,4 @@ são a informação mais valiosa desta validação: elas mostram o que o acervo 
 | 2026-12-02 | `claude/stability-hotfix` sobre `e5aceb1` | Claude | Rust 31/31 · Vitest 79/79 (20 arquivos) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiros §4 pendentes) |
 | 2026-12-02 | `main` local (`15166af` + configuração), Node 26.13.1, depois do `npm ci` | Claude | Rust 31/31 · `npm test` 79/79 (20 arquivos, sem `NODE_OPTIONS`) · `tsc` sem erros · build OK · Clippy sem avisos novos (3 preexistentes) | **Não executado**; executável de teste disponível (§4, opção A) |
 | 2026-12-02 | `claude/iatlas-0525` sobre `3e37d74` (0.5.2.5) | Claude | Vitest 128/128 (23 arquivos) · Rust 37/37 · `tsc` sem erros · Clippy sem avisos novos | **Não executado** (roteiro §6 pendente) |
+| 2026-12-02 | `main` local (0.5.2.6) | Claude | Vitest 313/313 (39 arquivos) · Rust 67/67 · `tsc` sem erros · Clippy sem avisos novos (3 preexistentes) | **Não executado** (roteiro §4c pendente) |

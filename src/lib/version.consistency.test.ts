@@ -35,7 +35,7 @@ describe("versão do Atlas — fonte única", () => {
   });
 
   it("a interface não tem versões fixas onde mostra a versão instalada", () => {
-    for (const file of ["src/components/layout/Sidebar.tsx", "src/features/ai-hub/AiHubPage.tsx"]) {
+    for (const file of ["src/components/layout/Sidebar.tsx", "src/features/ai-hub/AiHubPage.tsx", "src/ai/orchestrator.ts"]) {
       expect(read(file)).not.toMatch(/0\.5\.2\.\d/);
     }
   });
@@ -43,5 +43,12 @@ describe("versão do Atlas — fonte única", () => {
   it("notas do manifesto têm prioridade sobre o mapa (release 'Atlas 0.5.2.5')", () => {
     expect(toPublicVersion("0.5.8", "Atlas 0.5.2.5")).toBe("0.5.2.5");
     expect(toPublicVersion("9.9.9")).toBe("9.9.9");
+  });
+
+  it("as notas de versão começam pela versão atual (O que há de novo e IATLAS)", async () => {
+    const { RELEASES } = await import("@/features/whats-new/WhatsNewPage");
+    const { RELEASE_NOTES } = await import("@/ai/iatlas/systemKnowledge/releases");
+    expect(RELEASES[0].version).toBe(APP_VERSION);
+    expect(RELEASE_NOTES[0].version).toBe(APP_VERSION);
   });
 });

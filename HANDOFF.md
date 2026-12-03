@@ -6,6 +6,70 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-02 — Claude → Codex (revisão e testes) → Cursor (integração/UI e publicação) · 0.5.2.6 Study Flow & Stability
+
+| | |
+|---|---|
+| **De / para** | Claude → **Codex** (revisão independente, testes adicionais) → **Cursor** (revisão de UI, push e release, só com autorização do usuário) |
+| **Pasta / branch** | Pasta principal `%USERPROFILE%\Desktop\atlas-os`, `main` local. Sem worktrees nem branches paralelas |
+| **Commits** | `7892062` atualizações · `7f3fe88` backend de estudo + ATL-017/039 · `b805ad9` dúvidas e navegação · `d6c2b69` sessões · `aaab8c7` atlas-ai-v1 · `a5fed35` Cálculos · `1b801dd` ATL-038 · último commit: documentação, notas de versão e teste do ATL-017 |
+| **Push / release** | **Nenhum.** `latest.json` e `sig.txt` (não rastreados) ficaram fora dos commits |
+| **Versão** | Interface **0.5.2.6** · instalador (semver) **0.5.9** |
+| **Estado** | Testado automaticamente; **não validado no app real**; não pronto para distribuição |
+
+### Causa do problema de atualização (relato do usuário)
+`get_app_version` (Rust) devolvia o texto fixo `"0.5.2.2"`. Com o 0.5.2.5 instalado (semver 0.5.8) e o manifesto publicado
+também em 0.5.8, o verificador respondia corretamente "nada novo", e a tela mostrava "0.5.2.2 — versão mais recente".
+Erros de rede/404 eram mostrados como problema de chave de assinatura. Corrigido em `7892062` (ATL-011, ATL-041).
+O GitHub Actions só gera a atualização depois do push e da tag, que são do Cursor.
+
+### Entregas e decisões
+Detalhes técnicos em [`docs/STUDY_FLOW.md`](docs/STUDY_FLOW.md).
+- **Domínio:** regras só no host (`commands/study.rs`). Erro → Compreendido; Dominado só com sessão do conteúdo concluída,
+  completa e sem erros (inclusive em outras telas durante a sessão). Modo navegador não altera domínio.
+- **Sessões:** `/study/session` com `&session=` para retomar e `&after=` contra ciclos; uma resposta por item.
+- **Dúvidas:** menu na marcação; "Perguntar ao IATLAS" só preenche o rascunho; excluir dúvida pede confirmação (não vai
+  para a Lixeira); remoção por instância da marca (ATL-040).
+- **atlas-ai-v1:** refs locais resolvidas na mesma transação; refs inválidas recusam tudo; destino do usuário prevalece.
+- **Cálculos:** `src/domain/calc/` — parser mathjs com lista branca (sem `eval`), SI interno, exato × aproximado,
+  integrador por regras verificado por derivação, Simpson adaptativo para o resto; 53 calculadoras; interface gerada pelo
+  catálogo (`/tools/calculos?calc=id`).
+- **ATL-038:** causa provável (conteúdo com disciplina de um lado e unidade de outro) bloqueada na importação; tela da
+  unidade mostra erro e "Tentar novamente". **Não reproduzido com o banco do usuário.** Dados já inconsistentes não são
+  reparados automaticamente (consulta de diagnóstico no `BUGS.md`).
+- **Planejamento:** IATLAS 0.6.0 no `ROADMAP.md` (nada implementado).
+
+### Testes (executados de fato, `main` local, Node 26, Windows 11)
+| Verificação | Resultado |
+|---|---|
+| `npm test` (Vitest) | **313/313** (39 arquivos) |
+| `cargo test --locked` | **67/67** |
+| `tsc --noEmit` | Sem erros |
+| `cargo clippy --all-targets` | Nenhum aviso novo (3 preexistentes) |
+| Regressões rodadas sem a correção | Falharam: ATL-017, ATL-038 (Rust e interface), ATL-040 |
+| Tela de Cálculos | Conferida no navegador (modo navegador do Vite): Lei de Ohm e integral definida |
+| App real | **Não validado** — roteiro `TESTING.md` §4c |
+
+Executável de teste (identificador `com.atlas.pls.test`): `%USERPROFILE%\Desktop\Atlas TESTE\Atlas TESTE 0.5.2.6.exe`.
+
+### Riscos e pontos para revisão (Codex)
+1. `commands/study.rs`: regra "sem erros desde o início da sessão" consulta tentativas e revisões por horário — conferir
+   fusos/relógio e sessões concorrentes.
+2. `backup.rs` `ensure_unit_in_subject`: importações antigas que dependiam de `unitId` de outra disciplina agora falham
+   com mensagem (comportamento intencional).
+3. `src/domain/calc/symbolic.ts`: casos-limite do integrador (verificação por amostragem em pontos fixos) e a tolerância
+   de concordância com Simpson (10⁻⁶ relativo).
+4. `exactness()`: heurística (decimal curto ou fração ≤ 1000) — um valor irracional que coincida com um decimal curto
+   seria marcado como exato; as calculadoras com π/raízes passam `rationalOnly = false`, o que reduz o risco.
+5. Massas atômicas em `catalog/chemistry.ts` são valores IUPAC arredondados (54 elementos).
+6. Dúvidas excluídas não são restauráveis (decisão registrada; a interface avisa).
+
+### Próximo agente
+**Codex**: revisão independente e testes adicionais (especialmente sessões/domínio e Cálculos). Depois, **Cursor**: revisão
+de interface e, só com autorização do usuário após a validação manual, push (`git push github main`) e release.
+
+---
+
 ## 2026-12-02 — Claude → Cursor (revisão) / Codex · 0.5.2.5 Intelligence & Stability Hotfix
 
 | | |

@@ -199,3 +199,28 @@ fn seed_dashboard_v2(conn: &Connection) -> Result<(), String> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ATL-017: uma migração que falha no meio não deixa tabelas pela metade nem marca a versão.
+    #[test]
+    fn failed_migration_leaves_nothing_behind() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        let broken = "CREATE TABLE atl017_parcial (x INTEGER); ALTER TABLE tabela_que_nao_existe ADD COLUMN y TEXT;";
+        let err = apply(&conn, 999, broken).unwrap_err();
+        assert!(err.contains("999"), "{err}");
+        let partial: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'atl017_parcial'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(partial, 0, "a primeira instrução foi desfeita");
+        let recorded: i64 = conn
+            .query_row("SELECT COUNT(*) FROM schema_migrations WHERE version = 999", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(recorded, 0, "versão não marcada como aplicada");
+        // e a conexão continua utilizável
+        apply(&conn, 999, "CREATE TABLE atl017_ok (x INTEGER);").unwrap();
+    }
+}

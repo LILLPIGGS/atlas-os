@@ -1,9 +1,23 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/Badge";
+import { APP_VERSION } from "@/lib/appVersion";
 
-const CURRENT = "0.5.2.5";
+const CURRENT = APP_VERSION;
 
-const RELEASES = [
+export const RELEASES = [
+  {
+    version: "0.5.2.6",
+    title: "Study Flow & Stability",
+    items: [
+      "Sessões de exercícios e flashcards com resultado, itens para rever e próximos passos",
+      "Domínio automático: erro volta para Compreendido; Dominado só após sessão completa sem erros",
+      "Dúvidas interativas: abrir, perguntar à IATLAS (sem enviar sozinho) ou remover a marcação",
+      "Anterior/próximo e “Voltar à unidade” na ordem acadêmica",
+      "Ferramentas › Cálculos: fórmulas com escolha da incógnita, unidades e resolução passo a passo",
+      "Importação atlas-ai-v1 com referências locais, materiais relacionados e mapas mentais",
+      "Atualizações: versão real do aplicativo e mensagens honestas quando a verificação falha",
+    ],
+  },
   {
     version: "0.5.2.5",
     title: "Intelligence & Stability Hotfix",

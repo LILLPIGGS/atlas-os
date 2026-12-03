@@ -9,6 +9,24 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
+## Estado oficial — 0.5.2.6 Study Flow & Stability (2026-12-02, `main` local, sem push)
+
+> **Implementada e testada automaticamente na `main` local. NÃO validada no aplicativo real e NÃO publicada.**
+> Próximos passos: revisão (Codex, depois Cursor) → roteiro manual do `TESTING.md` §4c no executável de teste (usuário).
+
+| Verificação (`main` local, Node 26, Windows 11) | Resultado |
+|---|---|
+| `npm test` (Vitest) | 313/313 aprovados (39 arquivos) |
+| `cargo test --locked` | 67/67 aprovados |
+| `tsc --noEmit` | Sem erros |
+| `cargo clippy --all-targets` | Nenhum aviso novo (3 preexistentes: `backup.rs` ×2, `documents.rs`) |
+| Testes de regressão rodados sem a correção | Falharam: ATL-017 (migração parcial), ATL-038 (Rust e interface), ATL-040 (marcas sobrepostas) |
+| Validação no app real | **Não realizada** |
+
+- **Corrigidos (testes) nesta versão:** ATL-011, ATL-017, ATL-039, ATL-040, ATL-041
+- **Parcial:** ATL-038 (causa provável corrigida e coberta por testes; não reproduzido com o banco do usuário)
+- **Continuam pendentes:** ATL-013, ATL-018 (índice), ATL-019 e os demais das Fases 1–3
+
 ## Estado oficial — 0.5.2.5 Intelligence & Stability Hotfix (2026-12-02, `claude/iatlas-0525` integrada à `main` local, sem push)
 
 > **A 0.5.2.5 reconstrói a recuperação e a montagem de respostas da IATLAS e corrige a exibição de HTML literal. Foi
@@ -66,13 +84,13 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-008 | P1 | Confirmado | Formatação confusa das respostas (classes `prose` sem plugin; motor local) | 1 | Corrigido (testes) — 0.5.2.5 |
 | ATL-009 | P1 | Confirmado | "Interromper" não funciona no desktop; sem timeout nos provedores | 1 | Pendente |
 | ATL-010 | P1 | Confirmado | `save_text_file` grava em qualquer caminho do disco | 2 | Pendente |
-| ATL-011 | P1 | Confirmado | Esquema de versões (semver 0.5.6 × roadmap 0.5.3–0.5.6) e versão fixa no código | 1 | Pendente — **bloqueia a próxima publicação** |
+| ATL-011 | P1 | Confirmado | Esquema de versões (semver 0.5.x × rótulo 0.5.2.x) e versão fixa no código — causa da tela de Atualizações errada | 1 | Corrigido (testes) — 0.5.2.6 |
 | ATL-012 | P2 | Confirmado | Streaming quebra caracteres UTF-8 entre pedaços (`from_utf8_lossy`); erros/stop_reason ignorados | 1 | Pendente |
 | ATL-013 | P2 | Confirmado | Busca vetorial morta (`vectorIndex.ts` sem uso); `LIMIT 200` sem ORDER BY | 3 | Pendente |
 | ATL-014 | P2 | Confirmado | Linux/macOS: `replace('/', '\\')` quebra caminhos | 3 | Pendente |
 | ATL-015 | P2 | Confirmado | Escopo asset `$APPDATA/**` expõe banco e chave mestra; permissões `fs:*` sem uso | 2 | Pendente |
 | ATL-016 | P2 | Confirmado | Proteção fraca contra prompt injection; PDF no prompt de sistema | 2 | Pendente |
-| ATL-017 | P2 | Confirmado | Migrações não atômicas (`ALTER TABLE` em 009) podem impedir o app de abrir | 3 | Pendente |
+| ATL-017 | P2 | Confirmado | Migrações não atômicas (`ALTER TABLE` em 009) podem impedir o app de abrir | 3 | Corrigido (testes) — 0.5.2.6 |
 | ATL-018 | P2 | Confirmado | Índice inútil em `document_segments(content)`; LIKE sem relevância; `lower()` só ASCII | 3 | Parcial — 0.5.2.5 (BM25 sem acentos; falta índice) |
 | ATL-019 | P2 | Confirmado | N+1 chamadas IPC por mensagem do chat | 3 | Pendente |
 | ATL-020 | P2 | Confirmado | Ambiente local: `node_modules` desatualizado; Vitest falha no Node ≥ 25 (webstorage) | — | Parcial (falta fixar o Node 22) |
@@ -93,7 +111,10 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-035 | P1 | Confirmado (0.5.2.5) | HTML do editor (`<h2>`, `<p>`) aparecia como texto nas respostas | 0.5.2.5 | Corrigido (testes) |
 | ATL-036 | P0 | Confirmado (0.5.2.5) | Respostas sem relação com a pergunta (eletronegatividade × uso da vírgula) | 0.5.2.5 | Corrigido (testes) |
 | ATL-037 | P2 | Confirmado (0.5.2.5) | Sem contexto de conversa: "me dá um exemplo", "e isso tem relação com…", troca de assunto | 0.5.2.5 | Corrigido (testes) |
-| ATL-038 | P1 | Potencial (relato do usuário) | Abrir uma unidade não mostra os conteúdos dela | 0.5.2.6 | Pendente |
+| ATL-038 | P1 | Potencial (relato do usuário) | Abrir uma unidade não mostra os conteúdos dela | 0.5.2.6 | Parcial — causa provável corrigida (testes); falta confirmar com o acervo real |
+| ATL-039 | P2 | Confirmado (0.5.2.6) | Extrator de PDF mantinha a trava ao entregar o resultado: falso "Outro PDF ainda está sendo extraído" (teste intermitente) | 0.5.2.6 | Corrigido (testes) |
+| ATL-040 | P2 | Confirmado (0.5.2.6) | Remover a marcação de uma dúvida removia também as marcas de outras dúvidas sobrepostas | 0.5.2.6 | Corrigido (testes) |
+| ATL-041 | P2 | Confirmado (0.5.2.6) | Atualizações: falha de rede/manifesto virava instrução de chave de assinatura; "mais recente" mostrado sem resposta do verificador | 0.5.2.6 | Corrigido (testes) |
 
 ---
 
@@ -151,6 +172,50 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
   do diretório gerenciado e se não há outras referências, e só então remover o arquivo, com teste de regressão para cada regra.
 
 ---
+
+## Detalhes — 0.5.2.6 (`main` local)
+
+### ATL-011 — Versão fixa no código · P1 · Confirmado · Corrigido (testes)
+- **Sintoma (relato):** com o 0.5.2.5 instalado, Atualizações mostrava "0.5.2.2" e dizia que era a versão mais recente.
+- **Causa:** `get_app_version` (`stats.rs`) devolvia o texto fixo `"0.5.2.2"`. O manifesto publicado era 0.5.8 (= 0.5.2.5),
+  igual ao instalado, então o verificador respondia corretamente "nada novo", e a tela juntava as duas informações.
+  `get_diagnostics`, a barra lateral, a Central de IA e `MODEL_LOCAL` também tinham versões fixas.
+- **Correção:** a versão vem de `package_info().version` (Rust) e de `APP_VERSION` (interface); `SEMVER_TO_PUBLIC` converte
+  o semver do instalador (0.5.9) para o rótulo público (0.5.2.6). `src/lib/version.consistency.test.ts` confere
+  `package.json`, `tauri.conf.json`, `Cargo.toml`, `appVersion.ts`, as notas de versão e a ausência de versões fixas.
+- **Publicação:** nada chega ao GitHub Actions sem push e tag; o envio é do Cursor (`git push github main`) depois das revisões.
+
+### ATL-041 — Mensagens de atualização · P2 · Confirmado · Corrigido (testes)
+- `updateStatus.runUpdateCheck` só diz "você está na versão mais recente" quando o verificador respondeu `null`.
+  Rede, manifesto ausente (404) e assinatura inválida viram "Não foi possível verificar atualizações", com o motivo.
+  Testes: `src/features/updates/updateStatus.test.ts`.
+
+### ATL-017 — Migrações atômicas · P2 · Confirmado · Corrigido (testes)
+- `db/migrate.rs` `apply()` roda cada migração numa transação junto com o registro da versão: uma falha no meio não deixa
+  o banco num estado intermediário. Teste `db::migrate::tests::failed_migration_leaves_nothing_behind` (falha com o
+  `apply()` antigo, sem transação: a primeira instrução ficava gravada).
+
+### ATL-039 — Trava do extrator de PDF · P2 · Confirmado · Corrigido (testes)
+- `pdf_extract_cmd.rs` liberava a trava só depois de entregar o resultado; uma segunda extração imediata recebia
+  "Outro PDF ainda está sendo extraído". Era a causa de um teste intermitente. Verificado com 5 execuções seguidas.
+
+### ATL-040 — Marcas de dúvidas sobrepostas · P2 · Confirmado · Corrigido (testes)
+- `VisualEditor.removeDoubtMarkById` removia a marca **por tipo** no trecho, apagando as de outras dúvidas sobrepostas.
+  Agora remove só a instância com aquele `doubtId`. Teste `src/components/editor/doubtMarkRemoval.test.ts` (o caso de
+  sobreposição falhava com o código antigo).
+
+### ATL-038 — Unidade não mostra os conteúdos · P1 · Potencial · Parcial
+- **Causa provável encontrada:** a importação aceitava um `unitId` vindo do JSON (ou um destino de outra disciplina) sem
+  conferir a disciplina da unidade. O conteúdo ficava com `subject_id` de uma disciplina e `unit_id` de outra; a página
+  da unidade lista os conteúdos pela disciplina **dela**, então ele não aparecia em lugar nenhum da unidade.
+- **Correção:** `ensure_unit_in_subject` (`backup.rs`) recusa a importação inteira se a unidade não existe, está na
+  Lixeira ou é de outra disciplina. `UnitDetailPage` mostra o erro e "Tentar novamente" quando o carregamento falha
+  (antes, tela vazia ou "Carregando…" sem fim).
+- **Testes:** `content_never_lands_in_a_unit_of_another_subject` (Rust) e `UnitDetailPage.load.test.tsx`; ambos falham
+  sem a correção.
+- **Falta:** confirmar com uma cópia do banco do usuário. Conteúdos já gravados de forma inconsistente **não** são
+  corrigidos automaticamente. Para conferir, no banco de **teste**:
+  `SELECT c.title FROM contents c JOIN units u ON u.id = c.unit_id WHERE u.subject_id <> c.subject_id;`
 
 ## Detalhes — 0.5.2.5 (branch `claude/iatlas-0525`)
 
@@ -218,7 +283,7 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 - **ATL-014:** `phase40.rs` / `pdf_extract_cmd.rs` `normalize_windows_path`.
 - **ATL-015:** `tauri.conf.json` `assetProtocol.scope`; CSP `img-src https:`, `frame-src http: https:`; `capabilities/default.json` `fs:*`.
 - **ATL-016:** `securityEngine.ts` (3 regex em inglês); `orchestrator.ts` coloca o contexto no prompt de sistema.
-- **ATL-017:** `db/migrate.rs` `apply()` sem transação.
+- **ATL-017 (Corrigido, testes — 0.5.2.6):** `db/migrate.rs` `apply()` sem transação.
 - **ATL-018:** `008_phase51.sql` `idx_doc_segments_content`; `documents.rs` busca LIKE ordenada por página.
 - **ATL-019:** `knowledgeEngine.ts` `listUnits`/`listContents` por disciplina.
 - **ATL-020 (Parcial):** na pasta principal faltavam pacotes (`marked`, `pdfjs-dist` etc.; o `tsc` dava 31 erros). Em 2026-12-02 foi rodado `npm ci` com autorização (lockfile intacto, nenhuma versão alterada), e o `tsc` ficou limpo. No Node ≥ 25, o `localStorage` nativo quebrava 6 testes: agora o `vite.config.ts` passa `--no-experimental-webstorage` aos workers de teste só no Node ≥ 25, e `npm test` passa sem variáveis. **Falta:** fixar o Node 22 (`.nvmrc`/`engines`) para alinhar o ambiente local ao CI.
