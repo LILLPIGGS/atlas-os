@@ -22,10 +22,10 @@ export function clean(x: number): number {
   return Number(x.toPrecision(12));
 }
 
-function splitSci(x: number, sig: number): { mant: string; exp: number } | null {
+function splitSci(x: number, sig?: number): { mant: string; exp: number } | null {
   const ax = Math.abs(x);
   if (ax !== 0 && (ax < 1e-4 || ax >= 1e9)) {
-    const [m, e] = x.toExponential(sig - 1).split("e");
+    const [m, e] = (sig === undefined ? x.toExponential() : x.toExponential(sig - 1)).split("e");
     return { mant: String(Number(m)).replace(".", ","), exp: Number(e) };
   }
   return null;
@@ -63,7 +63,7 @@ const FRACTION_ULPS = 32;
 
 /** x sem ruído de ponto flutuante — ou o próprio x, se a diferença for maior que ruído. */
 export function denoise(x: number): number {
-  if (!Number.isFinite(x) || x === 0) return x;
+  if (!Number.isFinite(x) || Number.isInteger(x)) return x;
   const c = clean(x);
   return Math.abs(x - c) <= NOISE * Math.abs(x) ? c : x;
 }
@@ -73,7 +73,9 @@ export function asFraction(x: number, maxDen = 1000): { n: number; d: number } |
   if (!Number.isFinite(x)) return null;
   for (let d = 1; d <= maxDen; d++) {
     const n = Math.round(x * d);
-    if (Math.abs(x - n / d) <= FRACTION_ULPS * Number.EPSILON * Math.abs(x)) return { n, d };
+    if (Number.isSafeInteger(n) && Math.abs(x - n / d) <= FRACTION_ULPS * Number.EPSILON * Math.abs(x)) {
+      return { n, d };
+    }
   }
   return null;
 }
@@ -99,7 +101,7 @@ export interface Exactness {
  * contas só com + − × ÷ — uma fração de denominador pequeno. Caso contrário, aproximado.
  */
 export function exactness(x: number, rationalOnly: boolean): Exactness {
-  if (!Number.isFinite(x)) return { exact: false };
+  if (!Number.isFinite(x) || Math.abs(x) > Number.MAX_SAFE_INTEGER) return { exact: false };
   if (decimals(x) <= 6) return { exact: true };
   if (rationalOnly) {
     const f = asFraction(x);
@@ -116,12 +118,22 @@ export function exactness(x: number, rationalOnly: boolean): Exactness {
 export function displayValue(x: number, ex: Exactness, sig = 6): string {
   if (!ex.exact) return `≈ ${formatNumber(x, sig)}`;
   if (ex.fraction) return `${ex.fraction.replace("-", "−")} ≈ ${formatNumber(x, sig)}`;
-  return formatNumber(denoise(x), 15);
+  const value = denoise(x);
+  const sci = splitSci(value);
+  return (sci
+    ? `${sci.mant} × 10${String(sci.exp).split("").map((char) => SUP[char] ?? char).join("")}`
+    : String(value).replace(".", ",")).replace("-", "−");
 }
 
 /** Relação para os passos em TeX: "=" só quando o valor mostrado é o valor exato. */
 export function texValue(x: number, ex: Exactness, sig = 6): string {
-  if (ex.exact && !ex.fraction) return `= ${texNumber(denoise(x), 15)}`;
+  if (ex.exact && !ex.fraction) {
+    const value = denoise(x);
+    const sci = splitSci(value);
+    return sci
+      ? `= ${sci.mant.replace(",", "{,}")} \\times 10^{${sci.exp}}`
+      : `= ${String(value).replace(".", "{,}")}`;
+  }
   if (ex.fraction) {
     const [n, d] = ex.fraction.split("/");
     return `= ${n.startsWith("-") ? "-" : ""}\\frac{${n.replace("-", "")}}{${d}} \\approx ${texNumber(x, sig)}`;

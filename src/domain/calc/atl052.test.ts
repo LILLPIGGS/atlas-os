@@ -3,7 +3,7 @@
  * Valores de referência independentes do motor (contas feitas à mão ou com constantes conhecidas).
  */
 import { describe, expect, it } from "vitest";
-import { asFraction, displayValue, exactness } from "./number";
+import { asFraction, displayValue, exactness, texValue } from "./number";
 import { LIMITS, UnsupportedError, definiteIntegral, differentiate, summation } from "./symbolic";
 import { ExpressionError } from "./expression";
 import { calculatorById } from "./catalog";
@@ -44,6 +44,17 @@ describe("ATL-052 — exato × aproximado", () => {
     const r = current("1234,5678", "1");
     expect(r.exact).toBe(true);
     expect(r.lines[0].value).toBe("1234,5678"); // antes: "1234,57" marcado como Exato
+  });
+
+  it("preserva os 16 dígitos de um inteiro seguro e não declara inteiro inseguro exato", () => {
+    for (const value of [1234567890123456, 1234567890000001]) {
+      const printed = displayValue(value, exactness(value, true));
+      const [mantissa, power] = printed.replace(",", ".").split(" × 10");
+      expect(power).toBe("¹⁵");
+      expect(Number(`${mantissa}e15`)).toBe(value);
+      expect(texValue(value, exactness(value, true))).toBe(`= ${mantissa.replace(".", "{,}")} \\times 10^{15}`);
+    }
+    expect(exactness(Number.MAX_SAFE_INTEGER + 1, true).exact).toBe(false);
   });
 
   it("fração exata aparece como fração e o decimal leva ≈", () => {
