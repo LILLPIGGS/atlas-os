@@ -45,10 +45,54 @@ const REQUEST_WORDS = new Set(
   tema temas topico topicos materia conteudo conteudos aula aulas anotacao anotacoes nota notas pergunta
   resposta duvida duvidas principal principais importante importantes dizer sobre respeito acerca
   continue continua continuar elabore elaborar novamente outra vez vezes forma maneira jeito modo passo passos
-  algum alguma isso disso`
+  algum alguma isso disso busque busquem procure procurem encontre encontrem localize localizem pesquise
+  pesquisem pdf pdfs`
     .split(/\s+/)
     .filter(Boolean),
 );
+
+/**
+ * ATL-053 — pedidos de busca do tipo "Busque no meu PDF a frase sobre X" / "o trecho que fala de X".
+ * Quando o que vem antes do marcador ("sobre", "a respeito de", "que fala de"…) cita uma fonte
+ * (PDF, documento, apostila…) ou um verbo de busca, só o que vem depois é o assunto. Fora desse padrão,
+ * "frase", "trecho" e "parte" continuam sendo assunto ("o que é frase nominal").
+ */
+const SOURCE_OR_SEARCH = new Set(
+  `pdf pdfs documento documentos arquivo arquivos apostila apostilas livro livros material materiais biblioteca
+  slide slides anotacao anotacoes busque busquem buscar procure procurem procurar encontre encontrem encontrar
+  ache achar localize localizar pesquise pesquisar mostre diz dizem`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+const TOPIC_VERBS = new Set([
+  "fala",
+  "falam",
+  "trata",
+  "tratam",
+  "menciona",
+  "mencionam",
+  "aborda",
+  "abordam",
+  "explica",
+  "explicam",
+]);
+const CONNECTORS = new Set(["de", "da", "do", "das", "dos", "sobre", "a", "ao"]);
+
+/** Índice da primeira palavra do assunto num pedido de busca com localizador; 0 se não houver. */
+function locatorSubjectStart(folded: string[]): number {
+  for (let i = 1; i < folded.length - 1; i++) {
+    const w = folded[i];
+    let start = -1;
+    if (w === "sobre" || w === "acerca") start = i + 1;
+    else if (w === "respeito" && folded[i - 1] === "a") start = i + 1;
+    else if (TOPIC_VERBS.has(w) && folded[i - 1] === "que") start = i + 1;
+    if (start < 0) continue;
+    if (!folded.slice(0, i).some((x) => SOURCE_OR_SEARCH.has(x))) return 0;
+    while (start < folded.length - 1 && CONNECTORS.has(folded[start])) start++;
+    return start;
+  }
+  return 0;
+}
 
 export function isStopword(foldedWord: string): boolean {
   return STOPWORDS.has(foldedWord);
@@ -140,9 +184,11 @@ export type QueryTerm = {
 /** Termos de assunto de uma pergunta: sem palavras vazias nem palavras de instrução. */
 export function topicTerms(query: string): QueryTerm[] {
   const raw = (query || "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const subjectStart = locatorSubjectStart(raw.map(fold));
   const out: QueryTerm[] = [];
   const seen = new Set<string>();
   raw.forEach((surface, position) => {
+    if (position < subjectStart) return;
     const f = fold(surface);
     if (f.length < 3 && !/^\d+$/.test(f)) return;
     if (STOPWORDS.has(f) || REQUEST_WORDS.has(f)) return;
