@@ -6,6 +6,42 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-07 — Claude → Codex/Cursor · 0.5.4.1: importação com blocos de código (ATL-062)
+
+**Pedido do usuário:** o curso "Preparatório para engenharia" (JSON atlas-ai-v1 válido, gerado por IA) era
+recusado como "JSON inválido" no modo Curso completo. O usuário pediu a correção e a publicação **direto no
+Stable**, não só no Atlas Test, e autorizou o Claude a fazer commit, push e tag. Versão pública **0.5.4.1**,
+instalador **0.5.11**, tag `v0.5.4.1`.
+
+**Causa:** `AiImportPanel` desembrulhava respostas cercadas com `/```(?:json)?\s*([\s\S]*?)```/`, sem âncora.
+Num JSON puro com ` ```python ` dentro de uma string, a regra achava essa cerca e tentava ler só o trecho de
+Python. A importação no Rust aceitava o mesmo pacote (conferido num banco em memória: 1 curso, 7 disciplinas,
+23 unidades, 64 conteúdos, 56 exercícios, 69 flashcards, 9 mapas, 70 relações).
+
+**Correção:** `src/domain/atlasPaste.ts` (`parsePastedAtlasJson`): tenta o texto inteiro; só se falhar,
+desembrulha da primeira à última cerca (cercas dentro das strings não cortam o pacote; texto da IA antes e
+depois continua aceito). `AiImportPanel` usa a função. Era o único ponto com essa regra.
+
+**Arquivos:** `src/domain/atlasPaste.ts` e `atlasPaste.test.ts` (novos); `AiImportPanel.tsx`; versão em
+`package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `appVersion.ts`, `versionLabel.ts`
+(`0.5.11 → 0.5.4.1`), `version.consistency.test.ts` (caso de versão desconhecida passa a `0.5.12`);
+`WhatsNewPage.tsx`, `releases.ts`; `CHANGELOG.md`, `BUGS.md`, `TESTING.md` (§3f, §5), `ROADMAP.md`,
+`docs/UPDATES.md`.
+
+**Testes:** `atlasPaste.test.ts` — 4 dos 6 falham com a lógica antiga e passam com a nova. Vitest 518/518
+(57 arquivos) · `tsc` sem erros · `npm run build` e `check:stable-bundle` OK · Rust Stable 88/88. O JSON do
+usuário (não versionado) passa por `parsePastedAtlasJson` + `parseAtlasPayload`, puro e cercado por ` ```json `.
+
+**Riscos e pendências:**
+- Publicada sem rodada prévia no Atlas Test, por decisão do usuário. **Validação no app pendente:** importar no
+  Stable atualizado um pacote com ` ```python ` nos conteúdos.
+- Texto com ` ``` ` antes do bloco JSON (prosa da IA com código antes do pacote) ainda não é desembrulhado;
+  continua recusado com "JSON inválido", como antes.
+
+**Revisão seguinte:** Codex (teste e validação no app); Cursor sincroniza o remoto `origin`, que ficou atrás.
+
+---
+
 ## 2026-12-07 — Claude → Codex/Cursor · Publicação da 0.5.4 no Atlas Stable
 
 **Aprovada pelo usuário** depois da validação no Atlas Test (b5–b7), que também autorizou o Claude a enviar ao

@@ -28,7 +28,7 @@ import {
 } from "@/domain/atlasFormat";
 import { api } from "@/services/api";
 import { errorMessage } from "@/lib/errors";
-import { parseJsonWithLatex } from "@/lib/mathMarkdown";
+import { parsePastedAtlasJson } from "@/domain/atlasPaste";
 import { Markdown } from "@/components/Markdown";
 import { MathText } from "@/components/SafeMarkdown";
 import { pruneDanglingRefs } from "@/domain/atlasRefs";
@@ -239,10 +239,9 @@ export function AiImportPanel() {
     let parsedJson: unknown;
     let latexRepaired = false;
     try {
-      const trimmed = importText.trim();
-      const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
       // 0.5.3: LaTeX com barra única (`"\lim"`, `"\sqrt"`) deixava o JSON inválido.
-      const parsedText = parseJsonWithLatex(fenced ? fenced[1] : trimmed);
+      // 0.5.4.1 (ATL-062): blocos ``` dentro das strings não cortam mais o JSON colado.
+      const parsedText = parsePastedAtlasJson(importText);
       parsedJson = parsedText.value;
       latexRepaired = parsedText.repaired;
     } catch {

@@ -167,6 +167,12 @@ dos testes abaixo falham; com a correção, todos passam.
 | `src/components/layout/TopBar.layer.test.tsx` | ATL-061: cabeçalho acima dos cartões do Painel e abaixo de modais (achado da b6; falha sem a correção) |
 | `import_relations::tests::latex_survives_import_storage_and_reload_byte_for_byte` (Rust) | Importação → SQLite → leitura byte a byte: anotação e cópia da IA, enunciado, alternativas (`options_json`), flashcards; sem escape duplo |
 
+## 3f. Inventário — importação com blocos de código (ATL-062, 0.5.4.1)
+
+| Arquivo | Cobre |
+|---|---|
+| `src/domain/atlasPaste.test.ts` | JSON puro com ` ```python ` nas strings; o mesmo cercado por ` ```json `, por ` ``` ` sem linguagem e com texto da IA antes e depois; LaTeX com barra única continua reparado; texto que não é JSON recusado. Com a lógica antiga, 4 dos 6 falham |
+
 ## 4. Validação manual no aplicativo (obrigatória para marcar "Validado")
 
 Rode o app com **identificador isolado**. Assim o banco, as cópias de PDF, os backups e o armazenamento do WebView
@@ -332,6 +338,7 @@ servem de modelo).
 | 2026-12-03 | `main` local a partir de `0ee2c58` | Codex | Vitest 419/419 (46 arquivos) · Rust 81/81 · TypeScript, builds frontend e desktop debug e Cargo check aprovados · Clippy 4 avisos | 25 passos aprovados com os dados de teste e variantes abaixo, 1 bloqueado e 1 não executado |
 | 2026-12-04 | `main` local sobre `60109db` + alterações não commitadas (0.5.3) | Claude | Vitest 434/434 (47 arquivos) · Rust Stable 87/87 · Rust `--features devcenter` 121/121 · `tsc` sem erros · Clippy só os 4 avisos preexistentes nos dois canais · `check:stable-bundle` aprova o Stable e reprova uma build Test · builds desktop Atlas Test b1, b2 e b3 | **Aprovado com ressalvas** (detalhes abaixo): instalado ao lado do Stable aberto; atualização local b1 → b3, volta para b2 e retorno a b3 pelo app com dados preservados; 6 pacotes inválidos recusados na interface; Stable intacto |
 | 2026-12-06 | `main` local sobre `60109db` + alterações não commitadas (ATL-059/060) | Claude | Vitest 512/512 (56 arquivos) · Rust Stable 88/88 · Rust `--features devcenter` 122/122 · `tsc` sem erros · `check:stable-bundle` OK · Atlas Test b4 a b7 | **Parcial, aprovado**: §4d passos 1, 2, 4 e 5 na b5 (atualização local b3 → b4 → b5, dados preservados, Stable intacto); a b4 reprovou fórmula em bloco e alternativas (corrigidas na b5). Passos 3 e 6–11 não executados. Busca global com LaTeX cru nos títulos (b5) corrigida na b6; lista da busca coberta pelos cartões do Painel (ATL-061, b6) corrigida e conferida na b7 (busca no Painel: título renderizado, lista visível, clique abre o exercício) |
+| 2026-12-07 | `main` local sobre `dedd67b` (0.5.4.1, ATL-062) | Claude | Vitest 518/518 (57 arquivos) · Rust Stable 88/88 · `tsc` sem erros · build e `check:stable-bundle` OK · importação real (Rust, banco em memória) do pacote do usuário aceita | **Não executado** antes da publicação (o usuário pediu publicação direta no Stable); validar a importação no Stable 0.5.4.1 |
 
 ### Atlas 0.5.3 — Developer Edition (Claude, 2026-12-04)
 

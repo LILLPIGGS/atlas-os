@@ -21,6 +21,7 @@ O botão do app **precisa** de um Release no GitHub (instalador assinado + `late
 | `0.5.2.5` | `0.5.8` |
 | `0.5.2.6` | `0.5.9` |
 | `0.5.4` | `0.5.10` |
+| `0.5.4.1` | `0.5.11` |
 
 A tag `v0.5.3` já existe no GitHub (aponta para a 0.5.2.1) e nunca deve ser reusada: a versão seguinte à 0.5.2.6 é
 a 0.5.4.

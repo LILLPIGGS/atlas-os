@@ -6,6 +6,14 @@ const CURRENT = APP_VERSION;
 
 export const RELEASES = [
   {
+    version: "0.5.4.1",
+    title: "Math & Formulas — correção",
+    items: [
+      "Importação atlas-ai-v1: pacotes com exemplos de código (Python e outros) nos conteúdos não são mais recusados como “JSON inválido”",
+      "Continua aceitando o JSON puro ou a resposta da IA cercada por ```json",
+    ],
+  },
+  {
     version: "0.5.4",
     title: "Math & Formulas",
     items: [

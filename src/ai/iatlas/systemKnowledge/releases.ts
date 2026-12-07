@@ -11,6 +11,17 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.4.1",
+    name: "Math & Formulas",
+    highlights: [
+      "Correção da importação atlas-ai-v1: pacotes com exemplos de código (```python …```) dentro dos conteúdos são aceitos",
+    ],
+    fixes: [
+      "JSON válido com bloco de código Markdown nas strings era recusado como \"JSON inválido\" (ATL-062)",
+    ],
+    validationStatus: "validated",
+  },
+  {
     version: "0.5.4",
     name: "Math & Formulas",
     highlights: [

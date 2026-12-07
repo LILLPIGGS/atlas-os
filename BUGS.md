@@ -51,6 +51,11 @@ Achados da validação da build 1 do Atlas Test no desktop (detalhes e evidênci
   global (Ctrl+K) ainda mostra o título do exercício com LaTeX cru (`[MAT] Limite $\lim_{x \to 2}$`) — corrigido na b6 (`TopBar` usa `MathText`; `TopBar.math.test.tsx` falha sem a correção).
 - **ATL-061 (P3, preexistente, achado na validação da b6):** no Painel, os cartões cobriam a lista da busca global.
   Cabeçalho em `z-40` (acima do `WidgetGrid`, até `z-30`; abaixo de modais `z-50` e toasts `z-[60]`).
+- **ATL-062 (P1, preexistente, relatado pelo usuário em 2026-12-07):** o importador atlas-ai-v1 recusava como
+  "JSON inválido" um pacote válido com exemplo de código Markdown nas strings (` ```python … ``` `). A regra que
+  desembrulha respostas cercadas por ` ```json ` procurava a primeira cerca em qualquer lugar do texto e lia só o
+  trecho de Python. Agora `parsePastedAtlasJson` (`src/domain/atlasPaste.ts`) tenta o texto inteiro primeiro e, se
+  falhar, vai da primeira à última cerca. `atlasPaste.test.ts`: 4 dos 6 testes falham com a lógica antiga.
 
 ## Revalidação técnica final — 0.5.2.6 (2026-12-03, `main` local, Codex)
 
@@ -217,6 +222,7 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-057 | P3 | Confirmado no desktop (Atlas Test b1) | Developer Center: latência do banco sumia 2 s depois de aberta; telas abertas pelo menu não eram medidas; volume pequeno anunciava 76 registros (gera 77); datas do checklist em ISO bruto. | 0.5.3 | Corrigido e validado no desktop (Atlas Test b3) |
 | ATL-058 | P3 | Confirmado no desktop (consequência de ATL-056) | Memória do Performance Monitor não inclui o WebView2 quando a instância reaproveita o processo do navegador criado por outra instância. | 0.5.3 | Pendente (limitação documentada) |
 | ATL-061 | P3 | Confirmado no desktop (Atlas Test b6) | No Painel, os cartões do `WidgetGrid` eram pintados por cima da lista de resultados da busca global e escondiam a seção "Exercícios": o cabeçalho tem `backdrop-blur` (contexto de empilhamento próprio) e não tinha `z-index`. Preexistente. | 0.5.3 | **Validado** no Atlas Test b7 (lista da busca acima dos cartões, título com fórmula renderizada, clique abre o exercício); cabeçalho em `z-40` (`TopBar.layer.test.tsx` falha sem a correção) |
+| ATL-062 | P1 | Confirmado (curso real do usuário e reprodução da regra) | Importação atlas-ai-v1: JSON válido com bloco de código Markdown (` ``` `) dentro de uma string era cortado pela regra de desembrulhar ` ```json ` e recusado como "JSON inválido". A importação no Rust aceitava o mesmo pacote. Preexistente. | 0.5.4.1 | Corrigido (testes); publicado direto no Stable a pedido do usuário; **validação no app pendente** |
 | ATL-060 | P1 | Confirmado no desktop (Atlas Test b4) | Alternativas importadas sem `id` (o atlas-ai-v1 permite) tinham todas o mesmo identificador vazio: escolher uma destacava todas e a correção comparava sempre com a primeira alternativa. Preexistente. | 0.5.3 | **Validado** no Atlas Test b5 (escolhida só a alternativa clicada; "Incorreto" contra o gabarito certo); ids por posição só na leitura (`parseOptions`) |
 | ATL-059 | P1 | Reproduzido (testes) | Fórmulas do atlas-ai-v1 com `$`/`\frac` crus no editor de anotações e em alternativas, flashcards, dúvidas e mapas; dinheiro (`R$`) virava fórmula; `\(…\)`/`\[…\]` sem suporte; JSON com barra única quebrava a importação ou corrompia comandos. | 0.5.3 | **Validado** no Atlas Test b5 (prévia, editor com bloco em destaque, diálogo da fórmula, exercício, flashcards); falta o restante do roteiro §4d |
 

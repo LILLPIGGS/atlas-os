@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.4.1 — Math & Formulas, correção (2026-12-07)
+
+**Estado:** publicada no Atlas Stable como **0.5.4.1** (instalador `0.5.11`, tag `v0.5.4.1`) direto, a pedido do
+usuário, sem passar antes pelo Atlas Test.
+
+### Correções
+- **ATL-062:** a importação atlas-ai-v1 recusava como "JSON inválido" pacotes válidos com exemplos de código
+  Markdown (` ```python … ``` `) dentro dos conteúdos. O texto colado agora é lido inteiro primeiro; o desembrulho
+  de respostas cercadas por ` ```json ` vai da primeira à última cerca.
+
 ## 0.5.4 — Math & Formulas + Developer Edition (2026-12-07)
 
 **Estado:** publicada no Atlas Stable como **0.5.4** (instalador `0.5.10`, tag `v0.5.4`), aprovada pelo usuário

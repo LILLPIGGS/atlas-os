@@ -79,6 +79,7 @@ Cada fase precisa de autorização do usuário para começar. Nenhuma fase conta
 |---|---|---|
 | 0.5.2.7 | Distribution & Security | **adiada** — assinatura de produção, distribuição controlada, revisão de segurança da publicação |
 | **0.5.4** | **Math & Formulas + Developer Edition** | **publicada 2026-12-07** (instalador 0.5.10) — fórmulas em todo o Atlas; Atlas Test separado do Stable, atualizador local, Developer Center ([`docs/DEVELOPER_EDITION.md`](docs/DEVELOPER_EDITION.md)). Desenvolvida como "0.5.3"; a tag `v0.5.3` já existia e não foi reusada |
+| **0.5.4.1** | **Math & Formulas (correção)** | **publicada 2026-12-07** (instalador 0.5.11) — importação atlas-ai-v1 com blocos de código nos conteúdos (ATL-062); publicada direto no Stable a pedido do usuário |
 | 0.6.0 | Identity (Supabase Free) | planejada — conta opcional, OAuth 2.0 + PKCE, tokens no Gerenciador de Credenciais |
 | 0.6.1 | Sync | planejada — SQLite local-first, sincronização por registro, RLS por usuário, opt-in |
 | 0.6.2 | Drive | planejada — PDFs e anexos no Google Drive do usuário (`drive.file`) |
