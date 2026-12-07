@@ -1,11 +1,14 @@
 {
   "name": "atlas",
   "private": true,
-  "version": "0.5.2.6",
+  "version": "0.5.4",
   "type": "module",
   "scripts": {
     "dev": "vite --port 3847",
     "build": "tsc --noEmit && vite build",
+    "dev:test": "vite --port 3847 --mode atlas-test",
+    "build:test": "tsc --noEmit && vite build --mode atlas-test --outDir dist-test --emptyOutDir",
+    "check:stable-bundle": "node scripts/check-stable-bundle.mjs",
     "preview": "vite preview --port 3847",
     "tauri": "tauri",
     "test": "vitest run",

@@ -13,6 +13,14 @@ if (isTauri()) {
     .catch((e) => console.error("Não foi possível instalar a proteção de fechamento", e));
 }
 
+// 0.5.3: só o Atlas Test carrega telemetria e feature flags. A comparação usa a constante
+// injetada pelo Vite para que a build Stable elimine este import (scripts/check-stable-bundle.mjs).
+if (__ATLAS_CHANNEL__ === "test") {
+  void import("@/features/devcenter/boot")
+    .then(({ bootTestChannel }) => bootTestChannel())
+    .catch((e) => console.error("Falha ao iniciar a telemetria do Atlas Test", e));
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <AppErrorBoundary>

@@ -301,18 +301,22 @@ dependencies = [
 
 [[package]]
 name = "atlas"
-version = "0.5.9"
+version = "0.5.10"
 dependencies = [
  "aes-gcm",
+ "base64 0.22.1",
  "chrono",
  "futures-util",
  "keyring",
+ "minisign-verify",
  "pdf-extract",
  "rand 0.8.8",
+ "regex",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -322,6 +326,7 @@ dependencies = [
  "tauri-plugin-updater",
  "thiserror 2.0.21",
  "uuid",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

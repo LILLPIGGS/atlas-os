@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { formatRelative } from "@/lib/utils";
 import type { Subject } from "@/types/models";
+import { MathText } from "@/components/SafeMarkdown";
 
 type Row = {
   id: string;
@@ -119,11 +120,16 @@ export function ErrorNotebookPage() {
                   to={`/exercises/${r.exerciseId}`}
                   className="font-medium hover:text-[var(--color-accent)]"
                 >
-                  {r.exerciseTitle}
+                  <MathText text={r.exerciseTitle} />
                 </Link>
                 <div className="mt-0.5 text-xs text-[var(--color-text-muted)]">
                   {subjectName(r.subjectId)} · {formatRelative(r.createdAt)}
-                  {r.answerGiven ? ` · resposta: ${r.answerGiven}` : ""}
+                  {r.answerGiven ? (
+                    <>
+                      {" · resposta: "}
+                      <MathText text={r.answerGiven} />
+                    </>
+                  ) : null}
                 </div>
               </div>
               <div className="flex gap-2">

@@ -23,7 +23,29 @@ const AGENT_WORKTREE_DIRS = ["**/.claude/**", "**/.cursor/**", "**/.codex/**", "
 const NODE_MAJOR = Number(process.versions.node.split(".")[0]);
 const TEST_WORKER_EXEC_ARGV = NODE_MAJOR >= 25 ? ["--no-experimental-webstorage"] : [];
 
-export default defineConfig({
+/**
+ * 0.5.3 — canais de compilação. `vite build --mode atlas-test` gera a interface do Atlas Test
+ * (Developer Center incluído); qualquer outro modo — inclusive o do Vitest ("test") — gera a do
+ * Atlas Stable, em que o Developer Center é eliminado do pacote por código morto.
+ * A identificação da build vem do script `scripts/build-test-channel.ps1`.
+ */
+const TEST_CHANNEL_MODE = "atlas-test";
+
+function buildDefines(mode: string) {
+  const channel = mode === TEST_CHANNEL_MODE ? "test" : "stable";
+  const num = Number(process.env.ATLAS_BUILD_NUMBER);
+  return {
+    __ATLAS_CHANNEL__: JSON.stringify(channel),
+    __ATLAS_BUILD__: JSON.stringify({
+      number: Number.isFinite(num) && num > 0 ? num : null,
+      commit: process.env.ATLAS_BUILD_COMMIT || null,
+      builtAt: process.env.ATLAS_BUILD_TIME || null,
+    }),
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  define: buildDefines(mode),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -57,4 +79,4 @@ export default defineConfig({
       threads: { execArgv: TEST_WORKER_EXEC_ARGV },
     },
   },
-});
+}));

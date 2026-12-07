@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -35,6 +36,10 @@ import { GraphBuilderPage } from "@/features/tools/GraphBuilderPage";
 import { CalculationsPage } from "@/features/tools/CalculationsPage";
 import { MindMapsPage } from "@/features/mindmaps/MindMapsPage";
 import { SemestersPage } from "@/features/academic/SemestersPage";
+
+/** Developer Center: só existe no Atlas Test (0.5.3); na build Stable vira `null` em tempo de compilação. */
+const DevCenterLayout =
+  __ATLAS_CHANNEL__ === "test" ? lazy(() => import("@/features/devcenter/DevCenterLayout")) : null;
 
 export default function App() {
   return (
@@ -87,6 +92,17 @@ export default function App() {
                 <Route path="help/:tutorialId" element={<HelpPage />} />
                 <Route path="whats-new" element={<WhatsNewPage />} />
               </Route>
+
+              {DevCenterLayout && (
+                <Route
+                  path="dev/*"
+                  element={
+                    <Suspense fallback={<p className="text-sm text-[var(--color-text-muted)]">Carregando o Developer Center…</p>}>
+                      <DevCenterLayout />
+                    </Suspense>
+                  }
+                />
+              )}
 
               {/* Compatibilidade com rotas antigas */}
               <Route path="doubts" element={<Navigate to="/study/doubts" replace />} />

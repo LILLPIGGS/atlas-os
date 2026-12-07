@@ -1,13 +1,79 @@
+mod channel;
 mod commands;
 mod db;
+#[cfg(feature = "devcenter")]
+mod devcenter;
 mod security;
 
 use db::{db_path, open_db, DbState};
 use std::sync::Mutex;
 use tauri::Manager;
 
+/// Lista de comandos IPC. A build oficial registra exatamente os comandos passados; a build do
+/// canal Test (`--features devcenter`) acrescenta os comandos do Developer Center — eles não
+/// existem no binário do Atlas Stable.
+#[cfg(not(feature = "devcenter"))]
+macro_rules! atlas_handler {
+    ($($cmds:tt)*) => {
+        tauri::generate_handler![$($cmds)*]
+    };
+}
+
+#[cfg(feature = "devcenter")]
+macro_rules! atlas_handler {
+    // A lista oficial termina com vírgula; os comandos do Developer Center vêm depois.
+    ($($cmds:tt)*) => {
+        tauri::generate_handler![
+            $($cmds)*
+            devcenter::dev_dashboard,
+            devcenter::dev_mark_ready,
+            devcenter::logs::dev_log_append,
+            devcenter::logs::dev_logs_query,
+            devcenter::logs::dev_logs_categories,
+            devcenter::logs::dev_logs_clear,
+            devcenter::logs::dev_logs_export,
+            devcenter::bugs::dev_bug_list,
+            devcenter::bugs::dev_bug_get,
+            devcenter::bugs::dev_bug_save,
+            devcenter::bugs::dev_bug_delete,
+            devcenter::bugs::dev_bug_attach_file,
+            devcenter::bugs::dev_bug_attachment_remove,
+            devcenter::bugs::dev_bug_attachments_dir,
+            devcenter::bugs::dev_bug_link_logs,
+            devcenter::bugs::dev_bug_unlink_log,
+            devcenter::flags::dev_flags_get,
+            devcenter::flags::dev_flag_set,
+            devcenter::flags::dev_flags_reset,
+            devcenter::flags::dev_flag_changes,
+            devcenter::dbinspect::dev_db_overview,
+            devcenter::dbinspect::dev_db_check,
+            devcenter::dbinspect::dev_db_preview,
+            devcenter::dbinspect::dev_db_backup_create,
+            devcenter::dbinspect::dev_db_backups_list,
+            devcenter::dbinspect::dev_db_restore_schedule,
+            devcenter::dbinspect::dev_db_restore_cancel,
+            devcenter::testdata::dev_testdata_generate,
+            devcenter::testdata::dev_testdata_batches,
+            devcenter::testdata::dev_testdata_remove,
+            devcenter::perf::dev_perf_snapshot,
+            devcenter::runner::dev_test_suites,
+            devcenter::runner::dev_test_run,
+            devcenter::runner::dev_test_runs,
+            devcenter::runner::dev_test_run_get,
+            devcenter::readiness::dev_readiness,
+            devcenter::readiness::dev_readiness_set,
+            devcenter::updater::dev_update_check,
+            devcenter::updater::dev_update_builds,
+            devcenter::updater::dev_update_history,
+            devcenter::updater::dev_update_install,
+        ]
+    };
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(feature = "devcenter")]
+    devcenter::mark_process_start();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
@@ -15,6 +81,11 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // 0.5.3: binário e configuração precisam combinar (o canal Test nunca abre os
+            // dados do Stable, e a build oficial nunca assume o identificador do Test).
+            channel::validate_identity(&app.config().identifier, channel::is_test_channel())?;
+            #[cfg(feature = "devcenter")]
+            devcenter::before_academic_db_open(app.handle())?;
             let path = db_path(app.handle())?;
             let conn = open_db(&path)?;
             // Migra chaves em texto puro (0.5.0) para cofre do SO / fallback cifrado
@@ -22,9 +93,11 @@ pub fn run() {
             // ATL-007: jobs de PDF interrompidos (app fechado/crash) não ficam presos em "processing"
             let _ = commands::recover_interrupted_jobs(&conn);
             app.manage(DbState(Mutex::new(conn)));
+            #[cfg(feature = "devcenter")]
+            devcenter::init(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(atlas_handler!(
             // academic
             commands::list_courses,
             commands::create_course,
@@ -202,7 +275,9 @@ pub fn run() {
             // pdf host extract 0.5.2.2
             commands::extract_library_pdf_text,
             commands::process_library_pdf_host,
-        ])
+            // canal (0.5.3)
+            channel::get_channel_info,
+        ))
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas");
 }

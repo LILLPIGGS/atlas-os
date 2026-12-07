@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Input";
+import { SafeMarkdown } from "@/components/SafeMarkdown";
 
 type MathfieldEl = HTMLElement & {
   getValue: (format?: string) => string;
@@ -33,17 +34,39 @@ export function FormulaModal({
   onClose,
   onInsert,
   initial = "x^2",
+  mode = "insert",
+  readOnly = false,
+  initialDisplay = false,
+  onRemove,
 }: {
   open: boolean;
   onClose: () => void;
-  onInsert: (latex: string) => void;
+  /** `display`: fórmula em destaque (bloco centralizado) em vez de no meio da linha. */
+  onInsert: (latex: string, display: boolean) => void;
   initial?: string;
+  /** "edit": fórmula já existente — mostra o LaTeX original para copiar/editar. */
+  mode?: "insert" | "edit";
+  readOnly?: boolean;
+  initialDisplay?: boolean;
+  onRemove?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<MathfieldEl | null>(null);
   const [ready, setReady] = useState(false);
   const [advanced, setAdvanced] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const [display, setDisplay] = useState(initialDisplay);
+  const [copied, setCopied] = useState(false);
+  /** Quem foi editado por último: o código LaTeX (padrão — preserva o original) ou o campo visual. */
+  const lastSource = useRef<"code" | "field">("code");
+
+  useEffect(() => {
+    if (!open) return;
+    setAdvanced(initial);
+    setDisplay(initialDisplay);
+    setCopied(false);
+    lastSource.current = "code";
+  }, [open, initial, initialDisplay]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +83,11 @@ export function FormulaModal({
           "display:block;min-height:72px;padding:12px;font-size:1.35rem;border-radius:10px;border:1px solid var(--color-border-subtle);background:var(--color-bg-soft);width:100%;",
         );
         el.setValue(initial);
+        if (readOnly) el.setAttribute("read-only", "");
+        el.addEventListener("input", () => {
+          lastSource.current = "field";
+          setAdvanced(el.getValue("latex"));
+        });
         hostRef.current.appendChild(el);
         fieldRef.current = el;
         setReady(true);
@@ -74,19 +102,21 @@ export function FormulaModal({
       fieldRef.current = null;
       setReady(false);
     };
-  }, [open, initial]);
+  }, [open, initial, readOnly]);
 
   const currentLatex = () => {
+    if (lastSource.current === "code") return advanced.trim();
     const fromField = fieldRef.current?.getValue("latex")?.trim();
     return fromField || advanced.trim();
   };
 
   return (
-    <Modal open={open} title="Inserir fórmula" onClose={onClose} wide>
+    <Modal open={open} title={mode === "edit" ? "Fórmula" : "Inserir fórmula"} onClose={onClose} wide>
       <div className="space-y-3">
         <p className="text-sm text-[var(--color-text-muted)]">
-          Monte a fórmula visualmente. Toque nos botões para inserir estruturas comuns — não é
-          necessário conhecer códigos avançados.
+          {mode === "edit"
+            ? "Veja a fórmula, copie o código LaTeX original ou edite-a."
+            : "Monte a fórmula visualmente. Toque nos botões para inserir estruturas comuns — não é necessário conhecer códigos avançados."}
         </p>
         <div ref={hostRef} className="min-h-[72px]" />
         {!ready && !error && (
@@ -108,6 +138,7 @@ export function FormulaModal({
                 if (mf) {
                   const cur = mf.getValue("latex") || "";
                   mf.setValue(cur + q.latex);
+                  lastSource.current = "field";
                   setAdvanced(mf.getValue("latex"));
                   mf.focus();
                 } else {
@@ -119,36 +150,74 @@ export function FormulaModal({
             </button>
           ))}
         </div>
-        <details className="text-sm">
+        <details className="text-sm" open={mode === "edit"}>
           <summary className="cursor-pointer text-[var(--color-text-muted)]">
-            Opção avançada (código da fórmula)
+            {mode === "edit" ? "Código LaTeX original" : "Opção avançada (código da fórmula)"}
           </summary>
-          <div className="mt-2">
+          <div className="mt-2 space-y-2">
             <Field label="Código">
-              <Input
-                value={advanced}
-                onChange={(e) => {
-                  setAdvanced(e.target.value);
-                  fieldRef.current?.setValue(e.target.value);
-                }}
-                spellCheck={false}
-              />
+              <div className="flex gap-2">
+                <Input
+                  value={advanced}
+                  readOnly={readOnly}
+                  aria-label="Código LaTeX"
+                  className="font-mono"
+                  onChange={(e) => {
+                    lastSource.current = "code";
+                    setAdvanced(e.target.value);
+                    fieldRef.current?.setValue(e.target.value);
+                  }}
+                  spellCheck={false}
+                />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  title="Copiar o código LaTeX"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(currentLatex()).then(
+                      () => setCopied(true),
+                      () => setCopied(false),
+                    );
+                  }}
+                >
+                  {copied ? "Copiado" : "Copiar LaTeX"}
+                </Button>
+              </div>
             </Field>
+            {advanced.trim() && (
+              <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-soft)] px-3 py-2">
+                <div className="mb-1 text-xs text-[var(--color-text-faint)]">Pré-visualização</div>
+                <SafeMarkdown content={`$$\n${advanced.trim()}\n$$`} className="atlas-md-full" />
+              </div>
+            )}
           </div>
         </details>
+        {mode === "insert" && !readOnly && (
+          <label className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
+            <input type="checkbox" checked={display} onChange={(e) => setDisplay(e.target.checked)} />
+            Fórmula em destaque (linha própria, centralizada)
+          </label>
+        )}
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancelar</Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              const latex = currentLatex();
-              if (!latex) return;
-              onInsert(latex);
-              onClose();
-            }}
-          >
-            Inserir no texto
-          </Button>
+          {mode === "edit" && onRemove && !readOnly && (
+            <Button variant="ghost" className="mr-auto text-[var(--color-danger)]" onClick={onRemove}>
+              Remover fórmula
+            </Button>
+          )}
+          <Button onClick={onClose}>{readOnly ? "Fechar" : "Cancelar"}</Button>
+          {!readOnly && (
+            <Button
+              variant="primary"
+              onClick={() => {
+                const latex = currentLatex();
+                if (!latex) return;
+                onInsert(latex, display);
+                onClose();
+              }}
+            >
+              {mode === "edit" ? "Salvar fórmula" : "Inserir no texto"}
+            </Button>
+          )}
         </div>
       </div>
     </Modal>

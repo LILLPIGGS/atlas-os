@@ -9,6 +9,49 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
+## Atlas 0.5.3 — Developer Edition (2026-12-04, `main` local, Claude, sem commit)
+
+Achados da validação da build 1 do Atlas Test no desktop (detalhes e evidências em `TESTING.md` §5).
+
+- **ATL-056 (P2, preexistente):** o Atlas não usa instância única. Um segundo clique no atalho abriu outro
+  `atlas-test.exe` sobre o mesmo banco e a mesma pasta do WebView2. O SQLite em WAL tolera, mas as duas
+  interfaces têm caches e filas de gravação independentes (risco de uma sobrescrever a outra). O mesmo vale para o
+  Atlas Stable. **Não corrigido nesta entrega** para não mudar o comportamento do Stable sem decisão. Proposta:
+  `tauri-plugin-single-instance` (o bloqueio é por identificador, então Stable e Test continuam rodando juntos).
+- **ATL-057 (P3):** quatro exibições erradas no Developer Center. Corrigidas com regressões em
+  `src/features/devcenter/devcenter.test.ts` (as duas do monitor falham sem a correção) e
+  `devcenter::readiness::approval_time_is_human_readable`.
+- **ATL-058 (P3):** o WebView2 compartilha um processo de navegador por pasta de dados; com duas instâncias, os
+  filhos ficam sob a primeira. Com uma instância só, a árvore é medida inteira. Some junto com ATL-056.
+
+### Renderização matemática (2026-12-06, Claude)
+
+- **ATL-059 (P1):** fórmulas de materiais atlas-ai-v1 apareciam com `$`, `$$`, `\frac`, `\lim` crus. Causas
+  reproduzidas em teste:
+  1. Anotações, resumos, fórmulas e exemplos abrem no editor visual (TipTap). O Markdown ia para o `marked`, que não
+     conhece `$…$`: a fórmula ficava como texto, `\,` virava `,`, `\(` virava `(` e `x_1 … y_1` virava itálico. O
+     botão "Fórmula" do editor também inseria texto `$…$` em vez de um nó de fórmula.
+  2. Alternativas, títulos de exercícios, lista de flashcards, dúvidas, registro de erros, mapas mentais e a prévia
+     de importação mostravam o texto puro, sem renderizador.
+  3. O renderizador de leitura tratava `R$ 10,00 e R$ 20,00` como fórmula e não aceitava `\(…\)`/`\[…\]`.
+  4. JSON com LaTeX de barra única: `\lim`/`\sqrt` tornavam o JSON inválido; `\frac`/`\theta`/`\beta` viravam
+     caracteres de controle (form-feed, TAB, backspace) e a fórmula perdia o comando.
+  O armazenamento não tinha defeito: o banco guarda o LaTeX byte a byte (teste Rust
+  `latex_survives_import_storage_and_reload_byte_for_byte`). Correção em `src/lib/mathMarkdown.ts`,
+  `src/lib/mdBridge.ts`, `SafeMarkdown`/`MathText` e telas; 23 regressões falham no código anterior.
+  Na validação da b4, a fórmula em bloco do editor saía no estilo de texto (o `Mathematics` repassava as opções do
+  KaTeX sem `displayMode`); corrigido com `InlineMath`/`BlockMath` configurados à parte
+  (`VisualEditor.math.test.tsx`, falha sem a correção).
+- **ATL-060 (P1, preexistente, achado na validação):** alternativas sem `id` → todas destacadas ao escolher uma e
+  correção pela primeira. `parseOptions` (em `sessionRunner.ts`) atribui A, B, C… na leitura, mantém ids válidos
+  e troca repetidos; usado pela sessão de estudo e pela página do exercício. `exerciseOptions.test.ts` falha sem a
+  correção.
+- **Validação no Atlas Test b5 (2026-12-06):** bloco de Bhaskara em destaque e centralizado no editor; alternativa
+  "1/2" escolhida sozinha, avaliada como incorreta, resolução renderizada. Resta: a lista de resultados da busca
+  global (Ctrl+K) ainda mostra o título do exercício com LaTeX cru (`[MAT] Limite $\lim_{x \to 2}$`) — corrigido na b6 (`TopBar` usa `MathText`; `TopBar.math.test.tsx` falha sem a correção).
+- **ATL-061 (P3, preexistente, achado na validação da b6):** no Painel, os cartões cobriam a lista da busca global.
+  Cabeçalho em `z-40` (acima do `WidgetGrid`, até `z-30`; abaixo de modais `z-50` e toasts `z-[60]`).
+
 ## Revalidação técnica final — 0.5.2.6 (2026-12-03, `main` local, Codex)
 
 **Aprovada com ressalvas para revisão funcional e preparação da distribuição controlada.** No candidato isolado,
@@ -170,6 +213,12 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-053 | P2 | Reproduzido no aplicativo isolado | O IATLAS não encontra um PDF indexado com uma pergunta em linguagem natural, mas encontra e cita o trecho com os mesmos termos isolados. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`50a01c5`) |
 | ATL-054 | P3 | Confirmado (atualização de ponta a ponta) | `latest.json` corrompido aparecia como "erro inesperado" em vez de "formato inválido" (o plugin relata "error decoding response body"). A atualização continuava recusada. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`6033cef`) |
 | ATL-055 | P2 | Reproduzido no desktop e em teste com Tiptap | Ao reabrir a anotação, o realce genérico absorvia a marca de dúvida, que perdia seu identificador no editor. | 0.5.2.6 | Corrigido e validado no desktop isolado |
+| ATL-056 | P2 | Confirmado no desktop (Atlas Test b1) | Não há instância única: abrir o atalho de novo cria um segundo processo do mesmo aplicativo sobre o mesmo banco (vale para o Stable e para o Test). | 0.5.3 (preexistente) | Pendente |
+| ATL-057 | P3 | Confirmado no desktop (Atlas Test b1) | Developer Center: latência do banco sumia 2 s depois de aberta; telas abertas pelo menu não eram medidas; volume pequeno anunciava 76 registros (gera 77); datas do checklist em ISO bruto. | 0.5.3 | Corrigido e validado no desktop (Atlas Test b3) |
+| ATL-058 | P3 | Confirmado no desktop (consequência de ATL-056) | Memória do Performance Monitor não inclui o WebView2 quando a instância reaproveita o processo do navegador criado por outra instância. | 0.5.3 | Pendente (limitação documentada) |
+| ATL-061 | P3 | Confirmado no desktop (Atlas Test b6) | No Painel, os cartões do `WidgetGrid` eram pintados por cima da lista de resultados da busca global e escondiam a seção "Exercícios": o cabeçalho tem `backdrop-blur` (contexto de empilhamento próprio) e não tinha `z-index`. Preexistente. | 0.5.3 | **Validado** no Atlas Test b7 (lista da busca acima dos cartões, título com fórmula renderizada, clique abre o exercício); cabeçalho em `z-40` (`TopBar.layer.test.tsx` falha sem a correção) |
+| ATL-060 | P1 | Confirmado no desktop (Atlas Test b4) | Alternativas importadas sem `id` (o atlas-ai-v1 permite) tinham todas o mesmo identificador vazio: escolher uma destacava todas e a correção comparava sempre com a primeira alternativa. Preexistente. | 0.5.3 | **Validado** no Atlas Test b5 (escolhida só a alternativa clicada; "Incorreto" contra o gabarito certo); ids por posição só na leitura (`parseOptions`) |
+| ATL-059 | P1 | Reproduzido (testes) | Fórmulas do atlas-ai-v1 com `$`/`\frac` crus no editor de anotações e em alternativas, flashcards, dúvidas e mapas; dinheiro (`R$`) virava fórmula; `\(…\)`/`\[…\]` sem suporte; JSON com barra única quebrava a importação ou corrompia comandos. | 0.5.3 | **Validado** no Atlas Test b5 (prévia, editor com bloco em destaque, diálogo da fórmula, exercício, flashcards); falta o restante do roteiro §4d |
 
 ---
 

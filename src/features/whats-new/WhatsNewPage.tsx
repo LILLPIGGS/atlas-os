@@ -6,6 +6,17 @@ const CURRENT = APP_VERSION;
 
 export const RELEASES = [
   {
+    version: "0.5.4",
+    title: "Math & Formulas",
+    items: [
+      "Fórmulas matemáticas renderizadas em todo o Atlas: anotações, exercícios e alternativas, flashcards, simulados, mapas mentais, dúvidas, registro de erros, busca e assistentes",
+      "Clique numa fórmula do editor para ver, copiar ou editar o LaTeX original; o botão Fórmula insere em linha ou em destaque",
+      "Anotações antigas com fórmulas em LaTeX aparecem renderizadas sem reimportar; valores como R$ 10,00 continuam texto",
+      "Importação atlas-ai-v1 mais tolerante (LaTeX com barra única) e com amostra das fórmulas antes de importar",
+      "Correções: alternativas sem identificador e lista da busca escondida atrás dos cartões do Painel",
+    ],
+  },
+  {
     version: "0.5.2.6",
     title: "Study Flow & Stability",
     items: [

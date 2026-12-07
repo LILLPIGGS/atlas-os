@@ -1,5 +1,9 @@
 # Atualizações do Atlas
 
+> **Este documento trata só do Atlas Stable (oficial, GitHub Releases, chave de produção).** O Atlas Test
+> (0.5.3 — Developer Edition) se atualiza apenas por uma pasta local, com chave de teste e verificação própria:
+> ver [`DEVELOPER_EDITION.md`](DEVELOPER_EDITION.md) §2–§4. Nada do canal Test altera o fluxo abaixo.
+
 ## Fluxo que você quer (e que dá para fazer)
 
 1. Você pede uma atualização no chat.
@@ -16,6 +20,10 @@ O botão do app **precisa** de um Release no GitHub (instalador assinado + `late
 | --- | --- |
 | `0.5.2.5` | `0.5.8` |
 | `0.5.2.6` | `0.5.9` |
+| `0.5.4` | `0.5.10` |
+
+A tag `v0.5.3` já existe no GitHub (aponta para a 0.5.2.1) e nunca deve ser reusada: a versão seguinte à 0.5.2.6 é
+a 0.5.4.
 
 O comando `get_app_version` lê a versão embutida no aplicativo Tauri. A interface aplica o mapa de versões em
 `versionLabel.ts`. O plugin compara o semver do manifesto com o do executável e só oferece uma versão maior

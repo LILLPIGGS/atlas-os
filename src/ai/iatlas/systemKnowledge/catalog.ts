@@ -76,7 +76,7 @@ export function buildSystemKnowledgeEntries(): SystemKnowledgeEntry[] {
       "A busca é por palavras (com variações e sem acentos), não por significado: sinônimos que não aparecem nos materiais podem não ser encontrados.",
       "PDF sem processamento não está disponível para leitura pela IA.",
       "OCR é opcional e limitado (evita travamentos); páginas só-imagem podem ficar parciais.",
-      "Grafo de conhecimento (0.5.3), memória acadêmica avançada (0.5.4) e ferramentas gerativas (0.5.5) ainda não estão nesta versão.",
+      "Memória acadêmica avançada (0.5.5), ferramentas gerativas (0.5.6) e grafo de conhecimento (0.7.2) ainda não estão nesta versão.",
     ].join(" "),
     status: "known_issue",
     version: ver.version,

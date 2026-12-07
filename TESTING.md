@@ -23,6 +23,11 @@ cd src-tauri; cargo fetch --locked
 | Testes frontend | `npm test` (= `vitest run`) |
 | Tipos | `npx tsc --noEmit` |
 | Build web | `npm run build` |
+| Build Stable sem Developer Center (0.5.3) | `npm run build`, depois `npm run check:stable-bundle` |
+| Testes Rust do Atlas Test (0.5.3) | `cd src-tauri; cargo test --locked --features devcenter` |
+| Lint Rust do Atlas Test | `cd src-tauri; cargo clippy --all-targets --locked --features devcenter` |
+| Interface do Atlas Test | `npm run build:test` |
+| Build desktop do Atlas Test | `powershell -ExecutionPolicy Bypass -File scripts\build-test-channel.ps1` ([`docs/DEVELOPER_EDITION.md`](docs/DEVELOPER_EDITION.md) §2) |
 
 **Node ≥ 25:** o `localStorage` nativo do Node conflita com o do jsdom. O `vite.config.ts` já desliga esse recurso nos
 workers de teste quando o Node é ≥ 25, então nenhuma variável de ambiente é necessária. O CI continua no Node 22.
@@ -124,6 +129,43 @@ Vitest: 413 testes em 46 arquivos; Rust: 80 testes. Todos passando em 2026-12-03
 | `src/ai/iatlas/atl053.pdfQuery.test.ts` | Pedido em linguagem natural encontra e cita o PDF; sem assunto não responde; "frase" como assunto real | ATL-053 |
 | `commands::integrity` (Rust), `src/features/settings/AcademicIntegritySection.test.tsx` | Diagnóstico aponta os casos, não escreve nada, escrita normal depois | ATL-038 |
 | `src/features/updates/updateStatus.test.ts` | Mensagens reais do plugin (decodificação, chave diferente, assinatura inválida, manifesto inacessível) | ATL-054 |
+
+## 3d. Inventário — 0.5.3 Developer Edition
+
+Vitest: 432 testes em 47 arquivos (13 novos). Rust Stable: 87 testes. Rust com `--features devcenter`: inclui os
+anteriores e os testes dos módulos `channel` e `devcenter`.
+
+| Arquivo / módulo | Cobre |
+|---|---|
+| `src/features/devcenter/devcenter.test.ts` | Vitest é canal Stable; nenhuma flag ativa fora do Test (nem as ligadas por padrão, nem com overrides); sanitização (chaves `sk-`, `ghp_`, Bearer, `api_key=`, e-mail, caminho do usuário com espaço, PEM, limite de tamanho); exportação Markdown do bug; telemetria IPC sem argumentos/resultado, sem custo sem ouvintes, ouvinte com erro não quebra a chamada; agregação p95; **nenhum import estático do Developer Center fora da pasta** |
+| `channel` (Rust) | Serviço do keyring por identificador (Stable inalterado); build com Developer Center recusa o identificador Stable e vice-versa |
+| `db::migrate` (Rust) `latest_migration_matches_runner` | `LATEST_MIGRATION` acompanha as migrações (usado na validação de backups) |
+| `devcenter::sanitize`, `logs`, `bugs`, `flags` | Regras de sanitização; normalização e filtros do console (nível, categoria, busca, incremental); valores inválidos de bug recusados; nomes de anexo sanitizados; histórico de flags |
+| `devcenter::dbinspect` | Leitura somente leitura; backup validado (quick_check, migrações, versão ≤ atual); restauração com rollback e cópia de segurança do banco atual |
+| `devcenter::testdata` | Gerar e remover apaga só o gerado; recusa quando um registro manual depende de um gerado; atividade sobre dados fictícios sai junto; volume desconhecido recusado |
+| `devcenter::runner`, `readiness`, `perf`, `mod` | Só suítes predefinidas; resumo e limpeza da saída; execuções interrompidas marcadas; itens automáticos não podem ser marcados à mão e exigem execuções reais no mesmo commit; publicação sempre desabilitada; sondas de latência no esquema real; `devcenter.db` só dentro da pasta do Test |
+| `devcenter::updater` | Assinatura minisign igual à do plugin (fixture assinada com chave descartável); manifesto de outro canal/identificador/arquitetura, nome com caminho, SHA-256 ou tamanho errados, assinatura de outra chave, manifesto corrompido, instalador ausente → recusa; build anterior só com confirmação |
+| `scripts/check-stable-bundle.mjs` | Aprova `dist/` do Stable e **reprova** uma build `atlas-test` (verificado manualmente) |
+
+## 3e. Inventário — renderização matemática (ATL-059, 0.5.3)
+
+Vitest: 512 testes em 56 arquivos (78 novos, incluindo os achados da validação da b4, b5 e b6). Rust Stable: 88; Rust com `--features devcenter`: 122. Conteúdos de
+validação (Pré-Cálculo, Cálculo I, Álgebra Linear, Circuitos) em `src/test/mathFixtures.ts`, escritos para os testes.
+Prova de regressão: com `SafeMarkdown`, `Markdown`, `mdBridge`, `atlasFormat` e `AiImportPanel` da `HEAD`, **23**
+dos testes abaixo falham; com a correção, todos passam.
+
+| Arquivo | Cobre |
+|---|---|
+| `src/lib/mathMarkdown.test.ts` | `$…$`, `$$…$$`, `\(…\)`, `\[…\]`; `\[nota\]` em frase não é fórmula; dinheiro (`R$`, `US$`, `$5 e $10`, `$ 5`); `\$` do autor; código cercado/em linha/`~~~`; bloco em lista mantém indentação; JSON com barra única (`\frac`, `\theta`, `\beta`, `\rightarrow`, `\neq`, `\to` reparados; `\lim`, `\sqrt`, `\alpha`, `\underline` aceitos); texto limpo sai idêntico; escape duplo uniforme desfeito e `\\` de matriz preservado |
+| `src/components/SafeMarkdown.math.test.tsx` | As quatro matérias sem LaTeX cru; limites, integrais, somatórios, produtórios, matrizes, determinante, sistema, vetores, letras gregas, trigonometria, `aligned`, unidades; fórmula inválida e `\begin` sem `\end` não derrubam; código com cifrões; dinheiro; fórmula longa em bloco; escape duplo; cores herdadas do tema; respostas no estilo ChatGPT (`\(` `\[`) e Claude (`$` `$$`); `\href`/`\url`/`\htmlId`/HTML/script bloqueados; macro recursiva; `MathText` em linha; desempenho com 300+ fórmulas |
+| `src/lib/mdBridge.math.test.ts` | Editor TipTap real: Markdown importado → nós de fórmula com LaTeX intacto (`\,`, `x_1`); dinheiro e código como texto; banco guarda só `data-latex` (sem HTML do KaTeX); reabrir dá o mesmo documento; IATLAS/comparação leem `$…$`; anotações antigas em HTML migradas ao abrir sem perder negrito nem marcas de dúvida; Markdown acrescentado ao HTML; HTML sem fórmula intocado; sem duplicar nós; LaTeX inválido |
+| `src/features/ai-hub/AiImportPanel.math.test.tsx` | Fluxo atlas-ai-v1: barras chegam intactas ao host; JSON com barra única aceito e reparado (com aviso); amostra renderizada na prévia; `parseAtlasPayload` não altera texto limpo |
+| `src/components/FormulaModal.test.tsx` | Fórmula existente: LaTeX original visível, copiar, salvar sem mexer devolve o original exato, somente leitura, inserir em destaque |
+| `src/components/VisualEditor.math.test.tsx` | Editor real: fórmula em bloco em modo de destaque, fórmula em linha no estilo de texto (achado da b4; falha sem a correção) |
+| `src/domain/exerciseOptions.test.ts` | ATL-060: alternativas sem id recebem A, B, C…; correção pela alternativa escolhida; ids repetidos/vazios trocados; JSON inválido (falha sem a correção) |
+| `src/components/layout/TopBar.math.test.tsx` | Busca global (Ctrl+K): título de exercício com fórmula renderizado, `R$` como texto (achado da b5; falha sem a correção) |
+| `src/components/layout/TopBar.layer.test.tsx` | ATL-061: cabeçalho acima dos cartões do Painel e abaixo de modais (achado da b6; falha sem a correção) |
+| `import_relations::tests::latex_survives_import_storage_and_reload_byte_for_byte` (Rust) | Importação → SQLite → leitura byte a byte: anotação e cópia da IA, enunciado, alternativas (`options_json`), flashcards; sem escape duplo |
 
 ## 4. Validação manual no aplicativo (obrigatória para marcar "Validado")
 
@@ -253,6 +295,30 @@ com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou 
 | 26 | Cálculos: somatório com 1 000 000 termos de uma expressão longa | Recusa na hora, com o máximo de termos sugerido; a interface não trava | ATL-052 |
 | 27 | Configurações › Diagnóstico › "Verificar integridade" | Relatório sem alterar nada; casos ambíguos pedem decisão | ATL-038 |
 
+## 4d. Roteiro manual — fórmulas (ATL-059, Atlas Test)
+
+Use o **Atlas Test** (dados próprios), nunca o banco do Stable. Gere o JSON com o prompt da Central de IA ou cole
+um com conteúdos de Pré-Cálculo, Cálculo I, Álgebra Linear e Circuitos (os textos de `src/test/mathFixtures.ts`
+servem de modelo).
+
+1. **Importação:** Central de IA → colar o JSON → *Validar e pré-visualizar*. Abrir "Amostra do material": as
+   fórmulas aparecem renderizadas. Repetir com um JSON escrito com barra única (`"\lim"`, `"\frac"`): a prévia abre
+   com o aviso de correção.
+2. **Anotações/Resumo/Fórmulas/Exemplos:** abrir o conteúdo importado. Nenhum `$`, `\frac` ou `\lim` visível;
+   blocos `$$` centralizados; `R$ 25,00` como texto. Clicar numa fórmula: o diálogo mostra o LaTeX original,
+   *Copiar LaTeX* funciona, editar e salvar atualiza a fórmula. Botão Σ: inserir fórmula em linha e em destaque.
+3. **Persistência:** editar uma anotação com fórmulas, fechar o Atlas Test, reabrir: fórmulas iguais. Anotações
+   criadas antes da 0.5.3 com `$…$` digitado também aparecem renderizadas.
+4. **Exercícios/Simulados:** enunciado, **alternativas**, gabarito e resolução renderizados; título do exercício
+   também. Iniciar um simulado e responder.
+5. **Flashcards:** lista (frente e verso resumidos) e sessão de estudo renderizadas.
+6. **Mapas mentais, Central de dúvidas, Registro de erros:** rótulos/dúvidas/respostas com fórmula renderizados.
+7. **Assistentes:** perguntar ao IATLAS e a um provedor externo algo com fórmulas (`\(…\)`, `\[…\]`, `$…$`).
+8. **Tema:** alternar claro/escuro com uma anotação aberta; as fórmulas acompanham a cor do texto.
+9. **Fórmula longa:** um `$$…$$` muito largo rola na horizontal sem alargar a página.
+10. **Fórmula inválida:** `$\frac{1}{$` aparece em vermelho e o resto da tela funciona.
+11. **Código:** um bloco ``` com `R$ ${valor}` continua código.
+
 ## 5. Resultados registrados
 
 | Data | Branch / base | Agente | Automatizado | App real |
@@ -264,6 +330,42 @@ com uma **cópia** dos dados, como no §4b (passos 1–5). Marque passou/falhou 
 | 2026-12-03 | `main` local a partir de `154d2ab` | Codex | Vitest 365/365 (40 arquivos) · Rust 71/71 · TypeScript, build frontend e Cargo check OK · Clippy 3 avisos preexistentes | **Parcial**, perfil descartável e PDF sintético. Indexação e histórico persistiram após reinício. Consulta curta com citação passou e pergunta longa reproduziu ATL-053. |
 | 2026-12-03 | `main` local, `6033cef` (correções pós-auditoria) | Claude | Vitest 413/413 (46 arquivos) · Rust 80/80 · `tsc` sem erros · build frontend e `cargo check` OK · Clippy 3 avisos preexistentes · build desktop de release OK | **Parcial**: 11 passos do §4c aprovados (16 não executados) em app de teste, nenhum reprovado; atualização assinada 0.5.8 → 0.5.9 aprovada com chaves de teste (detalhes abaixo) |
 | 2026-12-03 | `main` local a partir de `0ee2c58` | Codex | Vitest 419/419 (46 arquivos) · Rust 81/81 · TypeScript, builds frontend e desktop debug e Cargo check aprovados · Clippy 4 avisos | 25 passos aprovados com os dados de teste e variantes abaixo, 1 bloqueado e 1 não executado |
+| 2026-12-04 | `main` local sobre `60109db` + alterações não commitadas (0.5.3) | Claude | Vitest 434/434 (47 arquivos) · Rust Stable 87/87 · Rust `--features devcenter` 121/121 · `tsc` sem erros · Clippy só os 4 avisos preexistentes nos dois canais · `check:stable-bundle` aprova o Stable e reprova uma build Test · builds desktop Atlas Test b1, b2 e b3 | **Aprovado com ressalvas** (detalhes abaixo): instalado ao lado do Stable aberto; atualização local b1 → b3, volta para b2 e retorno a b3 pelo app com dados preservados; 6 pacotes inválidos recusados na interface; Stable intacto |
+| 2026-12-06 | `main` local sobre `60109db` + alterações não commitadas (ATL-059/060) | Claude | Vitest 512/512 (56 arquivos) · Rust Stable 88/88 · Rust `--features devcenter` 122/122 · `tsc` sem erros · `check:stable-bundle` OK · Atlas Test b4 a b7 | **Parcial, aprovado**: §4d passos 1, 2, 4 e 5 na b5 (atualização local b3 → b4 → b5, dados preservados, Stable intacto); a b4 reprovou fórmula em bloco e alternativas (corrigidas na b5). Passos 3 e 6–11 não executados. Busca global com LaTeX cru nos títulos (b5) corrigida na b6; lista da busca coberta pelos cartões do Painel (ATL-061, b6) corrigida e conferida na b7 (busca no Painel: título renderizado, lista visível, clique abre o exercício) |
+
+### Atlas 0.5.3 — Developer Edition (Claude, 2026-12-04)
+
+**Ambiente.** Windows 11, Atlas Stable 0.5.9 instalado em `%LOCALAPPDATA%\Atlas` e **aberto durante todo o teste**
+(PID 15900). Hash do `atlas.exe` do Stable antes e depois: `63B77302…F1D6` (inalterado). Nenhum dado do Stable foi
+lido ou escrito. Cópia de segurança dos dados de teste antigos (`com.atlas.pls.test`, de 2026-12-02) em
+`%USERPROFILE%\AtlasBuilds\backups\`.
+
+**Atenção para quem repetir:** o app do Claude roda num pacote MSIX. Programas iniciados pelo shell do agente têm
+o AppData **redirecionado** para `%LOCALAPPDATA%\Packages\Claude_…\LocalCache`, e um banco SQLite pode acabar com o
+arquivo principal numa camada e o WAL em outra (vimos uma instância sem os dados gerados por outra). Para validar,
+instale e abra o Atlas Test **pelo Explorer** (fora do pacote). Os resultados abaixo marcados "real" foram feitos
+assim; os marcados "sandbox" valem para a interface, não para persistência.
+
+| Passo | Resultado |
+|---|---|
+| Instalar b1 ao lado do Stable (real, instalador interativo) | **Aprovado.** `%LOCALAPPDATA%\Atlas Test\atlas-test.exe`, entrada "Atlas Test" em Aplicativos instalados e atalho próprio no Iniciar; Stable intacto e em execução |
+| Identidade visual e de dados | **Aprovado.** Janela "Atlas Test — Developer Edition", ícone TEST, selo "TEST · build 1 · 60109db+32", pasta `com.atlas.pls.test` |
+| Developer Center › Painel | **Aprovado.** Build #1, canal test, inicialização medida (484 ms), esquema 11/11, integridade ok |
+| Dados fictícios (pequeno) | **Aprovado** (real). 77 registros em 2 ms; aparecem no Painel acadêmico ("[TESTE] Disciplina 1.1"…) depois de fechar e reabrir |
+| Debug Console | **Aprovado.** Registros reais de partida, desempenho e geração, com nível, categoria, origem e hora |
+| Test Runner — suítes internas | **Aprovado.** Isolamento 8/8, atualizador 12/12 (inclui pacotes adulterados e de outro canal), integridade e persistência |
+| Test Runner — suítes externas | **Aprovado:** TypeScript (6,6 s) e Vitest (432/432, 19 s) executados pelo app. **Não executado:** as duas suítes cargo |
+| Release Readiness | **Aprovado.** Itens automáticos vêm das execuções; "Testes automatizados" pendente sem cargo; "Publicar no GitHub" desabilitado |
+| Configurações | **Aprovado.** "Atualização local do Atlas Test" no lugar do painel do GitHub |
+| Atualizador — detecção | **Aprovado** (real). b1: "Você está na build mais recente (1)". Com b2 publicada: "Build 2 disponível", commit, notas, tamanho, SHA-256 e "assinatura verificada"; histórico lista b1 (instalada) e b2 |
+| Atualizador — instalar pelo app (real) | **Aprovado.** b1 → b3: confirmação, app fecha, instala e reabre sozinho em < 15 s; selo "build 3"; histórico com "Instalação iniciada" e "Instalada · dados preservados"; dados fictícios intactos no Painel |
+| Recuperação — reinstalar build anterior (real) | **Aprovado.** b3 → b2 com confirmação explícita ("Use só para recuperar…"), dados preservados; depois b2 → b3 de novo |
+| Stable durante as 3 instalações | **Aprovado.** `atlas.exe` do Stable seguiu aberto (desde 18:47) e com o mesmo hash; o instalador do Test só fecha `atlas-test.exe` |
+| Atualizador — pacotes inválidos na interface (real) | **Aprovado.** Manifesto adulterado temporariamente na pasta de builds (original restaurado e conferido depois): SHA-256 diferente, assinatura de outra chave, build do canal Stable, instalador com 1 byte trocado e hash atualizado (pego pela assinatura), manifesto truncado e nome com `..\` → todos "Build recusada" com mensagem própria e "Nada foi instalado" |
+| Desempenho | **Reprovado na b1 → corrigido e validado na b3 (ATL-057)**: latência do banco permanece (4 sondas, 18 linhas), telas do menu medidas (`/dev`, `/dev/updates`, `/dev/testdata`…), memória com 7 processos (477 MB, WebView2 incluído) |
+| Duas instâncias | **Achado ATL-056**: um segundo clique abre outra instância do mesmo app (preexistente, vale para o Stable) |
+| Script de build | **Reprovado na b2 → corrigido**: `File.Replace` com `$null` falha no PowerShell 5.1; a publicação foi concluída à mão e a ordem passou a manter o `latest.json` anterior válido até a troca |
+| Separação `dist`/`dist-test` | **Achado e corrigido**: a b1/b2 escreveram a interface do Test no `dist\` do Stable; agora vão para `dist-test\`, e o `dist\` do Stable foi refeito e aprovado pelo `check:stable-bundle` |
 
 ### Revalidação técnica final independente (Codex, 2026-12-03)
 

@@ -29,6 +29,7 @@ import {
   updateEdge,
   updateNode,
 } from "@/domain/mindMapGraph";
+import { MathText } from "@/components/SafeMarkdown";
 
 type Selection =
   | { kind: "nodes"; ids: string[] }
@@ -639,7 +640,7 @@ export function MindMapsPage() {
                           }}
                         />
                       ) : (
-                        n.label
+                        <MathText text={n.label} />
                       )}
                     </div>
                   );

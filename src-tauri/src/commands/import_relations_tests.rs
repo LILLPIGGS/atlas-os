@@ -292,3 +292,44 @@ fn content_never_lands_in_a_unit_of_another_subject() {
         0
     );
 }
+
+/// 0.5.3 — o LaTeX do atlas-ai-v1 chega ao banco e volta byte a byte: nenhuma barra invertida é
+/// duplicada nem removida, cifrões de dinheiro e blocos de código ficam como vieram.
+#[test]
+fn latex_survives_import_storage_and_reload_byte_for_byte() {
+    let c = db();
+    // Texto JSON exatamente como a WebView envia (barras escapadas como `\\`).
+    let payload: Value = serde_json::from_str(
+        r#"{ "format": "atlas-ai-v1", "version": 1,
+            "contents": [ { "title": "Limites", "notesMd": "Seja $\\lim_{h \\to 0} \\frac{f(x+h)-f(x)}{h}$ e\n\n$$\n\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}\n$$\n\nCusta R$ 10,00.\n\n```js\nconst s = `$${x}`;\n```" } ],
+            "exercises": [ { "title": "Q", "stemMd": "Calcule $\\int_0^1 x^2\\,dx$", "kind": "multiple_choice",
+                             "contentTitle": "Limites",
+                             "options": [ { "text": "$\\frac{1}{3}$", "correct": true }, { "text": "R$ 3,00" } ] } ],
+            "flashcards": [ { "frontMd": "$\\vec{F} = m\\vec{a}$", "backMd": "$220\\,\\Omega$", "contentTitle": "Limites" } ] }"#,
+    )
+    .unwrap();
+    run(&c, payload, unit_dest()).unwrap();
+
+    let expected_notes = "Seja $\\lim_{h \\to 0} \\frac{f(x+h)-f(x)}{h}$ e\n\n$$\n\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}\n$$\n\nCusta R$ 10,00.\n\n```js\nconst s = `$${x}`;\n```";
+    let (notes, notes_ai): (String, String) = c
+        .query_row("SELECT notes_md, notes_ai_md FROM contents WHERE title = 'Limites'", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(notes, expected_notes);
+    assert_eq!(notes_ai, expected_notes, "cópia original da IA idêntica");
+    assert!(notes.contains(r"\frac{f(x+h)-f(x)}{h}"), "barra única no banco");
+    assert!(!notes.contains(r"\\frac"), "sem escape duplo");
+
+    let (stem, options): (String, String) =
+        c.query_row("SELECT stem_md, options_json FROM exercises", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(stem, r"Calcule $\int_0^1 x^2\,dx$");
+    let opts: Value = serde_json::from_str(&options).unwrap();
+    assert_eq!(opts[0]["text"], r"$\frac{1}{3}$");
+    assert_eq!(opts[1]["text"], "R$ 3,00");
+
+    let (front, back): (String, String) =
+        c.query_row("SELECT front_md, back_md FROM flashcards", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(front, r"$\vec{F} = m\vec{a}$");
+    assert_eq!(back, r"$220\,\Omega$");
+}

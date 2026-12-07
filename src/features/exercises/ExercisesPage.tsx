@@ -11,6 +11,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { HelpTip } from "@/features/help/HelpTip";
+import { MathText } from "@/components/SafeMarkdown";
 
 export function ExercisesPage() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -167,7 +168,7 @@ export function ExercisesPage() {
                 aria-label={`Selecionar ${e.title}`}
               />
               <Link to={`/exercises/${e.id}`} className="min-w-0 flex-1">
-                <div className="font-medium">{e.title}</div>
+                <div className="font-medium"><MathText text={e.title} /></div>
                 <div className="text-xs text-[var(--color-text-muted)]">
                   {KIND_LABELS[e.kind] ?? e.kind} · dificuldade {e.difficulty}
                 </div>

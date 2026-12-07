@@ -12,6 +12,12 @@ const MIGRATION_009: &str = include_str!("../migrations/009_phase52.sql");
 const MIGRATION_010: &str = include_str!("../migrations/010_study_flow.sql");
 const MIGRATION_011: &str = include_str!("../migrations/011_session_origin.sql");
 
+/// Última migração conhecida por este binário (usada pelo Developer Center para conferir o
+/// esquema e recusar backups de uma versão futura). Ao criar a 012, atualize aqui — o teste
+/// `latest_migration_matches_runner` falha se ficar desatualizado.
+#[cfg_attr(not(feature = "devcenter"), allow(dead_code))]
+pub const LATEST_MIGRATION: i64 = 11;
+
 /// Aplica uma migração e registra a versão **na mesma transação** (ATL-017): se qualquer
 /// comando falhar, nada fica pela metade e a versão não é marcada como aplicada.
 fn apply(conn: &Connection, version: i64, sql: &str) -> Result<(), String> {
@@ -226,5 +232,15 @@ mod tests {
         assert_eq!(recorded, 0, "versão não marcada como aplicada");
         // e a conexão continua utilizável
         apply(&conn, 999, "CREATE TABLE atl017_ok (x INTEGER);").unwrap();
+    }
+
+    #[test]
+    fn latest_migration_matches_runner() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        let max: i64 = conn
+            .query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(max, LATEST_MIGRATION);
     }
 }

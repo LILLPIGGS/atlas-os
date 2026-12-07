@@ -2,6 +2,8 @@ mod migrate;
 mod models;
 
 pub use migrate::run_migrations;
+#[allow(unused_imports)]
+pub use migrate::LATEST_MIGRATION;
 pub use models::*;
 
 use rusqlite::{params, Connection, OptionalExtension};

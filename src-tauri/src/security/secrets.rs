@@ -10,7 +10,6 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-const SERVICE: &str = "com.atlas.pls.ai";
 pub const OPENAI_ACCOUNT: &str = "openai.api_key";
 pub const ANTHROPIC_ACCOUNT: &str = "anthropic.api_key";
 
@@ -104,9 +103,16 @@ fn file_get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
         .map_err(|_| "Credencial corrompida.".into())
 }
 
+/// Serviço do cofre do SO para esta instalação (0.5.3). Derivado do identificador do app,
+/// para que o Atlas Test (`com.atlas.pls.test`) nunca leia nem sobrescreva as chaves do
+/// Atlas Stable. Para o Stable o valor é exatamente o histórico `com.atlas.pls.ai`.
+fn service(app: &AppHandle) -> String {
+    crate::channel::secrets_service(&app.config().identifier)
+}
+
 pub fn set_secret(app: &AppHandle, account: &str, value: &str) -> Result<(), String> {
     // Sempre limpar fallback ao gravar no keyring com sucesso
-    let entry = Entry::new(SERVICE, account).map_err(|e| e.to_string())?;
+    let entry = Entry::new(&service(app), account).map_err(|e| e.to_string())?;
     if value.is_empty() {
         let _ = entry.delete_credential();
         let _ = file_set(app, account, "");
@@ -125,7 +131,7 @@ pub fn set_secret(app: &AppHandle, account: &str, value: &str) -> Result<(), Str
 }
 
 pub fn get_secret(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
-    if let Ok(entry) = Entry::new(SERVICE, account) {
+    if let Ok(entry) = Entry::new(&service(app), account) {
         match entry.get_password() {
             Ok(v) if !v.is_empty() => return Ok(Some(v)),
             Ok(_) => {}

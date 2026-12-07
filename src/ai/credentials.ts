@@ -6,6 +6,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { api } from "@/services/api";
 import { isTauri } from "@/lib/utils";
+import { timedInvoke } from "@/lib/ipcTelemetry";
 
 const BROWSER_KEY = "atlas.ai.secrets.v1";
 
@@ -131,11 +132,14 @@ export async function streamOpenAiViaHost(opts: {
   }
   const onChunk = new Channel<string>();
   onChunk.onmessage = (msg) => opts.onToken?.(msg);
-  return invoke<string>("openai_chat_stream", {
-    model: opts.model,
-    messages: opts.messages,
-    onChunk,
-  });
+  // 0.5.3: o tempo de resposta da IATLAS aparece no Performance Monitor do Atlas Test.
+  return timedInvoke("openai_chat_stream", () =>
+    invoke<string>("openai_chat_stream", {
+      model: opts.model,
+      messages: opts.messages,
+      onChunk,
+    }),
+  );
 }
 
 export async function streamAnthropicViaHost(opts: {
@@ -157,10 +161,12 @@ export async function streamAnthropicViaHost(opts: {
   }
   const onChunk = new Channel<string>();
   onChunk.onmessage = (msg) => opts.onToken?.(msg);
-  return invoke<string>("anthropic_chat_stream", {
-    model: opts.model,
-    system: opts.system ?? null,
-    messages: opts.messages,
-    onChunk,
-  });
+  return timedInvoke("anthropic_chat_stream", () =>
+    invoke<string>("anthropic_chat_stream", {
+      model: opts.model,
+      system: opts.system ?? null,
+      messages: opts.messages,
+      onChunk,
+    }),
+  );
 }

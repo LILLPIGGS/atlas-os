@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.5.4 — Math & Formulas + Developer Edition (2026-12-07)
+
+**Estado:** publicada no Atlas Stable como **0.5.4** (instalador `0.5.10`, tag `v0.5.4`), aprovada pelo usuário
+depois da validação no Atlas Test (builds b4–b7, `TESTING.md` §5). Foi desenvolvida sob o nome provisório "0.5.3";
+a tag `v0.5.3` já existia no GitHub (aponta para a 0.5.2.1) e não foi reusada. No Atlas Stable chegam as correções
+de fórmulas e Markdown (abaixo); o Developer Center e o atualizador local existem só no Atlas Test. Detalhes da
+Developer Edition: [`docs/DEVELOPER_EDITION.md`](docs/DEVELOPER_EDITION.md).
+
+### Atlas Test — aplicativo separado
+- Novo aplicativo **Atlas Test** gerado do mesmo código: identificador `com.atlas.pls.test`, `atlas-test.exe`,
+  instalador e atalho próprios, ícone roxo-azulado com faixa TEST, pastas de dados, banco, logs e cache próprios.
+  Roda ao mesmo tempo que o Atlas Stable.
+- As chaves de IA passam a ser guardadas por aplicativo. O Atlas Stable continua usando exatamente o mesmo nome no
+  Gerenciador de Credenciais (`com.atlas.pls.ai`); o Atlas Test usa `com.atlas.pls.test.ai`.
+- Cada executável confere a própria identidade ao abrir: o Developer Center nunca abre sobre os dados do Stable.
+
+### Atualização local
+- O Atlas Test se atualiza a partir de `%USERPROFILE%\AtlasBuilds\test` — sem GitHub e sem internet. Antes de
+  instalar ele confere canal, identificador, sistema, arquitetura, tamanho, SHA-256 e a assinatura com a chave de
+  teste. Builds do Stable, pacotes alterados e assinaturas de outra chave são recusados com mensagem clara.
+- Reinstalar uma build anterior exige confirmação. Nenhuma etapa apaga dados.
+- `scripts/build-test-channel.ps1` gera, assina (chave de teste) e publica a build na pasta local.
+
+### Developer Center (só no Atlas Test)
+- Painel, Debug Console em tempo real (filtros, busca, exportação sanitizada, limpeza com confirmação), Bug Tracker
+  com anexos, logs e exportação Markdown, Feature Flags com histórico, Inspetor de banco somente leitura com
+  integridade, backups e restauração confirmada, gerador de dados fictícios removíveis, monitor de desempenho com
+  medições reais, executor de testes predefinidos e Release Readiness com publicação desabilitada.
+
+### Segurança da build oficial
+- O Developer Center não existe na build Stable: feature Cargo `devcenter` desligada por padrão e código eliminado
+  pelo Vite. `npm run check:stable-bundle` falha se algum vestígio aparecer em `dist/`.
+
+### Matemática e Markdown em todo o Atlas (ATL-059)
+- Fórmulas renderizadas com KaTeX, local e sem internet, em anotações, resumos, fórmulas, exemplos resolvidos,
+  exercícios e alternativas, gabaritos e resoluções, flashcards (estudo e lista), simulados, mapas mentais, respostas
+  do IATLAS/ChatGPT/Claude, Central de dúvidas, Registro de erros e prévia de importação. Um único renderizador
+  (`SafeMarkdown`, com os atalhos `Markdown` e `MathText`).
+- Aceita `$…$`, `$$…$$`, `\(…\)` e `\[…\]`. `$$…$$` sozinho na linha vira bloco centralizado; fórmulas longas rolam
+  na horizontal sem deformar a tela.
+- Cifrões de dinheiro (`R$ 10,00`, `US$5`, `$5 e $10`) e blocos de código nunca viram fórmula.
+- Editor de anotações: fórmulas aparecem renderizadas também nas anotações antigas, sem reimportar. Clique numa
+  fórmula para ver, copiar ou editar o LaTeX original. O botão "Fórmula" insere uma fórmula de verdade (em linha ou
+  em destaque). O banco guarda só o LaTeX original, nunca o HTML renderizado.
+- Importação atlas-ai-v1: JSON com LaTeX de barra única (`"\lim"`, `"\frac"`) é aceito e reparado; a prévia mostra
+  uma amostra renderizada do material. O esquema não mudou.
+- Fórmula inválida aparece em vermelho, sem derrubar a tela. KaTeX em modo seguro (`trust: false`, limites de
+  tamanho e de macros). Leitores de tela recebem MathML.
+- Visual revisado: listas, citações, separadores, títulos e tabelas no editor e nas telas de leitura; cores sempre
+  do tema (claro/escuro).
+- Correções encontradas na validação: alternativas importadas sem `id` eram todas destacadas e corrigidas pela
+  primeira (ATL-060); títulos com fórmula na busca global (Ctrl+K) e lista da busca escondida atrás dos cartões do
+  Painel (ATL-061).
+
 ## 0.5.2.6 — Study Flow & Stability (não publicada)
 
 **Estado:** implementada na `main` local, testada por testes automatizados, **não validada no app real e não publicada**.

@@ -40,6 +40,7 @@ import {
   type ResultActionId,
 } from "@/domain/sessionRunner";
 import { defaultSessionBackend, type StudySessionBackend } from "@/services/studySessionBackend";
+import { MathText } from "@/components/SafeMarkdown";
 
 type Item =
   | { kind: "exercises"; id: string; exercise: Exercise | null }
@@ -433,7 +434,7 @@ function ExerciseItem({
   return (
     <section className="space-y-3" aria-label="Exercício">
       <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-5">
-        <h2 className="mb-2 font-semibold">{exercise.title}</h2>
+        <h2 className="mb-2 font-semibold"><MathText text={exercise.title} /></h2>
         <Markdown content={exercise.stemMd} />
       </div>
 
@@ -455,7 +456,7 @@ function ExerciseItem({
                     : "border-[var(--color-border)] hover:bg-[var(--color-bg-soft)]"
               }`}
             >
-              {o.text}
+              <MathText text={o.text} />
             </button>
           ))}
         </div>
@@ -714,7 +715,7 @@ function SessionResults({
           <h2 className="mb-2 text-sm font-semibold">Para rever</h2>
           <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
             {wrongItems.map((it) => (
-              <li key={it.id}>{itemLabel(it)}</li>
+              <li key={it.id}><MathText text={itemLabel(it)} /></li>
             ))}
           </ul>
         </div>

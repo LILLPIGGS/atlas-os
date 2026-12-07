@@ -19,6 +19,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Markdown } from "@/components/Markdown";
 import { useToast } from "@/components/ui/Toast";
 import { HelpTip } from "@/features/help/HelpTip";
+import { MathText } from "@/components/SafeMarkdown";
 
 type View = "decks" | "cards";
 
@@ -232,9 +233,9 @@ export function FlashcardsPage() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <div className="line-clamp-2 text-sm font-medium">{c.frontMd}</div>
+                    <div className="line-clamp-2 text-sm font-medium"><MathText text={c.frontMd} /></div>
                     <div className="mt-1 line-clamp-1 text-xs text-[var(--color-text-muted)]">
-                      {c.backMd}
+                      <MathText text={c.backMd} />
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1">
                       {c.tags && <Badge>{c.tags}</Badge>}

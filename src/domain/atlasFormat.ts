@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ATLAS_AI_FORMAT, EXERCISE_KINDS, MASTERY_VALUES } from "./atlasContract";
 import { validateAtlasRefs } from "./atlasRefs";
+import { repairPayloadLatex } from "@/lib/mathMarkdown";
 
 export { ATLAS_AI_FORMAT };
 
@@ -218,7 +219,9 @@ export function parseAtlasPayload(raw: unknown): {
   }
   const refError = validateAtlasRefs(result.data);
   if (refError) return { ok: false, error: refError };
-  return { ok: true, data: result.data };
+  // 0.5.3: LaTeX que virou caractere de controle no JSON (frac com barra unica vira form-feed
+  // + "rac"; theta vira TAB + "heta") e reparado; o resto do texto fica identico.
+  return { ok: true, data: repairPayloadLatex(result.data) };
 }
 
 export function summarizeAtlasPayload(data: AtlasAiPayload) {

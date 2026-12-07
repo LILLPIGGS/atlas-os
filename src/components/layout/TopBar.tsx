@@ -1,11 +1,18 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Moon, Search, Sun } from "lucide-react";
 import { useTheme } from "@/app/ThemeProvider";
 import { api } from "@/services/api";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { MathText } from "@/components/SafeMarkdown";
 import { isTauri } from "@/lib/utils";
+
+/** Selo "TEST · build N" (flag ui.build-badge); inexistente na build Stable. */
+const TestBuildBadge =
+  __ATLAS_CHANNEL__ === "test"
+    ? lazy(() => import("@/features/devcenter/TestChrome").then((m) => ({ default: m.TestBuildBadge })))
+    : null;
 
 export function TopBar() {
   const { theme, toggle } = useTheme();
@@ -52,7 +59,9 @@ export function TopBar() {
   };
 
   return (
-    <header className="relative flex h-14 items-center gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/80 px-4 backdrop-blur">
+    // z-40: o backdrop-blur cria um contexto de empilhamento próprio; sem z-index, os cartões posicionados do painel
+    // (WidgetGrid, até z-30) eram pintados por cima da lista da busca. Fica abaixo de modais (z-50) e toasts (z-60).
+    <header className="relative z-40 flex h-14 items-center gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/80 px-4 backdrop-blur">
       <div className="relative max-w-xl flex-1">
         <Search
           size={16}
@@ -91,7 +100,7 @@ export function TopBar() {
                           className="flex w-full px-3 py-2 text-left text-sm hover:bg-[var(--color-bg-soft)]"
                           onMouseDown={() => go(item.type, item.id)}
                         >
-                          {item.name}
+                          <MathText text={item.name} className="min-w-0" />
                         </button>
                       ))}
                     </div>
@@ -104,6 +113,11 @@ export function TopBar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
+        {TestBuildBadge && (
+          <Suspense fallback={null}>
+            <TestBuildBadge />
+          </Suspense>
+        )}
         {!isTauri() && (
           <span className="hidden rounded-md bg-[var(--color-warning)]/15 px-2 py-1 text-[11px] text-[var(--color-warning)] sm:inline">
             Modo navegador

@@ -1,0 +1,3 @@
+# Fixtures assinadas do atualizador local (Developer Edition): os bytes precisam ficar idênticos em qualquer
+# checkout, senão a assinatura de teste deixa de bater. Sem conversão de fim de linha.
+src-tauri/src/devcenter/fixtures/* -text

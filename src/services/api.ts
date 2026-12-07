@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "@/lib/utils";
+import { timedInvoke } from "@/lib/ipcTelemetry";
 import { browserApi } from "@/services/db/browserStore";
 import { browserV40 } from "@/services/db/browserV40";
 import { browserAi } from "@/services/db/browserAi";
@@ -45,7 +46,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   if (!isTauri()) {
     throw new Error(`Comando Tauri indisponível no navegador: ${cmd}`);
   }
-  return invoke<T>(cmd, args);
+  return timedInvoke(cmd, () => invoke<T>(cmd, args));
 }
 
 export const api = {

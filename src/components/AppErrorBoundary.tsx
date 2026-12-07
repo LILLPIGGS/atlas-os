@@ -16,6 +16,11 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[Atlas ErrorBoundary]", error, info.componentStack);
+    if (__ATLAS_CHANNEL__ === "test") {
+      void import("@/features/devcenter/telemetry")
+        .then(({ reportUiCrash }) => reportUiCrash(error, info.componentStack))
+        .catch(() => undefined);
+    }
   }
 
   render() {

@@ -15,6 +15,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import type { Content, Course, Subject, Unit } from "@/types/models";
+import { MathText } from "@/components/SafeMarkdown";
 
 export function DoubtsPage() {
   const toast = useToast();
@@ -239,12 +240,12 @@ export function DoubtsPage() {
               </blockquote>
               {d.question && (
                 <p className="mt-2 text-sm">
-                  <strong>Dúvida:</strong> {d.question}
+                  <strong>Dúvida:</strong> <MathText text={d.question} />
                 </p>
               )}
               {d.explanation && (
                 <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                  <strong>O que entendi:</strong> {d.explanation}
+                  <strong>O que entendi:</strong> <MathText text={d.explanation} />
                 </p>
               )}
               <div className="mt-3 flex flex-wrap gap-2">

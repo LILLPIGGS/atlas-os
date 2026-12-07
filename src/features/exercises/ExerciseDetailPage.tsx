@@ -8,6 +8,8 @@ import { Markdown } from "@/components/Markdown";
 import { Textarea } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { Badge } from "@/components/ui/Badge";
+import { MathText } from "@/components/SafeMarkdown";
+import { parseOptions } from "@/domain/sessionRunner";
 
 export function ExerciseDetailPage() {
   const { id } = useParams();
@@ -61,14 +63,7 @@ export function ExerciseDetailPage() {
     return () => window.clearInterval(idTimer);
   }, [navigate, toast]);
 
-  const options = useMemo<ExerciseOption[]>(() => {
-    if (!exercise?.optionsJson) return [];
-    try {
-      return JSON.parse(exercise.optionsJson);
-    } catch {
-      return [];
-    }
-  }, [exercise]);
+  const options = useMemo<ExerciseOption[]>(() => parseOptions(exercise?.optionsJson), [exercise]);
 
   if (!exercise) {
     return <div className="text-sm text-[var(--color-text-muted)]">Carregando…</div>;
@@ -129,7 +124,7 @@ export function ExerciseDetailPage() {
 
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">{exercise.title}</h1>
+          <h1 className="font-serif text-2xl font-semibold"><MathText text={exercise.title} /></h1>
           <div className="mt-1 flex gap-2">
             <Badge>dificuldade {exercise.difficulty}</Badge>
             {(params.get("session") || simLeft != null) && (
@@ -173,7 +168,7 @@ export function ExerciseDetailPage() {
               onClick={() => setSelected(opt.id)}
               disabled={revealed}
             >
-              {opt.text}
+              <MathText text={opt.text} />
             </button>
           ))}
         </div>

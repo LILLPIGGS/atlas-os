@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FlaskConical,
   LayoutDashboard,
   Settings,
   Sparkles,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/appVersion";
+import { BUILD_INFO, buildLabel, TEST_EDITION_LABEL } from "@/lib/channel";
 
 type NavItem = { to: string; label: string; end?: boolean };
 type NavGroup = {
@@ -72,6 +74,29 @@ const GROUPS: NavGroup[] = [
     ],
   },
   { id: "stats", label: "Estatísticas", icon: BarChart3, to: "/stats" },
+  // 0.5.3: Developer Center só no Atlas Test. A comparação com a constante do Vite remove
+  // este grupo da build Stable (verificado por scripts/check-stable-bundle.mjs).
+  ...(__ATLAS_CHANNEL__ === "test"
+    ? [
+        {
+          id: "dev",
+          label: "Developer Center",
+          icon: FlaskConical,
+          children: [
+            { to: "/dev", label: "Painel", end: true },
+            { to: "/dev/console", label: "Debug Console" },
+            { to: "/dev/bugs", label: "Bugs" },
+            { to: "/dev/flags", label: "Feature Flags" },
+            { to: "/dev/database", label: "Banco de dados" },
+            { to: "/dev/testdata", label: "Dados fictícios" },
+            { to: "/dev/performance", label: "Desempenho" },
+            { to: "/dev/tests", label: "Testes" },
+            { to: "/dev/release", label: "Release Readiness" },
+            { to: "/dev/updates", label: "Atualização local" },
+          ],
+        },
+      ]
+    : []),
   { id: "ai", label: "Central de IA", icon: Sparkles, to: "/ai" },
   {
     id: "settings",
@@ -131,17 +156,29 @@ export function Sidebar({
     >
       <div className="flex h-14 items-center gap-2 border-b border-[var(--color-border-subtle)] px-3">
         <img
-          src={`${import.meta.env.BASE_URL}atlas-mark.png`}
-          alt="Atlas"
+          src={`${import.meta.env.BASE_URL}${__ATLAS_CHANNEL__ === "test" ? "atlas-mark-test.png" : "atlas-mark.png"}`}
+          alt={__ATLAS_CHANNEL__ === "test" ? "Atlas Test" : "Atlas"}
           className="h-8 w-8 shrink-0 object-contain"
           draggable={false}
         />
         {!collapsed && (
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold tracking-tight">Atlas</div>
-            <div className="truncate text-[11px] text-[var(--color-text-faint)]">
-              Personal Learning
-            </div>
+            {__ATLAS_CHANNEL__ === "test" ? (
+              <>
+                <div className="flex items-center gap-1.5 truncate text-sm font-semibold tracking-tight">
+                  Atlas Test
+                  <span className="rounded bg-[#6a4ce6] px-1 text-[9px] font-bold leading-4 text-white">TEST</span>
+                </div>
+                <div className="truncate text-[11px] text-[var(--color-text-faint)]">Developer Edition</div>
+              </>
+            ) : (
+              <>
+                <div className="truncate text-sm font-semibold tracking-tight">Atlas</div>
+                <div className="truncate text-[11px] text-[var(--color-text-faint)]">
+                  Personal Learning
+                </div>
+              </>
+            )}
           </div>
         )}
         <button
@@ -231,7 +268,10 @@ export function Sidebar({
       {!collapsed && (
         <div className="border-t border-[var(--color-border-subtle)] px-3 py-2 text-[10px] text-[var(--color-text-faint)]">
           <span className="inline-flex items-center gap-1">
-            <Calculator size={10} /> {APP_VERSION}
+            <Calculator size={10} />{" "}
+            {__ATLAS_CHANNEL__ === "test"
+              ? `Atlas Test ${TEST_EDITION_LABEL} · ${buildLabel(BUILD_INFO)}`
+              : APP_VERSION}
           </span>
         </div>
       )}

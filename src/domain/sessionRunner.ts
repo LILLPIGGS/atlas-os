@@ -115,13 +115,34 @@ export function choicesOf(e: Pick<Exercise, "kind" | "optionsJson" | "answerMd">
       { id: "F", text: "Falso", correct: a.includes("falso") },
     ];
   }
-  if (!e.optionsJson) return [];
+  return parseOptions(e.optionsJson);
+}
+
+/**
+ * Alternativas salvas (`options_json`). O atlas-ai-v1 aceita alternativas sem `id`; sem ele todas
+ * tinham o mesmo identificador vazio: escolher uma destacava todas e a correção comparava sempre
+ * com a primeira (ATL-060). Aqui cada alternativa sem id (ou com id repetido) recebe a letra da
+ * sua posição — A, B, C… —, só na leitura; o banco não muda.
+ */
+export function parseOptions(optionsJson: string | null | undefined): ExerciseOption[] {
+  if (!optionsJson) return [];
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(e.optionsJson);
-    return Array.isArray(parsed) ? (parsed as ExerciseOption[]) : [];
+    parsed = JSON.parse(optionsJson);
   } catch {
     return [];
   }
+  if (!Array.isArray(parsed)) return [];
+  const used = new Set<string>();
+  return parsed
+    .filter((o): o is Record<string, unknown> => Boolean(o) && typeof o === "object")
+    .map((o, i) => {
+      const raw = typeof o.id === "string" || typeof o.id === "number" ? String(o.id).trim() : "";
+      let id = raw && !used.has(raw) ? raw : String.fromCharCode(65 + (i % 26)) + (i >= 26 ? String(Math.floor(i / 26)) : "");
+      while (used.has(id)) id = `${id}'`;
+      used.add(id);
+      return { ...o, id, text: typeof o.text === "string" ? o.text : String(o.text ?? "") } as ExerciseOption;
+    });
 }
 
 /** Correção objetiva. null = não dá para corrigir sozinho (sem gabarito) → autoavaliação. */

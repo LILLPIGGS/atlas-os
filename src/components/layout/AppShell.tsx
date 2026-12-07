@@ -1,8 +1,14 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { GuidedTourOverlay } from "@/features/help/GuidedTourOverlay";
+
+/** HUD de desempenho do Atlas Test (flag dev.perf-hud); inexistente na build Stable. */
+const PerfHud =
+  __ATLAS_CHANNEL__ === "test"
+    ? lazy(() => import("@/features/devcenter/TestChrome").then((m) => ({ default: m.PerfHud })))
+    : null;
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
@@ -17,6 +23,11 @@ export function AppShell() {
         </main>
       </div>
       <GuidedTourOverlay />
+      {PerfHud && (
+        <Suspense fallback={null}>
+          <PerfHud />
+        </Suspense>
+      )}
     </div>
   );
 }

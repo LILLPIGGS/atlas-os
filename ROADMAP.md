@@ -73,7 +73,36 @@ Cada fase precisa de autorização do usuário para começar. Nenhuma fase conta
 - [ ] Validação no app real (`TESTING.md` §4c)
 - [ ] Publicação (Cursor, só depois da validação)
 
-## IATLAS 0.6.0 — planejamento (não iniciado)
+## Sequência de versões (definida em 2026-12-04)
+
+| Versão | Nome | Estado |
+|---|---|---|
+| 0.5.2.7 | Distribution & Security | **adiada** — assinatura de produção, distribuição controlada, revisão de segurança da publicação |
+| **0.5.4** | **Math & Formulas + Developer Edition** | **publicada 2026-12-07** (instalador 0.5.10) — fórmulas em todo o Atlas; Atlas Test separado do Stable, atualizador local, Developer Center ([`docs/DEVELOPER_EDITION.md`](docs/DEVELOPER_EDITION.md)). Desenvolvida como "0.5.3"; a tag `v0.5.3` já existia e não foi reusada |
+| 0.6.0 | Identity (Supabase Free) | planejada — conta opcional, OAuth 2.0 + PKCE, tokens no Gerenciador de Credenciais |
+| 0.6.1 | Sync | planejada — SQLite local-first, sincronização por registro, RLS por usuário, opt-in |
+| 0.6.2 | Drive | planejada — PDFs e anexos no Google Drive do usuário (`drive.file`) |
+| 0.6.3 | Cloud Reliability | planejada — fila offline, novas tentativas, integridade por hash |
+| 0.7.0 | Knowledge Engine | planejada — IATLAS sobre o acervo local |
+| 0.7.1 | Semantic Search | planejada — índice semântico local |
+| 0.7.2 | Knowledge Graph | planejada — grafo de conceitos (substitui o antigo "0.5.3 — Knowledge Graph") |
+
+Nenhuma integração com Supabase, Google Drive ou OAuth foi implementada; a arquitetura está descrita em
+`docs/DEVELOPER_EDITION.md` §7. Cada fase é validada primeiro no Atlas Test.
+
+## ATLAS 0.5.4 — Math & Formulas + Developer Edition (antes "0.5.3") — publicada 2026-12-07
+
+- [x] Fórmulas e Markdown em todo o Atlas (ATL-059), alternativas sem id (ATL-060), busca global (ATL-061) — validados no Atlas Test b5–b7
+
+- [x] Canal Test com identidade própria (nome, identificador, executável, instalador, atalho, ícone TEST, pastas, banco, logs, cache, configuração)
+- [x] Chaves de IA separadas por identificador (keyring `com.atlas.pls.test.ai`; Stable inalterado)
+- [x] Build Stable sem Developer Center (feature Cargo + código morto no Vite + `check:stable-bundle`)
+- [x] Atualizador local com assinatura de teste, SHA-256, verificação de canal/identificador/arquitetura e recuperação
+- [x] Developer Center: painel, Debug Console, Bug Tracker, Feature Flags, Banco, Dados fictícios, Desempenho, Testes, Release Readiness
+- [ ] Revisão do Codex e do Cursor (pendente; a publicação foi aprovada pelo usuário antes dela)
+- [x] Aprovação do usuário para a promoção ao Stable (2026-12-07)
+
+## IATLAS — evolução planejada (antes chamada "IATLAS 0.6.0"; agora entra na família 0.7.x)
 
 Objetivo: a IATLAS deixa de só **recuperar** trechos e passa a **organizar explicações** a partir do acervo do usuário,
 continuando **local** e **sem serviços externos obrigatórios**. Cada item precisa de desenho técnico aprovado antes de começar.
@@ -90,18 +119,15 @@ continuando **local** e **sem serviços externos obrigatórios**. Cada item prec
 - [ ] **Respostas fundamentadas:** toda afirmação com fonte (disciplina › unidade › conteúdo ou documento e página); sem fonte, dizer que não encontrou
 - [ ] **Restrições:** tudo offline; modelos neurais locais só com autorização explícita do usuário (download e hardware); GPT/Claude continuam opcionais e separados
 
-## Família 0.5.x (planejado — 0.5.3 Knowledge Graph suspenso até estabilidade)
+## Família 0.5.x (planejado; o Knowledge Graph passou para a 0.7.2; renumerada +1 em 2026-12-07 porque a 0.5.4 foi usada pela publicação de fórmulas)
 
-### 0.5.3 — Knowledge Graph
-Relações acadêmicas, mapas gerados — **não iniciar enquanto 0.5.2.1 não for validada**
-
-### 0.5.4 — Academic Memory
+### 0.5.5 — Academic Memory
 Memória avançada, erros inteligentes
 
-### 0.5.5 — Academic Tools
+### 0.5.6 — Academic Tools
 Geração de exercícios/simulados/flashcards
 
-### 0.5.6 — Foundation Refinement
+### 0.5.7 — Foundation Refinement
 PDF avançado, projetos, desempenho, segurança, acessibilidade
 
 ## IATLAS — diretrizes (permanentes)

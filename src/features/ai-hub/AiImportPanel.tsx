@@ -28,6 +28,9 @@ import {
 } from "@/domain/atlasFormat";
 import { api } from "@/services/api";
 import { errorMessage } from "@/lib/errors";
+import { parseJsonWithLatex } from "@/lib/mathMarkdown";
+import { Markdown } from "@/components/Markdown";
+import { MathText } from "@/components/SafeMarkdown";
 import { pruneDanglingRefs } from "@/domain/atlasRefs";
 import type { Content, Course, Subject, Unit } from "@/types/models";
 import { HelpTip } from "@/features/help/HelpTip";
@@ -234,10 +237,14 @@ export function AiImportPanel() {
   const validateAndPreview = () => runImportOperation(async () => {
     setPreview(null);
     let parsedJson: unknown;
+    let latexRepaired = false;
     try {
       const trimmed = importText.trim();
       const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-      parsedJson = JSON.parse(fenced ? fenced[1] : trimmed);
+      // 0.5.3: LaTeX com barra única (`"\lim"`, `"\sqrt"`) deixava o JSON inválido.
+      const parsedText = parseJsonWithLatex(fenced ? fenced[1] : trimmed);
+      parsedJson = parsedText.value;
+      latexRepaired = parsedText.repaired;
     } catch {
       toast.push("JSON inválido. Cole um objeto atlas-ai-v1.", "error");
       return;
@@ -283,7 +290,12 @@ export function AiImportPanel() {
       exercises: true,
       flashcards: true,
     });
-    toast.push("Prévia pronta — revise o destino antes de importar", "info");
+    toast.push(
+      latexRepaired
+        ? "Prévia pronta — fórmulas com barra invertida simples foram corrigidas. Revise o destino antes de importar"
+        : "Prévia pronta — revise o destino antes de importar",
+      "info",
+    );
   });
 
   const applyImport = () => runImportOperation(async () => {
@@ -665,12 +677,18 @@ export function AiImportPanel() {
               </div>
 
               <ul className="max-h-40 space-y-0.5 overflow-auto rounded-md bg-[var(--color-bg-soft)] p-2 font-mono text-[11px]">
-                {preview.tree.map((line) => (
-                  <li key={line} className="text-[var(--color-text-muted)]">
-                    {line}
-                  </li>
-                ))}
+                {preview.tree.map((line) => {
+                  const [, indent, rest] = /^(\s*)([\s\S]*)$/.exec(line) ?? ["", "", line];
+                  return (
+                    <li key={line} className="whitespace-pre text-[var(--color-text-muted)]">
+                      {indent}
+                      <MathText text={rest} />
+                    </li>
+                  );
+                })}
               </ul>
+
+              <ImportMathSamples payload={preview.payload} />
 
               <div className="flex flex-wrap gap-3 text-sm">
                 {(
@@ -709,5 +727,63 @@ export function AiImportPanel() {
         </section>
       </div>
     </div>
+  );
+}
+
+/** Primeiros parágrafos de um texto (amostra curta, sem cortar uma fórmula de bloco no meio). */
+function excerpt(md: string | undefined, maxChars = 700): string {
+  const text = (md ?? "").trim();
+  if (text.length <= maxChars) return text;
+  const paras = text.split(/\n\s*\n/);
+  let out = "";
+  for (const p of paras) {
+    if (out && out.length + p.length > maxChars) break;
+    out += (out ? "\n\n" : "") + p;
+  }
+  return out.length > maxChars * 2 ? `${out.slice(0, maxChars)}…` : `${out}\n\n…`;
+}
+
+/**
+ * Amostra renderizada do material (0.5.3): o estudante confere as fórmulas antes de importar, com
+ * o mesmo renderizador usado nas telas de estudo.
+ */
+function ImportMathSamples({ payload }: { payload: AtlasAiPayload }) {
+  const contents = [
+    ...(payload.contents ?? []),
+    ...(payload.subjects ?? []).flatMap((s) => [...(s.contents ?? []), ...(s.units ?? []).flatMap((u) => u.contents ?? [])]),
+    ...(payload.courses ?? []).flatMap((c) =>
+      (c.subjects ?? []).flatMap((s) => [...(s.contents ?? []), ...(s.units ?? []).flatMap((u) => u.contents ?? [])]),
+    ),
+  ];
+  const content = contents.find((c) => c.notesMd || c.summaryMd || c.formulasMd || c.examplesMd);
+  const exercise = payload.exercises?.[0];
+  const card = payload.flashcards?.[0];
+  const samples: { label: string; md: string }[] = [];
+  if (content) {
+    const md = content.formulasMd || content.summaryMd || content.notesMd || content.examplesMd;
+    samples.push({ label: `Conteúdo: ${content.title}`, md: excerpt(md) });
+  }
+  if (exercise) {
+    const opts = (exercise.options ?? []).map((o, i) => `${String.fromCharCode(65 + i)}) ${o.text}`).join("\n\n");
+    samples.push({ label: `Exercício: ${exercise.title}`, md: excerpt(exercise.stemMd) + (opts ? `\n\n${opts}` : "") });
+  }
+  if (card) samples.push({ label: "Flashcard", md: `${excerpt(card.frontMd, 300)}\n\n---\n\n${excerpt(card.backMd, 300)}` });
+  if (!samples.length) return null;
+  return (
+    <details className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-soft)] p-2 text-sm">
+      <summary className="cursor-pointer text-xs font-medium text-[var(--color-text-muted)]">
+        Amostra do material (confira as fórmulas antes de importar)
+      </summary>
+      <div className="mt-2 max-h-72 space-y-3 overflow-auto">
+        {samples.map((sample) => (
+          <div key={sample.label} className="rounded-md bg-[var(--color-bg-elevated)] p-2">
+            <div className="mb-1 text-xs font-semibold text-[var(--color-text-faint)]">
+              <MathText text={sample.label} />
+            </div>
+            <Markdown content={sample.md} />
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

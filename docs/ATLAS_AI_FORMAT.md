@@ -102,6 +102,19 @@ Materiais em conteúdo existente usam **merge append** por padrão: não sobresc
 1. Resposta **somente** JSON válido (sem aula paralela no chat).
 2. Escape correto de barras invertidas em fórmulas (`\\frac{a}{b}`).
 3. Fórmulas em `$inline$` e `$$bloco$$` dentro das strings.
+
+### Fórmulas no Atlas (0.5.3)
+
+- Delimitadores aceitos: `$…$` e `\(…\)` em linha; `$$…$$` e `\[…\]` em bloco (sozinhos na linha ficam
+  centralizados). Não é preciso mudar prompts antigos.
+- Cifrões de dinheiro não viram fórmula: `R$ 10,00`, `US$5`, `$5 e $10`. Um cifrão que ainda assim seja lido como
+  fórmula pode ser escrito `\$`.
+- Nada dentro de `` `código` `` ou blocos ``` é interpretado como fórmula.
+- Tolerância (o esquema não mudou): JSON com barra única (`"\lim"`, `"\frac"`, `"\theta"`) é aceito e reparado na
+  importação; LaTeX com escape duplo uniforme (`\\frac` dentro do texto) é corrigido na exibição. O banco guarda o
+  texto como veio (só caracteres de controle de comandos perdidos são reparados).
+- Implementação: `src/lib/mathMarkdown.ts` (reconhecimento e reparo), `src/components/SafeMarkdown.tsx`
+  (renderização) e `src/lib/mdBridge.ts` (editor).
 4. Não altere o destino selecionado pelo usuário; use os IDs fornecidos.
 5. Pacotes antigos `atlas-ai-v1` continuam válidos; extensões (`destination`, IDs) são retrocompatíveis.
 

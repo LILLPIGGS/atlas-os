@@ -11,6 +11,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.4",
+    name: "Math & Formulas",
+    highlights: [
+      "Fórmulas renderizadas (KaTeX, local) em anotações, resumos, exercícios e alternativas, flashcards, simulados, mapas mentais, dúvidas, registro de erros, prévia de importação, busca e respostas dos assistentes",
+      "Aceita $…$, $$…$$, \\(…\\) e \\[…\\]; cifrões de dinheiro (R$ 10,00) e código nunca viram fórmula",
+      "Editor: fórmulas renderizadas também nas anotações antigas; clique para ver, copiar ou editar o LaTeX original; botão Fórmula insere em linha ou em destaque",
+      "Importação atlas-ai-v1 aceita LaTeX com barra única e mostra uma amostra renderizada; o esquema não mudou",
+    ],
+    fixes: [
+      "Fórmulas apareciam com $, \\frac e \\lim crus (ATL-059)",
+      "Alternativas importadas sem id: escolher uma destacava todas e a correção comparava com a primeira (ATL-060)",
+      "Cartões do Painel cobriam a lista da busca global (ATL-061)",
+    ],
+    pending: ["Roteiro manual de fórmulas (TESTING.md §4d): passos 3 e 6–11"],
+    validationStatus: "validated",
+  },
+  {
     version: "0.5.2.6",
     name: "Study Flow & Stability",
     highlights: [
@@ -131,21 +148,21 @@ export const RELEASE_NOTES: ReleaseNote[] = [
 
 export const ROADMAP_NEXT = [
   {
-    id: "053",
-    version: "0.5.3",
-    title: "Knowledge Graph",
-    body: "Relações acadêmicas e mapas gerados — ainda não disponível.",
-  },
-  {
-    id: "054",
-    version: "0.5.4",
+    id: "055",
+    version: "0.5.5",
     title: "Academic Memory",
     body: "Memória acadêmica avançada — ainda não disponível.",
   },
   {
-    id: "055",
-    version: "0.5.5",
+    id: "056",
+    version: "0.5.6",
     title: "Academic AI Tools",
     body: "Geração de exercícios/simulados/flashcards pela IA — ainda não disponível.",
+  },
+  {
+    id: "072",
+    version: "0.7.2",
+    title: "Knowledge Graph",
+    body: "Relações acadêmicas e mapas gerados — ainda não disponível.",
   },
 ];

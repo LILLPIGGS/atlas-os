@@ -282,6 +282,133 @@ body {
   padding: 0.2em 0;
 }
 
+/* ---- Matemática e Markdown (0.5.3) --------------------------------------------------------
+   Um só visual para fórmulas em todo o Atlas: blocos de leitura (.atlas-md), texto curto em
+   linha (.atlas-md-inline: alternativas, títulos, listas) e o editor de anotações (.prose-atlas).
+   Cores sempre por variáveis do tema (claro/escuro/personalizações). */
+.atlas-md-full {
+  max-width: none;
+  font-size: 0.9rem;
+}
+.atlas-md .katex,
+.atlas-md-inline .katex,
+.prose-atlas .katex {
+  font-size: 1.08em;
+  color: inherit;
+}
+.atlas-md .katex-display,
+.prose-atlas .katex-display {
+  margin: 0.9em 0;
+  padding: 0.35em 0.2em;
+  text-align: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.atlas-md .katex-display > .katex,
+.prose-atlas .katex-display > .katex {
+  max-width: 100%;
+}
+/* Fórmula em linha longa: o KaTeX quebra a linha depois de =, +, − (sem rolagem que cortaria
+   frações); as de bloco rolam na horizontal. */
+.atlas-md p + .katex-display,
+.atlas-md .katex-display + p {
+  margin-top: 0.75em;
+}
+/* LaTeX inválido: aparece o código em vermelho discreto, nunca quebra a tela. */
+.atlas-md .katex-error,
+.atlas-md-inline .katex-error,
+.prose-atlas .katex-error,
+.prose-atlas .inline-math-error,
+.prose-atlas .block-math-error {
+  color: var(--color-danger) !important;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+  border-radius: 4px;
+  padding: 0 0.25em;
+  white-space: pre-wrap;
+}
+.atlas-md-inline {
+  overflow-wrap: anywhere;
+}
+.atlas-md-inline .atlas-md-p + .atlas-md-p::before {
+  content: " ";
+}
+.atlas-md-inline code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--color-bg-soft);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+}
+.atlas-md-inline strong {
+  font-weight: 600;
+}
+.atlas-md-inline em {
+  font-style: italic;
+}
+
+/* Editor de anotações (TipTap): nós de fórmula clicáveis para ver/copiar/editar o LaTeX. */
+.prose-atlas ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.prose-atlas ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.prose-atlas blockquote {
+  margin: 0.8em 0;
+  padding: 0.1em 0 0.1em 0.9em;
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+.prose-atlas hr {
+  margin: 1.2em 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.prose-atlas h1 {
+  font-size: 1.35rem;
+}
+.prose-atlas h2 {
+  font-size: 1.18rem;
+}
+.prose-atlas h3 {
+  font-size: 1.05rem;
+}
+.prose-atlas pre code {
+  background: transparent;
+  padding: 0;
+}
+.prose-atlas [data-type="inline-math"] {
+  border-radius: 4px;
+  padding: 0 0.1em;
+  cursor: pointer;
+}
+.prose-atlas [data-type="block-math"] {
+  display: block;
+  margin: 0.9em 0;
+  padding: 0.45em 0.5em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.prose-atlas [data-type="inline-math"]:hover,
+.prose-atlas [data-type="block-math"]:hover {
+  background: var(--color-accent-soft);
+}
+.prose-atlas .ProseMirror-selectednode[data-type="inline-math"],
+.prose-atlas .ProseMirror-selectednode[data-type="block-math"],
+.prose-atlas [data-type="inline-math"].ProseMirror-selectednode,
+.prose-atlas [data-type="block-math"].ProseMirror-selectednode {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 .prose-atlas mark.atlas-doubt-mark,
 mark.atlas-doubt-mark {
   background: color-mix(in srgb, #f59e0b 28%, transparent);

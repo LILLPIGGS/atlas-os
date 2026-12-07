@@ -10,7 +10,7 @@ import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
-import Mathematics from "@tiptap/extension-mathematics";
+import { BlockMath, InlineMath } from "@tiptap/extension-mathematics";
 import Highlight from "@tiptap/extension-highlight";
 import {
   Bold,
@@ -33,6 +33,10 @@ import {
 import { cn } from "@/lib/utils";
 import { mdToEditorHtml } from "@/lib/mdBridge";
 import { FormulaModal } from "@/components/FormulaModal";
+import { KATEX_OPTIONS } from "@/components/SafeMarkdown";
+
+/** Fórmula em bloco no editor: mesmo KaTeX seguro, em modo de destaque. */
+export const BLOCK_KATEX_OPTIONS = { ...KATEX_OPTIONS, displayMode: true };
 import { DoubtMark } from "@/components/editor/DoubtMark";
 
 /** Operações sobre as marcações de dúvida, expostas para a página (0.5.2.6). */
@@ -95,6 +99,8 @@ export function VisualEditor({
   doubtController?: React.MutableRefObject<DoubtMarkController | null>;
 }) {
   const [formulaOpen, setFormulaOpen] = useState(false);
+  /** Fórmula existente aberta para ver/copiar/editar o LaTeX original (clique no nó). */
+  const [mathEdit, setMathEdit] = useState<{ kind: "inline" | "block"; latex: string; pos: number } | null>(null);
   const doubtClickRef = useRef(onDoubtClick);
   doubtClickRef.current = onDoubtClick;
   const openDoubtMenuFor = (el: Element | null | undefined) => {
@@ -118,7 +124,16 @@ export function VisualEditor({
       TableRow,
       TableHeader,
       TableCell,
-      Mathematics,
+      // Configurados separadamente: o `Mathematics` repassa as mesmas opções do KaTeX aos dois, e a
+      // fórmula em bloco precisa de `displayMode` (frações e somatórios em tamanho de destaque).
+      InlineMath.configure({
+        katexOptions: KATEX_OPTIONS,
+        onClick: (node, pos) => setMathEdit({ kind: "inline", latex: String(node.attrs.latex ?? ""), pos }),
+      }),
+      BlockMath.configure({
+        katexOptions: BLOCK_KATEX_OPTIONS,
+        onClick: (node, pos) => setMathEdit({ kind: "block", latex: String(node.attrs.latex ?? ""), pos }),
+      }),
       Highlight.configure({ multicolor: false }),
       DoubtMark,
     ],
@@ -399,8 +414,31 @@ export function VisualEditor({
       <FormulaModal
         open={formulaOpen}
         onClose={() => setFormulaOpen(false)}
+        onInsert={(latex, display) => {
+          // Nó de fórmula de verdade (antes era texto `$…$`, que aparecia cru ao reabrir).
+          if (display) editor.chain().focus().insertBlockMath({ latex }).run();
+          else editor.chain().focus().insertInlineMath({ latex }).run();
+        }}
+      />
+      <FormulaModal
+        open={mathEdit !== null}
+        initial={mathEdit?.latex ?? ""}
+        mode="edit"
+        readOnly={readOnly}
+        initialDisplay={mathEdit?.kind === "block"}
+        onClose={() => setMathEdit(null)}
         onInsert={(latex) => {
-          editor.chain().focus().insertContent(`$${latex}$`).run();
+          if (!mathEdit) return;
+          const { kind, pos } = mathEdit;
+          if (kind === "block") editor.chain().focus().updateBlockMath({ latex, pos }).run();
+          else editor.chain().focus().updateInlineMath({ latex, pos }).run();
+        }}
+        onRemove={() => {
+          if (!mathEdit) return;
+          const { kind, pos } = mathEdit;
+          if (kind === "block") editor.chain().focus().deleteBlockMath({ pos }).run();
+          else editor.chain().focus().deleteInlineMath({ pos }).run();
+          setMathEdit(null);
         }}
       />
     </div>

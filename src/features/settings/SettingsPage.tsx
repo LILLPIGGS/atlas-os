@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/services/api";
 import { useTheme } from "@/app/ThemeProvider";
@@ -9,6 +9,15 @@ import { isTauri } from "@/lib/utils";
 import { toPublicVersion } from "@/lib/versionLabel";
 import { browserApi } from "@/services/db/browserStore";
 import { UpdatesPanel } from "@/features/updates/UpdatesPanel";
+
+/**
+ * 0.5.3: o Atlas Test atualiza só a partir da pasta local de builds (nunca do GitHub).
+ * Na build Stable este painel não existe e continua o UpdatesPanel oficial.
+ */
+const LocalUpdatesPanel =
+  __ATLAS_CHANNEL__ === "test"
+    ? lazy(() => import("@/features/devcenter/LocalUpdatesPanel"))
+    : null;
 
 export function SettingsPage() {
   const { theme, setTheme } = useTheme();
@@ -32,7 +41,13 @@ export function SettingsPage() {
         </p>
       </div>
 
-      <UpdatesPanel />
+      {LocalUpdatesPanel ? (
+        <Suspense fallback={null}>
+          <LocalUpdatesPanel />
+        </Suspense>
+      ) : (
+        <UpdatesPanel />
+      )}
 
       <section className="space-y-3 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
         <Field label="Tema">

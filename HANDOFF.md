@@ -6,6 +6,156 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-07 — Claude → Codex/Cursor · Publicação da 0.5.4 no Atlas Stable
+
+**Aprovada pelo usuário** depois da validação no Atlas Test (b5–b7), que também autorizou o Claude a enviar ao
+GitHub. Versão pública **0.5.4**, instalador **0.5.10**, tag `v0.5.4`: a tag `v0.5.3` já existia no GitHub
+(aponta para a 0.5.2.1) e não foi reusada; o trabalho desenvolvido como "0.5.3" sai como 0.5.4.
+
+- Versão: `package.json`, `tauri.conf.json`, `Cargo.toml`/`Cargo.lock`, `appVersion.ts`, `versionLabel.ts`
+  (`0.5.10` → `0.5.4`), "O que há de novo" e notas do IATLAS. `version.consistency.test.ts` passa a usar `0.5.11`
+  como versão desconhecida.
+- Roadmap: a 0.5.4 planejada ("Academic Memory") e as seguintes da família 0.5.x foram renumeradas +1
+  (`ROADMAP.md`, `ROADMAP_NEXT` e o texto de limitações do IATLAS; Knowledge Graph já estava na 0.7.2).
+- Rótulo do Atlas Test: "0.5.4 — Developer Edition".
+- O Stable recebe as correções de fórmulas (ATL-059/060/061). O Developer Center fica fora da build oficial
+  (`check:stable-bundle` OK no `dist/` desta versão). Nenhuma migração de banco nova.
+- Fora do commit: `latest.json` e `sig.txt` da raiz (arquivos locais).
+- O workflow Release do GitHub compila e assina com o secret de produção; o Claude não usa a chave.
+
+**Pendente:** revisão do Codex e do Cursor (feita depois da publicação, por decisão do usuário); roteiro manual de
+fórmulas §4d, passos 3 e 6–11; conferir no Atlas Stable a atualização 0.5.2.6 → 0.5.4 com os dados preservados.
+
+---
+
+## 2026-12-06 — Claude → Codex · Renderização matemática global (ATL-059)
+
+**Parecer: corrigido, coberto por testes e validado no Atlas Test b5 nos fluxos centrais (roteiro `TESTING.md` §4d,
+passos 1, 2, 4 e 5); passos 3 e 6–11 ainda não executados no app.**
+Sem commit, sem push, sem release; Atlas Stable intocado (0.5.2.6 / instalador 0.5.9). Faz parte da 0.5.3.
+
+**Causa real (reproduzida em teste antes da correção)**
+1. Editor de anotações (Anotações, Resumo, Fórmulas, Exemplos): `mdToEditorHtml` passava o Markdown pelo `marked`,
+   que não conhece `$…$`. A fórmula ficava como texto e o `marked` ainda comia barras (`\,`→`,`, `\(`→`(`) e
+   transformava `x_1 … y_1` em itálico. O botão Σ inseria texto `$…$`, não um nó de fórmula.
+2. Alternativas, títulos de exercício, lista de flashcards, dúvidas, registro de erros, mapas mentais e prévia de
+   importação exibiam texto puro.
+3. `SafeMarkdown` interpretava `R$ 10,00 e R$ 20,00` como fórmula e não aceitava `\(…\)`/`\[…\]`.
+4. JSON com barra única: `\lim`/`\sqrt` invalidavam o JSON; `\frac`/`\theta`/`\beta`/`\rightarrow` viravam
+   caracteres de controle.
+O armazenamento estava correto (teste Rust novo confirma o byte a byte).
+
+**Solução**
+- `src/lib/mathMarkdown.ts` (novo): tokenizador único código/texto/fórmula com as regras do Pandoc para `$`
+  (dinheiro nunca abre fórmula), `\(…\)`/`\[…\]`, reparo de caracteres de controle (na importação, só o
+  inequívoco) e de escape duplo uniforme (na exibição), `parseJsonWithLatex` (dobra só escapes JSON inválidos).
+- `SafeMarkdown` é o renderizador único: `prepareMarkdownMath` + remark-math + rehype-katex com `trust: false`,
+  `maxSize`, `maxExpand`, `throwOnError: false`, saída HTML+MathML; memoizado. `MathText` (em linha) e `Markdown`
+  (bloco) são atalhos. Removido o "balanceamento" que acrescentava `$`/`\end{aligned}` ao fim do texto.
+- `mdBridge`: Markdown → nós `inline-math`/`block-math` do TipTap com o LaTeX em `data-latex`; HTML antigo com
+  `$…$` digitado e Markdown acrescentado ao HTML (importação "acrescentar") migram **ao abrir**, sem gravar nada
+  até o usuário editar. `htmlToMd` passa a usar `richTextToMarkdown` (preserva fórmulas).
+- `VisualEditor`: KaTeX seguro; clique na fórmula abre `FormulaModal` em modo edição (LaTeX original, copiar,
+  pré-visualização, salvar, remover; somente leitura respeitado). Σ insere nó em linha ou em destaque.
+- Telas: `ExerciseDetailPage`, `StudySessionPage`, `ExercisesPage`, `FlashcardsPage`, `DoubtsPage`,
+  `ErrorNotebookPage`, `MindMapsPage`, `AiImportPanel` (árvore + amostra renderizada), `ContentPage` (comentário da
+  IA via `htmlToMd`). Já usavam o renderizador: `ChatPanel` (IATLAS/ChatGPT/Claude), `UnitDetailPage`,
+  `ContentVersionCompare`, `WhatsNewPage`.
+- `parseAtlasPayload` aplica `repairPayloadLatex`. Esquema atlas-ai-v1 inalterado.
+- CSS (`src/styles/index.css`): fórmulas em bloco centralizadas com rolagem horizontal, erro em vermelho discreto,
+  nós clicáveis no editor, listas/citações/separadores/títulos no editor, tudo por variáveis de tema.
+
+**Arquivos**: novos `src/lib/mathMarkdown.ts`, `src/test/mathFixtures.ts` e 5 arquivos de teste; alterados
+`src/components/{SafeMarkdown,Markdown,FormulaModal,VisualEditor}.tsx`, `src/lib/mdBridge.ts`,
+`src/domain/atlasFormat.ts`, as 8 telas acima, `src/styles/index.css`,
+`src-tauri/src/commands/import_relations_tests.rs`; docs `CHANGELOG.md`, `BUGS.md`, `TESTING.md` (§3e, §4d),
+`docs/ATLAS_AI_FORMAT.md`.
+
+**Testes**: Vitest 505/505 (52 arquivos, 71 novos; 23 falham com o código anterior). Rust Stable 88/88, devcenter
+122/122. `tsc` limpo. `npm run build` + `check:stable-bundle` OK; 19 fontes KaTeX empacotadas localmente.
+
+**Riscos / pontos para revisão (Codex)**
+- Heurística de `$`: `$x$5` e `$ texto $` sem LaTeX não abrem fórmula (como no Pandoc); um cifrão de dinheiro
+  seguido de algo que pareça LaTeX ainda pode abrir. O autor pode escrever `\$`.
+- Reparo de `\n` perdido: só dentro de fórmula (em linha: qualquer letra; em bloco: lista de comandos). Fora de
+  fórmula, `\n` + "eq" continua quebra de linha (teste cobre).
+- Migração de HTML antigo é feita na abertura: o HTML no banco só muda quando o usuário edita. A comparação do
+  efeito de sincronização do `VisualEditor` não foi alterada.
+- Desempenho medido em jsdom (300+ fórmulas ≈ 0,3 s); medir no app com um documento grande.
+- Busca global (Ctrl+K): na b5 os títulos com fórmula apareciam com LaTeX cru; corrigido na b6 (`TopBar` usa
+  `MathText`; `TopBar.math.test.tsx` falha sem a correção). Na b6 apareceu o ATL-061 (preexistente): no Painel, os
+  cartões cobriam a lista da busca; cabeçalho em `z-40` na b7 (`TopBar.layer.test.tsx`). Conferido na b7: lista
+  visível sobre o Painel, título com fórmula renderizada, clique abre o exercício.
+- No Painel, o conteúdo [MAT] passou de "Continuar estudando" para "Revisões recomendadas" depois da resposta errada
+  registrada na validação: comportamento existente (`needs_review`), não defeito.
+- O material de teste "[MAT] Pré-Cálculo e Cálculo" (1 conteúdo, 1 exercício, 1 flashcard e 1 tentativa) foi
+  importado no banco do Atlas Test, dentro de "[TESTE] Unidade 1" do Gerador de dados; pode impedir a remoção
+  automática desses dados fictícios.
+
+**Validação no app (b4 → b5)**: a b4 revelou dois defeitos, corrigidos na b5 com regressões — fórmula em bloco do
+editor sem modo de destaque (`InlineMath`/`BlockMath` separados) e **ATL-060** (alternativas sem `id` todas
+destacadas e corrigidas pela primeira; `parseOptions`). Na b5, instalada pelo atualizador local: um único processo
+`atlas-test.exe`, dados preservados, Stable intacto (hash `63B77302…` igual). Prévia da importação com matrizes,
+determinante e sistema; editor com Bhaskara em destaque, `R$ 25,00` como texto, diálogo da fórmula com LaTeX
+original e copiar; exercício com título, enunciado, alternativas e resolução renderizados e `R$ 10,00` como texto;
+flashcards com a matriz.
+
+**Testes finais**: Vitest 512/512 (56 arquivos, 78 novos); Rust Stable 88/88, devcenter 122/122; `tsc` limpo.
+
+**Artefato**: `C:\Users\eders\AtlasBuilds\test\atlas-test_b7_0.5.9_x64-setup.exe` (SHA-256
+`c66a0897ed72dfd4292610f3c550b4ec8d0b3ab5d388d2f4c66f1c8c0655d1da`, commit `60109db+69`), publicado com
+`latest.json`; b5 e b6 estão em `history\`. Instalada no Atlas Test pelo atualizador local (um único processo,
+Stable com hash `63B77302…` inalterado).
+
+---
+
+## 2026-12-04 — Claude → Codex · Atlas 0.5.3 — Developer Edition (Atlas Test)
+
+**Parecer: implementada e validada no desktop nos fluxos centrais. Pronta para revisão do Codex, com ressalvas.**
+Sem commit, sem push, sem release, sem mudança de versão do Stable (continua 0.5.2.6 / instalador 0.5.9).
+Uso, build, atualizador e recuperação: [`docs/DEVELOPER_EDITION.md`](docs/DEVELOPER_EDITION.md). Resultados: `TESTING.md` §5.
+
+**Instalador experimental (build mais recente):** `%USERPROFILE%\AtlasBuilds\test\` — `latest.json` aponta para o
+instalador atual (`atlas-test_b3_0.5.9_x64-setup.exe`); builds anteriores em `history\b<N>\`. A b3 está
+instalada de verdade em `%LOCALAPPDATA%\Atlas Test\` (ao lado do Stable), chegou lá pelo atualizador local.
+
+- **Arquivos novos:** `src-tauri/src/channel.rs`; `src-tauri/src/devcenter/` (mod, sanitize, logs, bugs, flags,
+  dbinspect, testdata, perf, runner, readiness, updater, fixtures); `src-tauri/tauri.test.conf.json`;
+  `src-tauri/icons-test/`; `branding/atlas-mark-test/`, `public/atlas-mark-test.png`; `src/lib/channel.ts`,
+  `src/lib/ipcTelemetry.ts`; `src/features/devcenter/` (API, telemetria, flags, sanitização, páginas, painel de
+  atualização local, boot, testes); `scripts/build-test-channel.ps1`, `scripts/check-stable-bundle.mjs`,
+  `scripts/make-test-icon.py`; `docs/DEVELOPER_EDITION.md`.
+- **Arquivos alterados:** `Cargo.toml`/`Cargo.lock` (dependências opcionais da feature `devcenter`), `lib.rs`
+  (validação de identidade, comandos `dev_*` só com a feature), `security/secrets.rs` (serviço do keyring por
+  identificador — o Stable mantém `com.atlas.pls.ai`), `db/migrate.rs` (`LATEST_MIGRATION`), `vite.config.ts`
+  (canal por modo), `package.json` (`dev:test`, `build:test` → `dist-test`, `check:stable-bundle`), `App.tsx`,
+  `main.tsx`, `AppErrorBoundary.tsx`, `AppShell`/`Sidebar`/`TopBar`, `SettingsPage.tsx` (tudo atrás de
+  `__ATLAS_CHANNEL__ === "test"` com import dinâmico), `api.ts`/`credentials.ts` (medição de IPC sem custo sem
+  ouvintes), `.gitignore` (`dist-test`), docs.
+- **Decisões:** (1) atualizador local próprio em Rust com a mesma verificação minisign e os mesmos argumentos NSIS
+  do `tauri-plugin-updater`, que só aceita HTTP(S); (2) feature Cargo + código morto do Vite, verificados por
+  script e por teste; (3) chave de teste gerada na máquina (`%USERPROFILE%\.atlas-dev`), recusada se igual à de
+  produção; (4) ATL-056 (instância única) **não** foi corrigido para não mudar o Stable sem decisão.
+- **Testes:** Vitest 434/434 · Rust Stable 87/87 · Rust `devcenter` 121/121 · `tsc` · Clippy só preexistentes ·
+  `check:stable-bundle` (e reprova uma build Test). Regressões de ATL-057 conferidas falhando sem a correção.
+- **Validado no desktop (real):** instalação lado a lado com o Stable aberto, identidade, Developer Center
+  (painel, console, dados fictícios persistindo após reabrir, suítes internas, TypeScript e Vitest pelo app,
+  Release Readiness, Configurações); atualização local b1 → b3, volta para b2 e retorno a b3 pelo app, com
+  reinício automático, eventos `install-started`/`installed` e dados preservados; 6 pacotes inválidos recusados
+  na interface; Stable aberto o tempo todo e com o mesmo hash; ATL-057 conferido na b3.
+- **Não executado:** suítes cargo pelo app, Bug Tracker com anexo e exportação, Feature Flags com reinício,
+  backup e restauração do banco pela interface, gerar/remover volumes médio e grande, desinstalação do Atlas Test.
+- **Riscos:** a tag `v0.5.3` **já existe no GitHub** (instalador da 0.5.2.1) — nunca usar `v0.5.3` para o Test;
+  `public/atlas-mark-test.png` (128 px) é copiado também para o `dist` do Stable (só a imagem, sem código);
+  ATL-056; uma b1 instalada continua com a chave antiga se a chave de teste for perdida (reinstalar à mão);
+  validação dentro do pacote MSIX do Claude não é confiável para SQLite (ver `TESTING.md` §5).
+- **Para o Codex:** revisar `devcenter::updater` (validação, cópia verificada em `%TEMP%`, `reconcile_after_restart`),
+  `dbinspect::apply_pending_restore` (rollback), `testdata::remove` (dependências manuais) e o gating do canal;
+  executar no desktop, **fora do sandbox**, os passos "Não executado" acima. Depois, o Cursor revisa a interface.
+- **Artefatos desta sessão fora do repositório:** `%USERPROFILE%\AtlasBuilds\` (builds e cópia dos dados de teste
+  antigos), `%USERPROFILE%\.atlas-dev\` (chave de teste), atalho "Atlas Test" na área de trabalho (criado pelo
+  instalador) e uma instalação de teste dentro do cache do app do Claude (`…\Packages\Claude_…\LocalCache`).
+
 ## 2026-12-03 — Codex → Cursor · revalidação técnica final da 0.5.2.6
 
 **Parecer: APROVADA COM RESSALVAS para revisão funcional e preparação da distribuição controlada.**
