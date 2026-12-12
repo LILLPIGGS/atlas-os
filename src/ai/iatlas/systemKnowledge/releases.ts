@@ -11,6 +11,28 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.5",
+    name: "Mini Atlas",
+    highlights: [
+      "Mini Atlas: janela interna flutuante e não modal (botão no topo ou Ctrl+Shift+M) com abas de Anotações, Central de IA, Ferramentas, Fórmulas, Biblioteca, Pesquisa e Exercícios",
+      "Mini Atlas usa o mesmo banco e as mesmas regras do Atlas principal: a mesma anotação aberta nos dois é sincronizada na hora dentro deste computador e salva automaticamente",
+      "Ações sobre trecho selecionado: anotar em outra anotação com a origem, explicar com a IA (só preenche, não envia), pesquisar, buscar fórmula",
+      "Contas Atlas: ficam para a 0.6.0; nesta versão estão desligadas no Atlas normal e só aparecem na edição de testes",
+      "Exercícios a partir de vários conteúdos (Central de IA › Somente exercícios): um, vários (selecionar/desmarcar todos) ou todos da disciplina/unidade, até 40 por geração; semestre no caminho quando o curso tem semestres",
+      "Quantidade = total da sessão (ou por conteúdo, se escolhido), distribuição equilibrada, exercícios que relacionam conteúdos e trechos do material como referência no prompt atlas-ai-v1",
+      "Cada exercício fica ligado a todos os conteúdos que aborda; a lista de exercícios e as sessões filtradas por conteúdo incluem os exercícios vinculados",
+      "Estatísticas › Desempenho por conteúdo: conta cada exercício uma vez em cada conteúdo e segue o período escolhido; regras de domínio inalteradas",
+          ],
+    fixes: [
+      "Chaves de IA não ficavam guardadas no cofre do Windows e se perdiam ao fechar o Atlas: agora são gravadas e conferidas (pode ser preciso cadastrá-las uma vez)",
+      "Backup podia perder alterações recentes e dois backups no mesmo segundo se sobrescreviam (agora VACUUM INTO, nome único e verificação de integridade)",
+      "Restaurar backup com o Atlas aberto podia corromper o banco: a restauração pelo app foi removida e a tela explica o procedimento seguro",
+      "“Exportar JSON completo” não incluía PDFs, mapas mentais, conversas da IATLAS e simulados: o botão agora diz o que exporta",
+      "Cancelar o diálogo de exportação iniciava um download",
+    ],
+    validationStatus: "user_pending",
+  },
+  {
     version: "0.5.4.1",
     name: "Math & Formulas",
     highlights: [

@@ -544,3 +544,128 @@ fn atl051_history_of_closed_sessions_is_preserved() {
     );
     assert_eq!(mastery(&c, "c2"), "mastered");
 }
+
+// ---- 0.6.0: exercícios com vários conteúdos ---------------------------------
+
+fn attempt(c: &Connection, exercise: &str, ok: bool, at: &str) {
+    c.execute(
+        "INSERT INTO exercise_attempts (id, exercise_id, is_correct, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![new_id(), exercise, ok as i64, at],
+    )
+    .unwrap();
+}
+
+fn perf(c: &Connection, content: &str) -> ContentPerformance {
+    content_performance(c, Some("quim"), None).unwrap().into_iter().find(|p| p.content_id == content).unwrap()
+}
+
+#[test]
+fn multi_content_exercise_counts_once_for_each_of_its_contents() {
+    let c = db();
+    // e3 (principal c2) também aborda c1 e c3; o vínculo com c1 existe nos dois sentidos.
+    link_to(&c, "c1", "exercise", "e3");
+    link_to(&c, "c3", "exercise", "e3");
+    link(&c, &LinkInput {
+        source_type: "exercise".into(), source_id: "e3".into(),
+        target_type: "content".into(), target_id: "c1".into(), relation: Some("practice".into()), anchor: None,
+    })
+    .unwrap();
+    attempt(&c, "e3", false, "2026-01-01T10:00:00Z");
+    attempt(&c, "e3", true, "2026-01-02T10:00:00Z");
+    attempt(&c, "e1", false, "2026-01-03T10:00:00Z");
+
+    let c1 = perf(&c, "c1");
+    assert_eq!((c1.exercises, c1.attempts, c1.correct, c1.wrong), (3, 3, 1, 2), "e1, e2 e e3; e3 contado uma vez");
+    assert!(c1.needs_review, "última tentativa de c1 foi errada");
+    let c2 = perf(&c, "c2");
+    assert_eq!((c2.exercises, c2.attempts, c2.correct, c2.wrong), (1, 2, 1, 1));
+    assert!(!c2.needs_review, "última tentativa de c2 foi certa");
+    let c3 = perf(&c, "c3");
+    assert_eq!((c3.exercises, c3.attempts, c3.wrong), (1, 2, 1));
+
+    // Total geral de tentativas continua 3 (nenhuma duplicada pelo vínculo múltiplo).
+    let total: i64 = c.query_row("SELECT COUNT(*) FROM exercise_attempts", [], |r| r.get(0)).unwrap();
+    assert_eq!(total, 3);
+    assert_eq!(exercise_content_ids(&c, "e3").unwrap(), ids(&["c2", "c1", "c3"]), "principal primeiro");
+}
+
+#[test]
+fn old_single_content_exercises_keep_the_same_performance() {
+    let c = db();
+    attempt(&c, "e1", true, "2026-01-01T10:00:00Z");
+    attempt(&c, "e2", false, "2026-01-02T10:00:00Z");
+    let c1 = perf(&c, "c1");
+    assert_eq!((c1.exercises, c1.attempts, c1.correct, c1.wrong), (2, 2, 1, 1));
+    assert_eq!(exercise_content_ids(&c, "e1").unwrap(), ids(&["c1"]));
+    let c3 = perf(&c, "c3");
+    assert_eq!((c3.exercises, c3.attempts), (0, 0), "conteúdo sem exercícios");
+}
+
+#[test]
+fn deleted_exercises_and_contents_are_left_out_of_performance() {
+    let c = db();
+    attempt(&c, "e3", false, "2026-01-01T10:00:00Z");
+    c.execute("UPDATE exercises SET deleted_at = '2' WHERE id = 'e3'", []).unwrap();
+    assert_eq!(perf(&c, "c2").attempts, 0);
+    c.execute("UPDATE contents SET deleted_at = '2' WHERE id = 'c3'", []).unwrap();
+    assert!(content_performance(&c, Some("quim"), None).unwrap().iter().all(|p| p.content_id != "c3"));
+}
+
+#[test]
+fn multi_content_exercise_error_in_a_content_session_changes_only_that_content() {
+    // Regra 6 / ATL-051 preservadas: o erro vale para o conteúdo da sessão, não para os outros.
+    let c = db();
+    set(&c, "c1", MASTERED);
+    set(&c, "c2", MASTERED);
+    link_to(&c, "c1", "exercise", "e3");
+    let s = start_session(&c, "exercises", Some("c1"), &ids(&["e3"])).unwrap();
+    ex(&c, &s.id, "e3", false);
+    assert_eq!(mastery(&c, "c1"), UNDERSTOOD);
+    assert_eq!(mastery(&c, "c2"), MASTERED, "o conteúdo principal do exercício não muda");
+    let s2 = start_session(&c, "exercises", Some("c2"), &ids(&["e3"])).unwrap();
+    ex(&c, &s2.id, "e3", true);
+    finish_session(&c, &s2.id, false).unwrap();
+    assert_eq!(mastery(&c, "c2"), MASTERED, "erro em outra sessão de outro conteúdo não bloqueia c2");
+}
+
+/// CDX-012: um exercício de c1 ligado também a c2 aparece no filtro de c2 (lista e sessão),
+/// como já conta no desempenho por conteúdo de c2.
+#[test]
+fn cdx012_content_filter_includes_linked_exercises() {
+    let c = db();
+    c.execute_batch(
+        "INSERT INTO material_links (id, source_type, source_id, target_type, target_id, relation, created_at)
+           VALUES ('l1', 'exercise', 'e1', 'content', 'c2', 'covers', '1');",
+    )
+    .unwrap();
+    let ids = |r: Result<Vec<_>, String>| {
+        let mut out: Vec<String> = r.unwrap().into_iter().map(|e: crate::db::Exercise| e.id).collect();
+        out.sort();
+        out
+    };
+    let q = crate::commands::exercises::query_exercises;
+    assert_eq!(ids(q(&c, None, Some("c2".into()), None, None)), vec!["e1".to_string(), "e3".to_string()]);
+    assert_eq!(ids(q(&c, None, Some("c2".into()), None, Some(100))), vec!["e1".to_string(), "e3".to_string()]);
+    // O conteúdo principal continua valendo.
+    assert_eq!(ids(q(&c, None, Some("c1".into()), None, None)), vec!["e1".to_string(), "e2".to_string()]);
+}
+
+/// CDX-017 / CUR-004: o desempenho por conteúdo segue o período da tela (tentativas antigas saem).
+#[test]
+fn cdx017_content_performance_respects_the_period() {
+    let c = db();
+    c.execute_batch(
+        "INSERT INTO exercise_attempts (id, exercise_id, is_correct, created_at)
+           VALUES ('old', 'e1', 1, datetime('now', '-60 days')),
+                  ('new', 'e1', 0, datetime('now', '-1 days'));",
+    )
+    .unwrap();
+    let c1 = |days: Option<i64>| {
+        content_performance(&c, Some("quim"), days).unwrap().into_iter().find(|p| p.content_id == "c1").unwrap()
+    };
+    assert_eq!(c1(None).attempts, 2);
+    assert_eq!(c1(Some(0)).attempts, 2);
+    let recent = c1(Some(30));
+    assert_eq!((recent.attempts, recent.correct, recent.wrong), (1, 0, 1));
+    assert_eq!(recent.exercises, 2, "a contagem de exercícios não depende do período");
+}

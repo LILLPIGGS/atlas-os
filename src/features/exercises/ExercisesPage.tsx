@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DATA, useDataChanged } from "@/lib/dataEvents";
 import { Link, useNavigate } from "react-router-dom";
 import { ClipboardList, Play, Plus, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
@@ -40,6 +41,11 @@ export function ExercisesPage() {
     setExercises(await api.listExercises(filterSubject || undefined));
     setSelected(new Set());
   };
+
+  // 0.6.0 (Mini Atlas): mudança feita na outra interface (ou em outra tela) atualiza esta.
+  useDataChanged(DATA.exercises, () => {
+    void load();
+  });
 
   useEffect(() => {
     void load();

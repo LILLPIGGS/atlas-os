@@ -87,6 +87,34 @@ Os prompts de produção (unidade, disciplina, conteúdo, pacote de estudo, só 
 complementação) incluem o guia "Materiais relacionados", que pede `ref`/`contentRef` e proíbe IDs
 inventados.
 
+## Exercícios a partir de vários conteúdos existentes (0.6.0)
+
+Na Central de IA › "Somente exercícios", a pessoa escolhe **um conteúdo**, **vários** ou **todos** os conteúdos
+da disciplina (ou da unidade). Com mais de um, o Atlas:
+
+1. Dá a cada conteúdo selecionado uma referência local `sel-1`, `sel-2`… e lista no prompt o título, a
+   quantidade prevista e um trecho do material (resumo, anotações ou fórmulas) como referência.
+2. Pede a quantidade como **total da sessão**, distribuída de forma equilibrada (diferença máxima de 1 entre
+   conteúdos). "Por conteúdo" só quando a pessoa escolhe essa opção.
+3. Pede que cada exercício aponte os conteúdos que aborda com `contentRef` (principal) e `contentRefs`
+   (exercícios que relacionam conteúdos).
+4. Na importação, grava a seleção **da tela** em `destination.contents`:
+
+```json
+"destination": {
+  "subjectId": "…",
+  "contents": [ { "ref": "sel-1", "contentId": "<id real>", "title": "Ligação iônica" } ]
+}
+```
+
+Regras: as referências `sel-N` valem como referências de conteúdo do pacote (únicas, sem repetir as de
+conteúdos novos); cada conteúdo precisa existir, não estar na lixeira e pertencer à disciplina de destino; o
+mesmo conteúdo não pode aparecer duas vezes; no máximo 40. Um `contentId` ecoado pela IA no `destination` não
+fixa o destino quando há seleção. Se a pessoa mudar a seleção depois de copiar o prompt, a resposta com outra
+seleção é recusada. A gravação usa o mesmo modelo de sempre: `exercises.content_id` = conteúdo principal e um
+vínculo `practice` em `material_links` para cada conteúdo extra. Um conteúdo único continua usando `contentId`
+como antes, e pacotes sem `destination.contents` não mudam.
+
 ## Prioridade de associação
 
 1. Destino escolhido no Atlas (IDs reais selecionados pelo usuário)

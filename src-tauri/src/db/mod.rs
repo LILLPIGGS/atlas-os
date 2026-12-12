@@ -11,16 +11,15 @@ use serde_json::Value;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 pub struct DbState(pub Mutex<Connection>);
 
+/// Banco do perfil ativo (0.6.0): no modo local é o `atlas.db` de sempre, na pasta do canal;
+/// numa conta, `profiles/<uuid>/atlas.db`.
 pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Não foi possível resolver o diretório de dados: {e}"))?;
+    let dir = crate::account::profiles::active_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("atlas.db"))
 }

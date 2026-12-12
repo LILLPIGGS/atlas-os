@@ -165,8 +165,10 @@ export function watchNavigation(onRoute: (route: string) => void): () => void {
 }
 
 export function routeOf(hash: string): string {
+  // CDX-003: a query (`?email=…`, links colados) nunca entra na telemetria — só o caminho.
+  const path = hash.replace(/^#/, "").split(/[?#]/)[0] || "/";
   // Remove IDs (uuid) para agrupar telas iguais.
-  return (hash.replace(/^#/, "") || "/").replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, ":id");
+  return path.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, ":id");
 }
 
 export function installTelemetry(): void {

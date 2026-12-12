@@ -75,6 +75,11 @@ const destinationSchema = z
     unitName: z.string().optional(),
     contentId: z.string().optional(),
     contentTitle: z.string().optional(),
+    /** 0.6.0: conteúdos existentes selecionados (referências sel-N). Os IDs reais vêm da tela. */
+    contents: z
+      .array(z.object({ ref: localRef, contentId: z.string().optional(), title: z.string().optional() }))
+      .max(40)
+      .optional(),
   })
   .optional();
 

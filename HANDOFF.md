@@ -6,6 +6,291 @@ manuais, em [`TESTING.md`](TESTING.md); regras de colaboração, em [`AGENTS.md`
 
 ---
 
+## 2026-12-12 — Claude → Codex e Cursor · Publicação da 0.5.5 "Mini Atlas" no Atlas Stable (sem contas)
+
+**Aprovada pelo usuário**, que também autorizou o Claude a fazer o commit, enviar ao GitHub e criar a tag. O usuário
+pediu o Mini Atlas no Atlas normal já, sem esperar as contas, e sem usar o número 0.6. O trabalho da entrada abaixo
+(0.6.0 RC + Mini Atlas) sai como **0.5.5**:
+- Tag `v0.5.5`. A `v0.5.4` e a `v0.5.4.1` já existem e não foram reusadas.
+- Instalador `0.5.12`, maior que a `0.5.11` da 0.5.4.1. O Atlas Test b12 (semver `0.6.0`) fica só no canal de testes.
+
+- **Versão:**
+  - `package.json` 0.5.5; `tauri.conf.json`, `Cargo.toml` e `Cargo.lock` 0.5.12; `appVersion.ts` 0.5.5 "Mini Atlas";
+  - rótulo do Atlas Test "0.5.5 — Developer Edition";
+  - `versionLabel.ts` já tinha `0.5.12 → 0.5.5` e mantém `0.6.0 → 0.6.0` (b12).
+- **Notas** ("O que há de novo", IATLAS e CHANGELOG): o nome passa a ser "Mini Atlas". As contas aparecem como
+  "ficam para a 0.6.0; desligadas no Atlas normal". O texto evita a expressão "Atlas Test", que reprovaria o
+  `check:stable-bundle`.
+- **Contas:** o código vai junto, mas desligado. O workflow só embute o Supabase com `ATLAS_ACCOUNTS_ENABLED=true`
+  (não definida), e sem Supabase o app esconde Minha conta, o selo e o login (`accountsVisible`).
+- **Testes:** Vitest 644/644 (74 arquivos), `tsc` sem erros, Rust Stable 173/173, build e `check:stable-bundle` OK.
+  Mini Atlas validado no Atlas Test b12, passos 1–23 (o 24, de duas contas, foi pulado pelo usuário).
+- **Fora do commit:** `latest.json`, `sig.txt` e `.claude/`.
+
+**Pendente:**
+- As auditorias do Codex e do Cursor serão feitas depois da publicação, por decisão do usuário (prompts em
+  `atlas-0.6.0-rc-auditoria-prompts.md`, na pasta de notas da sessão).
+- Conferir no Atlas Stable a atualização 0.5.4 → 0.5.5 com os dados preservados.
+- Contas: TESTING §4e (ATL-067/068) e SMTP próprio, para a 0.6.0.
+
+---
+
+## 2026-12-12 — Claude → Codex e Cursor (auditorias em paralelo) · 0.6.0 Release Candidate final + Mini Atlas
+
+**Pedido:** fechar a 0.6.0 como RC final (ATL-063..068, IDs inventados no importador, auditoria, suítes, Atlas
+Test, documentação) e, no meio, implementar o **Mini Atlas** dentro da 0.6.0. Escopo congelado; nada da 0.6.1;
+sem sincronização em nuvem.
+
+**Estado:** `main` local sobre `224e6bf`, **sem commit**, sem tag, sem push. Versão pública e instalador `0.6.0`. A
+0.5.5 (nunca publicada) foi incorporada. Stable instalado não foi tocado.
+
+**Atlas Test b12 (0.6.0).** Por que b12: o contador da pasta local já tinha a b11 (instalador `0.5.12`, rotulado
+0.5.5) e o script nunca reaproveita número. A versão volta a `0.6.0`, maior que `0.5.12`, então o atualizador
+local aceita b11 → b12. Instalador `C:\Users\eders\AtlasBuilds\test\atlas-test_b12_0.6.0_x64-setup.exe` (8 652 654 bytes),
+SHA-256 `bd2696ebd7fb98687835ffb6d70b4d50ca72a2391870d9145f612d5e8bf94ca8` (conferido contra `latest.json`), assinado com a
+chave de teste, identificador `com.atlas.pls.test`, b11 arquivada em `history\b11`.
+
+**Atualização da mesma data: b12 instalada e testada no desktop (10:15–10:22).** A pedido do usuário. Instalação
+silenciosa pelo terminal comum por cima da b11 (`0.5.12`), com cópia prévia dos dados de teste em
+`AtlasBuilds\backups\com.atlas.pls.test-real-antes-b12-20261212-101455`. Resultados:
+- Abre na 0.6.0 build 12 e os dados continuam lá.
+- Cenário do Mini Atlas (TESTING §4f): passos 1–22 aprovados, e o arrasto e o redimensionamento com o mouse real
+  também. O salvamento foi conferido lendo o banco em modo só leitura.
+- Passo 23 sem rede (proxy inexistente só para o processo): abriu, restaurou o Mini e salvou. Mas a sessão estava
+  expirada, então o caso "conta conectada que perde a rede" não foi testado.
+- Passo 24 não executado: precisa da senha do usuário.
+- A sessão expirada vem da ATL-071: a b10 não gravava a sessão no cofre. Entrar de novo resolve.
+- Stable intacto: mesmo hash do executável e mesmos arquivos de dados.
+- Os dados de teste "Pré-Engenharia", "Pré-Engenharia Pessoal", "Matemática", "Estudos livres" e "Minhas anotações
+  pessoais" ficaram no perfil da conta de teste.
+- Atenção: um instalador executado de dentro do app Claude (MSIX) grava em `Packages\Claude_*\LocalCache`, não na
+  instalação real. Use um terminal comum.
+
+Às 11:42, o passo 23 passou com a conta **conectada**: o usuário entrou de novo, a sessão ficou no cofre do Windows,
+o app abriu sem rede como "Offline", salvou e voltou a "Conectado" sozinho. Antes disso, o Auth do Supabase
+respondeu HTTP 526 por cerca de 1 h (era do servidor; o Atlas mostrou "servidor indisponível").
+
+Ainda pendentes: contas no Supabase real (TESTING §4e). O passo 24 (duas contas) do §4f foi **pulado por decisão do usuário**; por isso o Mini Atlas fica "aprovado no desktop, exceto duas contas", não "Validado".
+
+**Entregue**
+- Contas/segurança: ATL-064 (fila de revogação no cofre), ATL-065 (apagar dados da conta excluída, no próximo
+  início, só `profiles/<uuid>`), ATL-063 (sem `fs`, `asset://` vazio), ATL-010, ATL-056/066 (instância única),
+  CDX-001/002/003/005/006/007/008/009/011/013, CUR-001/002/003/005/010/011. Detalhes e testes em `BUGS.md`.
+- Importador: ATL-077 (IDs validados antes de gravar, sem importação parcial).
+- Mini Atlas: `src/features/mini-atlas/*`, `src/lib/dataEvents.ts`, `src/lib/contentNotes.ts`, fila compartilhada
+  (`noteSaveQueue.ts`: `subscribeFields`, `rebase`, conflito compartilhado, `maxWaitMs`), `ContentPage` (conflito),
+  `VisualEditor` (valor externo sem foco), `useDataChanged` nas páginas de listas, `App.tsx`, `AppShell.tsx`,
+  `TopBar.tsx`, `index.css`. Achados e corrigidos durante o RC: ATL-078, 079, 082.
+- Versão 0.6.0: `package.json`, `tauri.conf.json`, `Cargo.toml/.lock`, `appVersion.ts`, `versionLabel.ts`
+  (`0.6.0`), `channel.ts`, O que há de novo, notas da IATLAS e conhecimento (`features.ts`: Mini Atlas, sem
+  prometer nuvem).
+- `release.yml`: contas só com a variável de repositório `ATLAS_ACCOUNTS_ENABLED=true`; recusa chave secreta;
+  sem a variável, nenhuma `ATLAS_SUPABASE_*` pode chegar à build. `check:stable-bundle` mantido.
+- Docs: `docs/MINI_ATLAS.md` (novo), `docs/SHORTCUTS.md` (novo), `ARCHITECTURE.md`, `CHANGELOG.md`, `BUGS.md`,
+  `TESTING.md` (§3h, §4f, §5), `docs/ACCOUNTS_SECURITY.md`, `docs/SUPABASE_SETUP.md`.
+
+**Testes alterados de propósito (não enfraquecidos — revisar):**
+- `failure_midway_rolls_back_everything` (import): o ID inventado agora é recusado antes de gravar (nenhum
+  `ai_imports`). A reversão no meio da gravação passou a ser provada por uma falha provocada (gatilho SQL), com mais
+  asserções que antes.
+- `account.ui.test.tsx` (exclusão): a tela mudou ("Neste computador:", caixa `eraseLocal` marcada); a asserção
+  segue a tela nova e há um teste a mais para a caixa desmarcada.
+- `flow_tests.rs` cadastro com e-mail existente (CDX-002): o resultado esperado passou de erro "já existe" para
+  `confirm_email` neutro, para não revelar se a conta existe (é a correção de segurança pedida).
+
+**Resultados:** Vitest 644/644 (74 arquivos) · `tsc` sem erros · Rust Stable 173/173 · Rust devcenter 209/209 ·
+Clippy: só os 4 avisos preexistentes (o novo, em `flow_tests.rs`, foi corrigido) · build + `check:stable-bundle`
+OK · varredura de credenciais sem achados (`latest.json`/`sig.txt` na raiz seguem fora do índice). Cenário do
+Mini Atlas: passos 1–22 aprovados no modo navegador; **23 e 24 não executados** (TESTING §4f).
+
+**Não feito / riscos**
+- Supabase hospedado **não testado** nesta rodada: ATL-067 (exclusão) e ATL-068 (e-mail para quem não é da equipe)
+  continuam abertos. Não ligar `ATLAS_ACCOUNTS_ENABLED` antes do §4e.
+- Mini Atlas ainda não validado: passos 1–22 aprovados na b12 instalada; faltam o offline com a conta conectada e
+  as duas contas.
+- ATL-063 continua lógico (sem criptografia em repouso, decisão documentada). O apagamento de ATL-065 não é seguro
+  em SSD.
+- ATL-080 e ATL-081 (P3) pendentes.
+- O barramento recarrega listas depois de cada mutação confirmada (150 ms de coalescência): observar desempenho
+  com bancos grandes.
+
+**Próximos:** Codex e Cursor auditam ao mesmo tempo (prompts na nota da sessão
+`atlas-0.6.0-rc-auditoria-prompts.md`). Depois, o usuário decide commit/publicação.
+
+---
+
+## 2026-12-10 — Claude → Codex · 0.5.5 Exercícios e Estabilidade (Stable sem contas, NÃO publicada)
+
+**Pedido:** depois das auditorias pré-release da 0.6.0 (Codex: reprovado; Cursor: aprovado com ressalvas), o usuário
+escolheu o "caminho B": publicar no Stable só o que está pronto, com o nome **Atlas 0.5.5 — Exercícios e
+Estabilidade**, sem contas. As contas continuam no Atlas Test até as correções. Publicação só com aprovação expressa.
+
+**Estado:** `main` local sobre `224e6bf`, **sem commit**, sem tag, sem push. Versão pública `0.5.5`, instalador `0.5.12`.
+
+**O que entra no Stable 0.5.5**
+- Exercícios de vários conteúdos e Desempenho por conteúdo (implementados na 0.6.0).
+- ATL-071 (CDX-004): `keyring` com `windows-native` + gravação conferida por nova `Entry` (`secrets.rs`,
+  `account/session.rs`). Chaves antigas não existiam de fato: o usuário cadastra uma vez.
+- ATL-072 (CDX-010): `backup_into` com `VACUUM INTO`, nome único, `integrity_check`.
+- ATL-027: `restore_backup` removido (host e `invoke_handler`); a tela Backup explica a restauração com o Atlas
+  fechado. `looks_like_sqlite_file` fica com `#[allow(dead_code)]` para a restauração futura.
+- ATL-073 (CDX-012): `query_exercises` (lista e sessão) filtra por conteúdo usando `EXERCISE_COVERAGE_SQL`.
+- ATL-074 (CDX-016): `selectionLimitMessage` (> 40 conteúdos) bloqueia a cópia do prompt.
+- ATL-075 (CDX-017/CUR-004): `content_performance(conn, subject, days)` e `getContentPerformance(subject, days)`.
+- ATL-076 (CDX-015/018): rótulo "Exportar JSON (dados acadêmicos)" com o que fica de fora; cancelar não baixa.
+- Contas fora do Stable: `accountsVisible`/`useAccountsVisible` (Test sempre; Stable só com Supabase embutido),
+  `AccountsOnly` nas rotas `/conta/*` e `/settings/account`, aba e item de menu escondidos. O chip já se escondia.
+  Sem configuração o Rust abre o perfil local = pasta de sempre (`profile_dir(Local) = root`), sem mudança de esquema.
+- `release.yml`: o passo do Supabase da entrega anterior foi trocado por "Check no Supabase in Stable" (falha se
+  houver `ATLAS_SUPABASE_*` no ambiente) e as variáveis não são passadas ao build; novo passo `check:stable-bundle`
+  (CDX-019/CUR-008). As variáveis do repositório ficam guardadas para a versão com contas.
+
+**Testes:** Vitest 587/587 (66 arquivos) · `tsc` sem erros · build e `check:stable-bundle` OK · Rust Stable 156/156 ·
+Rust `--features devcenter` 190/190. Regressões novas, todas conferidas falhando sem a correção: `atl071_*`,
+`cdx010_*`, `cdx012_*`, `cdx017_*`, `BackupPage.test.tsx` (3), CDX-016 em `AiImportPanel.multiContent.test.tsx`
+e `exerciseSelection.test.ts`, `accountsVisibility.test.tsx` (3).
+
+**Riscos / para revisão (Codex)**
+- Atlas Test b11 tem semver `0.5.12` instalado sobre o `0.6.0` da b10 (o atualizador local compara o número da
+  build). Conferir se o NSIS aceita sem pedir desinstalação.
+- Não dá para validar o Stable sem contas no app real sem tocar na pasta de dados do Stable; a regra está coberta por
+  `accountsVisibility.test.tsx` e pelo passo do workflow. Conferir depois da publicação: sem "Minha conta".
+- O repositório `atlas-os` continua público (o updater do Stable lê os Releases dele). A separação em
+  `atlas-releases` precisa do repositório e de um token criados pelo usuário; não foi feita.
+- Pendentes da 0.6.0: lista no `BUGS.md`, seção 0.5.5.
+
+---
+
+## 2026-12-10 — Claude → Codex/Cursor · 0.6.0 no projeto Supabase central e preparação para o Stable (NÃO publicada)
+
+**Pedido:** configurar o projeto Supabase central do usuário (um só projeto, plano gratuito, todos os usuários nele,
+ninguém configura nada), validar as contas no Atlas Test e preparar a publicação da 0.6.0 no Stable. Google Drive fica para depois.
+**Estado:** nada commitado nem publicado. O usuário suspendeu a publicação até concluir uma auditoria independente
+(Codex e Cursor, só leitura) e aprovar expressamente a release. Pendente de decisão: tornar o repositório `atlas-os`
+privado e publicar os instaladores num repositório público separado (`atlas-releases`) — proposto, não implementado.
+
+**Decisões:**
+- Um projeto central para Stable e Test (antes: dois projetos). Documentado em `docs/SUPABASE_SETUP.md` §1.
+- Stable recebe a URL e a chave publishable embutidas pelo workflow Release, a partir das **variáveis** do
+  repositório `ATLAS_SUPABASE_URL` e `ATLAS_SUPABASE_PUBLISHABLE_KEY`. Novo passo "Check Supabase config" interrompe
+  o release se faltarem ou tiverem formato errado (nunca sai um Stable sem contas por esquecimento; nunca chave
+  secreta).
+- Migração SQL: `grant usage on schema public to authenticated` explícito, `revoke` também de `public`, função do
+  gatilho de `updated_at` sem `execute` para a API e `notify pgrst, 'reload schema'`. Motivo: o projeto real foi
+  criado com a concessão automática de acesso a novas tabelas **desligada** (e RLS automático ligado); sem o
+  `grant usage`, numa simulação PGlite com essas opções, 5 de 7 testes falham com "permission denied for schema
+  public".
+
+**Arquivos:** `supabase/migrations/20261209120000_atlas_accounts.sql`, `.github/workflows/release.yml`,
+`docs/SUPABASE_SETUP.md` (§1, §3, §6, §7), `BUGS.md` (ATL-069, ATL-070), `TESTING.md` (registro e pré-requisito §4e).
+
+**Testes:** Vitest 579/579 · Rust Stable 149/149 · devcenter 183/183 · build e `check:stable-bundle` OK · PGlite 7/7
+(e 7/7 numa cópia temporária, já removida, simulando as opções do projeto real).
+
+**Validação no projeto real (Atlas Test b10):** migração aplicada e conferida; configuração aceita; boas-vindas;
+cadastro e entrada com o e-mail do dono. Primeiro link de confirmação chegou como `otp_expired` (ATL-070).
+**Não validados:** isolamento entre contas, offline, recuperação, migração de dados, exclusão (ATL-067), sessão
+encerrada fora — §4e passos 8–14.
+
+**Riscos:** só membros da equipe do projeto recebem e-mail (SMTP padrão; ATL-068) — outras pessoas ainda não
+conseguem criar conta; projeto gratuito pausa após ~7 dias sem uso; no Stable, a tela de boas-vindas aparece uma
+vez para quem atualiza (dados continuam no modo local).
+
+**Para o Codex:** revisar a migração (privilégios mínimos), o passo novo do workflow e o fluxo de confirmação
+(ATL-070); tornar permanente o teste PGlite com a concessão automática desligada; executar §4e 8–14 no Atlas Test.
+
+---
+
+## 2026-12-09 — Claude → Codex · 0.6.0 Account & Authentication (sem commit)
+
+**Pedido:** contas opcionais com Supabase Auth (plano gratuito), dados separados por conta no mesmo PC, modo
+local preservado, migração só com confirmação, infraestrutura Supabase versionada, preparo para 0.6.1/0.6.2.
+Sem publicar no GitHub, sem distribuir ao Stable e sem configurar produção. Versão pública **0.6.0**,
+instalador **0.6.0**.
+
+**Decisões de arquitetura** (detalhes em `docs/ACCOUNTS.md`):
+- Auth inteiro no Rust (`src-tauri/src/account/`, `reqwest`/rustls, sem `supabase-js`); tokens nunca chegam ao
+  WebView; CSP inalterada. Refresh token no Gerenciador de Credenciais (`<identificador>.auth`); access token só em
+  memória; senha nunca guardada.
+- Perfil local = pasta de sempre (nada muda para quem atualiza); contas em `profiles/<uuid>/`; registro
+  `profiles/registry.json`. Todos os caminhos de dados passam por `profiles::active_dir` (banco, biblioteca,
+  diagnóstico, cofre). Chaves de IA por perfil (local mantém o serviço histórico). Rascunhos com prefixo por conta.
+- Troca de perfil = reinício do Atlas (após `flushPendingSaves`); uma conta conectada por canal.
+- Estados `none/checking/online/offline/expired`; rede nunca desconecta; recusa do servidor → expirado, dados
+  continuam abertos.
+- Recuperação de senha por link colado (modelos de e-mail não são editáveis no SMTP padrão de projetos novos);
+  link `verify` aceito só do host do projeto.
+- Configuração: embutida na compilação (`ATLAS_SUPABASE_URL`, `ATLAS_SUPABASE_PUBLISHABLE_KEY`) ou, só no Atlas
+  Test, `auth/supabase.json` via Minha conta. Chaves administrativas recusadas.
+- Exclusão via RPC `delete_my_account('EXCLUIR')` (SECURITY DEFINER, exige `amr` password ≤ 10 min).
+- Migração local → conta: só para conta vazia, backup `VACUUM INTO` + `integrity_check`, montagem em pasta
+  temporária, troca atômica com reversão; modo local intacto.
+
+**Arquivos novos:** `src-tauri/src/account/{mod,commands,config,client,error,session,profiles,migration,validate,flow_tests}.rs`;
+`src/features/account/*` (AccountProvider, AuthLayout, AuthPages, AccountSettingsPage, AccountUi, AccountChip,
+WelcomeGate, accountApi, accountErrors, profileSwitch, useSubmit + testes); `src/domain/accountValidation.ts`;
+`src/lib/profileStorage.ts`; `supabase/migrations/20261209120000_atlas_accounts.sql`;
+`supabase/tests/atlas_accounts.pglite.test.ts`; `docs/ACCOUNTS.md`, `docs/ACCOUNTS_SECURITY.md`,
+`docs/SUPABASE_SETUP.md`.
+**Alterados:** `lib.rs` (init + comandos), `build.rs` (recompila quando as variáveis do Supabase mudam),
+`db/mod.rs`, `commands/{phase40,pdf_extract_cmd,ai}.rs`, `security/secrets.rs`, `App.tsx` (rotas `/conta/*`,
+`settings/account`), `SettingsLayout.tsx`, `Sidebar.tsx`, `noteSaveQueue.ts`, `index.css`; versão em
+`package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `appVersion.ts`,
+`versionLabel.ts`, `version.consistency.test.ts`, `channel.ts` (rótulo do Test), `WhatsNewPage.tsx`,
+`releases.ts`, `docs/UPDATES.md`; docs `CHANGELOG`, `BUGS` (ATL-063–068), `TESTING` (§3g, §4e), `ROADMAP`,
+`ARCHITECTURE`, `docs/DATABASE.md`, `docs/DEVELOPER_EDITION.md`.
+**Banco:** nenhuma migração SQLite nova. Supabase: tabela `profiles` + RLS + `delete_my_account`.
+**Dependências:** só de desenvolvimento, `@electric-sql/pglite` 0.6.3 (Apache-2.0).
+
+**Testes (simulado × real):**
+- Vitest 579/579 (64 arquivos) · `tsc` limpo · `npm run build` e `check:stable-bundle` OK (com os exercícios).
+- Rust Stable 149/149 · `--features devcenter` 183/183 · Clippy sem avisos novos (4 preexistentes).
+- Atlas Test: b9 (só contas) e b10 (contas + exercícios) compiladas e publicadas na pasta local; **não
+  instaladas nem abertas** pelo Claude.
+- *Simulado:* 19 fluxos de conta contra servidor HTTP local que imita GoTrue/PostgREST; telas com `accountApi`
+  simulado. *Real:* SQL em Postgres (PGlite) com esquema `auth` imitado; migração local → conta em SQLite real.
+- **Não testado:** projeto Supabase hospedado (sem credenciais) e app real — roteiro `TESTING.md` §4e.
+
+**Riscos e pontos para revisão:** ATL-063–068 (`BUGS.md`); `config.rs` (validação de chave),
+`client.rs::parse_pasted_link`, `mod.rs::ensure_fresh`, `profiles.rs::other_profile_dirs`/`canonical_account_id`,
+`migration.rs::migrate`, SQL `delete_my_account`; tela de boas-vindas não pode aparecer no Stable sem
+configuração; o Stable 0.6.0 sem variáveis de ambiente deve se comportar como a 0.5.4.1.
+
+### Complemento de escopo — exercícios a partir de vários conteúdos (pedido do usuário, 2026-12-09)
+
+**Decisão:** ampliar o fluxo atlas-ai-v1 existente, sem segundo sistema. Associação N:N já existia
+(`exercises.content_id` = principal + `material_links` "practice", 0.5.2.6); a 0.6.0 só acrescenta a seleção de
+conteúdos **existentes** e a leitura do desempenho por conteúdo.
+- **Tela** (`AiImportPanel.tsx`, modo "Somente exercícios"): Semestre (quando o curso tem), Unidade opcional e a
+  etapa Conteúdos com três modos (específico / múltiplos com selecionar-desmarcar todos / todos), quantidade
+  "total da sessão" (padrão) ou "por conteúdo", prévia da distribuição e aviso para disciplina sem conteúdos.
+- **Domínio** (`src/domain/exerciseSelection.ts`): escopo ordenado por unidade e posição, refs `sel-N`,
+  distribuição equilibrada (diferença ≤ 1, máx. 200), bloco do prompt com trechos do material (orçamento de
+  6.000 caracteres), `applySelectionToRaw` (a seleção com IDs reais vem da tela; resposta gerada para outra
+  seleção é recusada).
+- **Contrato** (`atlasContract.ts`, `aiDestination.ts`, `atlasFormat.ts`, `atlasRefs.ts`): `destination.contents`
+  opcional; refs da seleção valem como refs de conteúdo. Pacotes antigos inalterados.
+- **Host** (`import_relations.rs`, `backup.rs`): `SelectedContent`, `validate_refs_with`, `check_selection`
+  (existe, fora da lixeira, da disciplina) na prévia e na aplicação, `bind_selection`; `contentId` ecoado pela IA
+  não fixa o destino quando a tela manda seleção.
+- **Desempenho** (`study.rs`): `EXERCISE_COVERAGE_SQL` (UNION principal + vínculos nos dois sentidos),
+  `content_performance`, `exercise_content_ids`, comandos `get_content_performance` e `list_exercise_contents`;
+  `stats.rs` "maior dificuldade" usa a mesma cobertura e ignora conteúdos da lixeira. Tela: Estatísticas ›
+  Desempenho por conteúdo; detalhe do exercício lista os conteúdos.
+- **Regras de domínio inalteradas** (`study.rs`, ATL-051): sessão de um conteúdo → esse conteúdo; avulso →
+  conteúdo principal. Exercício misto não rebaixa nem concede domínio aos outros conteúdos (decisão para revisão:
+  a alternativa seria rebaixar todos os conteúdos do exercício num erro avulso).
+- **IATLAS:** a IATLAS local não gera exercícios (não há gerador local); a geração é pela IA externa com o prompt.
+  O conhecimento do sistema (`features.ts`, `releases.ts`) descreve o recurso.
+- Testes: ver `TESTING.md` §3g (tabela por exigência) e roteiro §4e passos 16–22.
+- Ponto preexistente notado, **não alterado**: o importador ainda aceita `contentId` cru de cada exercício
+  vindo da IA como último recurso; um ID inexistente faz a importação falhar por chave estrangeira (mensagem
+  técnica). Candidato a correção separada.
+
+**Fora do commit:** `latest.json` e `sig.txt` da raiz. **Revisão seguinte:** Codex.
+
+---
+
 ## 2026-12-07 — Claude → Codex/Cursor · 0.5.4.1: importação com blocos de código (ATL-062)
 
 **Pedido do usuário:** o curso "Preparatório para engenharia" (JSON atlas-ai-v1 válido, gerado por IA) era

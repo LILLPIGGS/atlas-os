@@ -74,6 +74,8 @@ export function validateAtlasRefs(p: AtlasAiPayload): string | null {
     return r;
   };
   try {
+    // 0.6.0: conteúdos existentes escolhidos na tela também são referências de conteúdo válidas.
+    p.destination?.contents?.forEach((c, i) => contentRefs.add(addRef(c.ref, `destination.contents[${i}].ref`)));
     for (const [path, c] of allContents(p)) {
       if (c.ref !== undefined) contentRefs.add(addRef(c.ref, `${path}.ref`));
     }
@@ -121,8 +123,7 @@ export function validateAtlasRefs(p: AtlasAiPayload): string | null {
  */
 export function pruneDanglingRefs(p: AtlasAiPayload): AtlasAiPayload {
   const contentRefs = new Set(
-    allContents(p)
-      .map(([, c]) => c.ref)
+    [...allContents(p).map(([, c]) => c.ref), ...(p.destination?.contents ?? []).map((c) => c.ref)]
       .filter((r): r is string => typeof r === "string")
       .map((r) => r.trim()),
   );

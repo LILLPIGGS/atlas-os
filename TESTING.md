@@ -32,7 +32,7 @@ cd src-tauri; cargo fetch --locked
 **Node ≥ 25:** o `localStorage` nativo do Node conflita com o do jsdom. O `vite.config.ts` já desliga esse recurso nos
 workers de teste quando o Node é ≥ 25, então nenhuma variável de ambiente é necessária. O CI continua no Node 22.
 
-**Escopo do Vitest:** só os testes do projeto são coletados (hoje, 20 arquivos em `src/`). As pastas de worktrees de agentes
+**Escopo do Vitest:** só os testes do projeto são coletados (`src/` e, desde a 0.6.0, `supabase/tests/`). As pastas de worktrees de agentes
 (`.claude/`, `.cursor/`, `.codex/`, `.worktrees/`) são excluídas em `vite.config.ts`, porque contêm outra cópia do código
 (ATL-033). Para conferir o que será executado: `npx vitest list --filesOnly`. Ao criar testes fora de `src/`, confira se não
 caem nessas pastas.
@@ -172,6 +172,63 @@ dos testes abaixo falham; com a correção, todos passam.
 | Arquivo | Cobre |
 |---|---|
 | `src/domain/atlasPaste.test.ts` | JSON puro com ` ```python ` nas strings; o mesmo cercado por ` ```json `, por ` ``` ` sem linguagem e com texto da IA antes e depois; LaTeX com barra única continua reparado; texto que não é JSON recusado. Com a lógica antiga, 4 dos 6 falham |
+
+## 3g. Inventário — contas (0.6.0 Account & Authentication)
+
+**O que é simulado e o que é real.** Nenhum teste automatizado fala com um projeto Supabase hospedado.
+
+| Camada | Arquivo | Tipo | O que prova |
+|---|---|---|---|
+| Fluxos de conta (Rust) | `src-tauri/src/account/flow_tests.rs` (19 testes) | **Simulado**: servidor HTTP local que imita o Supabase Auth e o PostgREST (fora do ar, 503, conexão derrubada, atraso, RLS) | cadastro com e sem confirmação, e-mail existente, login certo/errado, senha nunca guardada, persistência e rotação da sessão, expiração, offline/servidor fora do ar sem desconectar, configuração ausente, recuperação por link e por endereço de redirecionamento, token forjado, saída, troca de usuário e cofre adulterado, cliques duplicados, nome/senha, exclusão, falha do cofre, boas-vindas, chaves administrativas recusadas |
+| Configuração, erros, cliente, sessão, perfis, validação (Rust) | `account/{config,error,client,session,profiles,validate}.rs` | Unitário | chaves administrativas recusadas, mapeamento de erros do servidor, links colados, UUID canônico, chaves de IA por perfil, registro corrompido |
+| Migração local → conta (Rust) | `account/migration.rs` | **Real** (SQLite em arquivos temporários) | cópia com reescrita de caminhos, origem intacta, recusa de duplicação, falha em cada etapa sem estrago, backup restaurável, origem corrompida recusada |
+| SQL do Supabase | `supabase/tests/atlas_accounts.pglite.test.ts` (7 testes) | **Postgres real (PGlite 0.6.3) com esquema `auth` simulado** | migração idempotente, perfil criado no cadastro e para contas antigas, RLS de leitura e escrita, privilégio por coluna, limite do nome, `anon` sem acesso, `delete_my_account` (anon, confirmação errada, sem login recente, exclusão só da própria conta, cascata) |
+| Telas (frontend) | `src/features/account/account.ui.test.tsx`, `accountErrors.test.ts`, `src/domain/accountValidation.test.ts`, `src/lib/profileStorage.test.ts` | jsdom com `accountApi` simulado | boas-vindas, não configurado, validação, erros, clique duplo, reinício, falha ao salvar antes de trocar, offline, cadastro, redefinição, Minha conta, agendamento da renovação, rascunhos por conta |
+
+Executar só esta área: `npx vitest run src/features/account src/domain/accountValidation src/lib/profileStorage supabase` e
+`cd src-tauri; cargo test --lib account`.
+
+**Exercícios a partir de vários conteúdos (0.6.0)** — todos com dados sintéticos; nenhum chama uma IA real.
+
+| Exigência | Teste |
+|---|---|
+| Seleção de um, de vários e de todos os conteúdos; selecionar/desmarcar todos | `src/domain/exerciseSelection.test.ts` (seleção) · `src/features/ai-hub/AiImportPanel.multiContent.test.tsx` (tela) |
+| Disciplina com várias unidades; ordem por unidade e posição; filtro por unidade | `exerciseSelection.test.ts` (escopo) · `AiImportPanel.multiContent.test.tsx` ("todos… ou só da unidade") |
+| Disciplina sem conteúdos | `exerciseSelection.test.ts` · `AiImportPanel.multiContent.test.tsx` (aviso e associação à disciplina) |
+| Distribuição (total da sessão × por conteúdo, equilíbrio, limites) | `exerciseSelection.test.ts` ("distribuição dos exercícios") · prompt em "prompt com vários conteúdos" |
+| Persistência das associações (principal + vínculos, sem duplicar exercício) | `commands::import_relations::tests::several_selected_contents_get_their_exercises_without_new_contents` |
+| Seleção inválida recusada antes de gravar (outra disciplina, inexistente, lixeira, repetida, ref fora da seleção); `contentId` ecoado não fixa o destino | `import_relations::tests::invalid_selections_are_refused_before_writing`, `selection_from_the_screen_wins_over_an_echoed_content_id` |
+| Compatibilidade com exercícios e pacotes antigos | `import_relations::tests::old_packages_without_selection_import_exactly_as_before`, `a_pinned_single_content_still_receives_everything_like_before`, `selection_in_the_package_works_without_the_screen_destination` · `study::tests::old_single_content_exercises_keep_the_same_performance` |
+| Desempenho sem contagem dupla; lixeira fora | `study::tests::multi_content_exercise_counts_once_for_each_of_its_contents`, `deleted_exercises_and_contents_are_left_out_of_performance` |
+| Regras de domínio (ATL-051) preservadas | `study::tests::multi_content_exercise_error_in_a_content_session_changes_only_that_content` |
+| Isolamento dos exercícios entre contas Atlas | `account::flow_tests::multi_content_exercises_are_isolated_between_accounts` |
+
+## 3h. Inventário — 0.6.0 Release Candidate final e Mini Atlas (2026-12-12)
+
+Todos com dados sintéticos; nenhum fala com o Supabase hospedado nem com uma IA real.
+
+| Área | Teste | O que prova |
+|---|---|---|
+| Revogação após saída offline (ATL-064) | `account::flow_tests::atl064_*` (2) | fila no cofre, `logout` quando a conexão volta, sem repetir; sessão expirada sai da fila |
+| Apagar dados da conta excluída (ATL-065) | `account::flow_tests::atl065_*`, `account.ui.test.tsx` | só quando pedido; pasta e chaves de IA do perfil; caixa marcada por padrão e desmarcável |
+| Troca de conta sem chamadas tardias (CDX-013) | `account::flow_tests::cdx013_*`, `account.ui.test.tsx` | `restart_required` até reiniciar; aviso na tela |
+| Link colado (CDX-001) | `account::flow_tests::cdx001_*` | tipo do link obrigatório e coerente |
+| WebView sem `fs` / `asset://` vazio (ATL-063) | `atl063_*` | capacidades e configuração do Tauri; arquivos sensíveis de todos os perfis |
+| Exportação (ATL-010) | `atl010_export_refuses_app_data_and_unknown_extensions` | recusa a pasta de dados e extensões desconhecidas |
+| Instância única (ATL-056) | `instance::tests::atl056_*` | segunda instância do mesmo canal recusada |
+| Migração para a conta (CDX-005/006/007, CUR-010) | `account::migration::tests` (inclui `interrupted_swap_is_recovered_on_the_next_start`, `cur010_*`) | diário, recuperação, trava, todas as tabelas do usuário |
+| Developer Center (CDX-008/009) | `devcenter::dbinspect::tests::cdx008_*`, `devcenter::tests::cdx009_*` | restauração e abertura só no perfil de teste certo |
+| Importador (ATL-077) | `import_relations_tests::rc060_*` (3) | IDs inventados recusados antes de gravar; sem importação parcial |
+| Telemetria (CDX-003) | `devcenter.test.ts` | rota sem query/hash |
+| Boas-vindas e aviso de dados locais (CUR-001/003/011) | `account.ui.test.tsx`, `LocalDataBanner.test.tsx` | ordem dos botões, rascunhos salvos antes do cadastro, aviso de registro |
+| Mini Atlas — estado e geometria | `src/features/mini-atlas/miniAtlasState.test.ts` (13) | limites, 8 bordas, tamanho mínimo, resolução menor, abas, fixação, serialização, **chave por perfil** |
+| Mini Atlas — janela e navegação | `src/features/mini-atlas/MiniAtlas.ui.test.tsx` (13) | botão e Ctrl+Shift+M (inclusive com foco num campo), não modal, fechar com falha de gravação, arrastar/redimensionar, minimizar/maximizar/fixar, abas preservam estado, navegação independente, criar anotação noutro curso, reabrir após reinício, outra conta não vê o estado, ações de seleção |
+| Mini Atlas — fórmulas | `formulaIndex.test.ts` (3) | LaTeX dos nós do editor, busca sem acento, filtro |
+| Barramento de mudanças | `src/lib/dataEvents.test.ts` (4) | só depois da confirmação, nunca em falha; coalescência; ouvintes removidos |
+| Fila compartilhada | `src/domain/noteSaveQueue.sync.test.ts` (8) | mesma fila nas duas telas, ordem, gravação periódica, flush ao fechar, erro e nova tentativa, `rebase` (eco, atualização, conflito sem perda) |
+| Duas telas da mesma anotação | `src/features/study/ContentPage.miniSync.test.tsx` (3) | edição ao vivo nos dois sentidos, título sem recarregar, conflito avisado nas duas e resolvido nas duas |
+| Enviar para anotação | `src/lib/contentNotes.test.ts` (4) | acrescenta no fim, depois do texto não salvo, destino inexistente, HTML escapado |
+| IA preenchida com a Central aberta (ATL-078) | `AiHubPage.prefill.test.tsx` (+1) | rascunho novo substitui o campo; nada enviado |
 
 ## 4. Validação manual no aplicativo (obrigatória para marcar "Validado")
 
@@ -325,6 +382,125 @@ servem de modelo).
 10. **Fórmula inválida:** `$\frac{1}{$` aparece em vermelho e o resto da tela funciona.
 11. **Código:** um bloco ``` com `R$ ${valor}` continua código.
 
+## 4e. Roteiro manual — contas (0.6.0, Atlas Test com projeto Supabase real)
+
+Pré-requisitos: projeto central configurado (`docs/SUPABASE_SETUP.md` §2–§6); dois e-mails de teste que
+sejam membros da equipe do projeto (ou SMTP próprio). Nunca use o Atlas Stable nem a pasta `com.atlas.pls`.
+
+1. **Atualização sem perda:** atualizar o Atlas Test da b8 para a build 0.6.0 (Configurações → Preferências →
+   Instalar build). Disciplinas, anotações, biblioteca e chaves de IA continuam lá, no modo local.
+2. **Sem configuração:** antes de configurar o projeto, Minha conta diz que a conta não está disponível e o resto
+   do Atlas funciona.
+3. **Configurar:** colar URL e chave publishable. Testar também uma chave `service_role`/`sb_secret_`: recusada.
+4. **Boas-vindas:** aparece uma vez; "Continuar localmente" leva ao Painel e não volta a aparecer.
+5. **Cadastro:** criar conta com o e-mail A. Senha fraca e e-mail inválido são barrados na tela. Chega o e-mail;
+   clicar no link; voltar ao Atlas e entrar. O Atlas reinicia na conta A **vazia**.
+6. **E-mail repetido:** tentar criar conta de novo com o e-mail A → "já existe uma conta".
+7. **Login errado:** senha errada → mensagem clara; o botão não envia duas vezes.
+8. **Isolamento:** na conta A, criar uma disciplina e salvar uma chave de IA. Sair → modo local sem essa
+   disciplina e com a chave antiga. Criar a conta B: nada da conta A aparece. Entrar de novo na A: tudo dela volta.
+9. **Offline:** com a conta A, desligar a rede: selo "sem conexão", estudar e anotar funcionam; a IATLAS local
+   responde. Religar: volta a "conectada" sozinho. Fechar e abrir o Atlas offline: abre direto na conta A.
+10. **Recuperação:** sair; "Esqueci a senha"; colar o link do e-mail **sem** clicar (ou o endereço da página aberta
+    depois do clique); definir senha nova; entrar com ela. A senha antiga não funciona mais.
+11. **Minha conta:** trocar o nome (aparece no selo), trocar a senha (pede a atual), copiar o ID.
+12. **Migração:** na conta B (vazia), Dados deste computador → copiar com a caixa marcada. Confere os totais; o
+    modo local continua com os mesmos dados; `backups\pre-migracao-*.db` existe. Tentar de novo: recusado.
+13. **Exclusão (ATL-067):** na conta B, excluir com a senha e `EXCLUIR`. O Atlas volta ao modo local; entrar com
+    B falha; no painel do Supabase o usuário B e a linha em `profiles` sumiram; a conta A continua.
+14. **Sessão encerrada fora:** com a conta A aberta, trocar a senha dela por outro caminho (recuperação em outra
+    instalação, ou "Send password recovery"/revogar sessões no painel). Na próxima verificação o Atlas mostra
+    "sessão expirada", os dados continuam abertos e "Entrar de novo" resolve.
+15. **Stable intacto:** o Atlas Stable instalado abre com os dados de sempre e sem tela de boas-vindas.
+
+**Exercícios de vários conteúdos** (não precisa de conta; use uma disciplina de teste com 2 unidades e 4+ conteúdos):
+
+16. Central de IA › Importar materiais › Somente exercícios. Com um curso que tem semestres, o campo Semestre
+    aparece e filtra as disciplinas.
+17. **Conteúdo específico:** gerar e importar como antes; os exercícios aparecem no conteúdo.
+18. **Selecionar múltiplos:** marcar 3 conteúdos, testar "Selecionar todos" e "Desmarcar todos"; quantidade 10 →
+    a prévia mostra 4/3/3. Copiar o prompt, gerar numa IA externa, colar e importar. Cada exercício aparece nas
+    páginas dos conteúdos que aborda; o detalhe do exercício lista esses conteúdos.
+19. **Todos os conteúdos:** da disciplina e depois só de uma unidade; conferir a lista e a distribuição. Trocar a
+    unidade depois de copiar o prompt e colar a resposta antiga → recusada com aviso.
+20. Responder exercícios (um certo, um errado, um que relaciona dois conteúdos) e abrir Estatísticas ›
+    Desempenho por conteúdo: o exercício misto conta em cada um dos seus conteúdos, uma vez; o total de
+    tentativas não aumenta.
+21. Disciplina sem conteúdos: aviso "Ainda não há conteúdos aqui" e importação associada à disciplina.
+22. Com duas contas (passo 8), os exercícios gerados na conta A não aparecem na conta B nem no modo local.
+
+Registre data, build, passou/falhou e prints em `HANDOFF.md`; atualize `BUGS.md` (ATL-063 a ATL-068).
+
+## 4f. Cenário obrigatório de aceitação — Mini Atlas (0.6.0)
+
+Executado em **2026-12-12 pelo Claude no modo navegador** (`npm run dev`, `http://localhost:3847`, backend
+`browserStore`, perfil local, janela emulada em 1400×900), não no aplicativo desktop. Dados sintéticos criados no
+próprio teste. Resultado por passo:
+
+| # | Passo | Resultado |
+|---|---|---|
+| 1–2 | Criar Pré-Engenharia e Pré-Engenharia Pessoal, disciplinas e conteúdos | **Passou** |
+| 3 | Abrir "Conceito de função, domínio e imagem" no principal | **Passou** |
+| 4 | Abrir o Mini Atlas (Ctrl+Shift+M) | **Passou** |
+| 5–6 | Navegar até Pré-Engenharia Pessoal e criar "Minhas anotações pessoais" pelo Mini | **Passou** (URL do principal inalterada) |
+| 7–9 | Escrever e continuar digitando; autosave | **Passou** ("Salvo às …"; texto conferido no armazenamento) |
+| 10–13 | Central de IA, voltar, Ferramentas › Gráficos, voltar | **Passou** (texto preservado) |
+| 14–16 | Fechar o Mini, abrir a anotação pelo principal | **Passou** (texto completo) |
+| 17–19 | Editar pelo principal, reabrir o Mini | **Passou** |
+| 20 | Mesma anotação nas duas interfaces, edições alternadas | **Passou** (sincronização ao vivo nos dois sentidos; armazenamento = os dois editores). Conflito com alteração externa coberto por `ContentPage.miniSync.test.tsx` |
+| 21–22 | Recarregar a página | **Passou** (dados e Mini restaurados: abas, caminho, tamanho) |
+| 23 | Repetir offline | **Não executado** no desktop. No modo navegador não há rede envolvida (o Mini não usa rede); o caso que importa, conta conectada sem internet, fica para a b12 |
+| 24 | Repetir com duas contas | **Não executado** (exige o Supabase e o desktop). Coberto só por testes automatizados (chave por perfil e banco por perfil) |
+
+Também conferidos no navegador: redimensionar pelo canto SO, fixar à direita (o principal encolhe),
+minimizar/restaurar/maximizar sem perder texto, aba Fórmulas com KaTeX, título renomeado aparecendo no Mini sem
+recarregar, "Anotar" (citação com a origem acrescentada no fim) e "Explicar com a IA" (pergunta preenchida e nada
+enviado, depois da correção ATL-078). Nenhum erro no console.
+
+**Repetido no aplicativo desktop — Atlas Test b12 instalado (Claude, 2026-12-12, 10:15–10:22).** Instalação real
+(fora da virtualização do app Claude, pelo terminal) por cima da **b11 (0.5.12)**, instalador com o SHA-256
+`bd2696eb…94ca8` conferido; cópia dos dados de teste em `%USERPROFILE%\AtlasBuilds\backups\com.atlas.pls.test-real-antes-b12-20261212-101455`.
+Perfil da conta de teste já existente (sessão **expirada**, ver abaixo), janela 1456×819 maximizada e depois
+restaurada. Dados sintéticos criados no teste. Conferência do salvamento lendo o banco do perfil em modo só leitura.
+
+| # | Passo | Resultado no desktop (b12) |
+|---|---|---|
+| — | Atualização b11 → b12 | **Passou**: abre na 0.6.0 build 12; os 3 cursos anteriores continuam lá |
+| 1–2 | Criar Pré-Engenharia e Pré-Engenharia Pessoal, disciplinas e conteúdos | **Passou** |
+| 3 | Abrir "Conceito de função, domínio e imagem" no principal | **Passou** |
+| 4 | Abrir o Mini Atlas (Ctrl+Shift+M) | **Passou** |
+| 5–6 | Navegar até Pré-Engenharia Pessoal e criar "Minhas anotações pessoais" pelo Mini | **Passou** (o principal continuou no outro conteúdo) |
+| 7–9 | Escrever e continuar digitando; autosave | **Passou** ("Salvo às 10:18:22"; o banco tem o texto) |
+| 10–13 | Central de IA, voltar, Ferramentas › Gráficos, voltar | **Passou** (texto preservado; abas novas no Mini) |
+| 14–16 | Digitar e fechar o Mini **logo em seguida**; abrir a anotação pela busca do principal | **Passou** (a última frase foi gravada ao fechar e aparece no principal) |
+| 17–19 | Editar pelo principal, reabrir o Mini pelo atalho | **Passou** (abas restauradas; texto novo no Mini) |
+| 20 | Mesma anotação nas duas interfaces, edições alternadas (Mini → principal → Mini) | **Passou** (ao vivo nos dois sentidos; banco igual aos dois editores) |
+| 21–22 | Fechar e abrir o aplicativo | **Passou** (Mini restaurado com 3 abas, caminho e texto) |
+| 23 | Repetir sem rede | **Parcial**: o app foi aberto **sem acesso à rede só para ele** (proxy inexistente em `HTTPS_PROXY`/`HTTP_PROXY` e no WebView2), sem mexer na rede do computador. Abriu, restaurou o Mini e salvou a edição feita sem rede. Como a sessão estava expirada, **não** foi o caso "conta conectada que perde a rede" |
+| 23 (conta conectada, 11:40–11:42) | Repetir sem rede com a conta **conectada** | **Passou**: o usuário entrou de novo (a sessão agora está no cofre, `com.atlas.pls.test.auth`). Reaberto sem rede só para o processo: abriu direto na conta, selo "Offline" (não "expirada"), Mini restaurado, edição salva no banco. Reaberto com rede: voltou a "Conectado" sozinho |
+| 24 | Repetir com duas contas | **Não executado: pulado por decisão do usuário** (2026-12-12). Coberto só por testes automatizados (chave do Mini e banco por perfil) |
+
+**Serviço de contas fora do ar (2026-12-12, ~10:30–11:36):** o primeiro login falhou com "servidor de contas
+indisponível". O `/auth/v1/*` do projeto Supabase respondia **HTTP 526** (Cloudflare), até para um e-mail
+fictício, enquanto o `/rest/v1/` respondia. A página de status do Supabase não mostrava incidente. Às 11:36 o
+`/auth/v1/health` voltou a responder 200 (GoTrue v2.197.0) e o login funcionou. O Atlas mapeou o erro corretamente
+(5xx → `server_unavailable`) e manteve os dados abertos.
+
+Também no desktop: arrastar o Mini pela barra e redimensionar pelo canto com o mouse real (**passou**). A posição e o
+tamanho voltaram iguais depois de reabrir o app. Nenhum erro visível.
+
+**Sessão expirada depois da atualização (esperado, não é bug novo):** o registro do perfil dizia "conectada", mas
+não havia sessão no Gerenciador de Credenciais (`cmdkey` só lista a chave de IA). A b10 gravava a sessão no
+armazenamento *mock* do `keyring` (ATL-071, corrigido na b11), que some ao fechar o app. Quem entrou na conta pela b10
+precisa entrar de novo uma vez; o Atlas mostra "Sessão expirada" e mantém os dados abertos, como projetado.
+
+**Para o Claude, Codex e Cursor:** um instalador executado de dentro do app Claude (sandbox MSIX) grava em
+`%LOCALAPPDATA%\Packages\Claude_*\LocalCache\…`, não na instalação real. Instale e abra o Atlas Test por um
+terminal comum.
+
+**Pendente para marcar o Mini Atlas como Validado:** passo 24 (duas contas) e o desempenho com abas abertas por
+muito tempo.
+
 ## 5. Resultados registrados
 
 | Data | Branch / base | Agente | Automatizado | App real |
@@ -338,6 +514,11 @@ servem de modelo).
 | 2026-12-03 | `main` local a partir de `0ee2c58` | Codex | Vitest 419/419 (46 arquivos) · Rust 81/81 · TypeScript, builds frontend e desktop debug e Cargo check aprovados · Clippy 4 avisos | 25 passos aprovados com os dados de teste e variantes abaixo, 1 bloqueado e 1 não executado |
 | 2026-12-04 | `main` local sobre `60109db` + alterações não commitadas (0.5.3) | Claude | Vitest 434/434 (47 arquivos) · Rust Stable 87/87 · Rust `--features devcenter` 121/121 · `tsc` sem erros · Clippy só os 4 avisos preexistentes nos dois canais · `check:stable-bundle` aprova o Stable e reprova uma build Test · builds desktop Atlas Test b1, b2 e b3 | **Aprovado com ressalvas** (detalhes abaixo): instalado ao lado do Stable aberto; atualização local b1 → b3, volta para b2 e retorno a b3 pelo app com dados preservados; 6 pacotes inválidos recusados na interface; Stable intacto |
 | 2026-12-06 | `main` local sobre `60109db` + alterações não commitadas (ATL-059/060) | Claude | Vitest 512/512 (56 arquivos) · Rust Stable 88/88 · Rust `--features devcenter` 122/122 · `tsc` sem erros · `check:stable-bundle` OK · Atlas Test b4 a b7 | **Parcial, aprovado**: §4d passos 1, 2, 4 e 5 na b5 (atualização local b3 → b4 → b5, dados preservados, Stable intacto); a b4 reprovou fórmula em bloco e alternativas (corrigidas na b5). Passos 3 e 6–11 não executados. Busca global com LaTeX cru nos títulos (b5) corrigida na b6; lista da busca coberta pelos cartões do Painel (ATL-061, b6) corrigida e conferida na b7 (busca no Painel: título renderizado, lista visível, clique abre o exercício) |
+| 2026-12-09 | `main` local sobre `224e6bf` + alterações não commitadas (0.6.0: contas + exercícios de vários conteúdos) | Claude | Vitest 579/579 (64 arquivos) · Rust Stable 149/149 · Rust `--features devcenter` 183/183 · `tsc` sem erros · build e `check:stable-bundle` OK · Clippy só os 4 avisos preexistentes · SQL do Supabase em PGlite 7/7 · Atlas Test b9 e b10 compiladas | **Não executado** (sem projeto Supabase real e sem abrir o app): roteiro §4e pendente |
+| 2026-12-10 | `main` local sobre `224e6bf` + 0.6.0 (migração com `grant usage` explícito, workflow com Supabase embutido) | Claude | Vitest 579/579 (64 arquivos) · Rust Stable 149/149 · Rust `--features devcenter` 183/183 · build e `check:stable-bundle` OK · SQL em PGlite 7/7, também simulando concessão automática desligada + RLS automático | **Parcial** no projeto Supabase real com o Atlas Test b10: migração aplicada e conferida (RLS, 2 políticas, privilégios de anon/authenticated); configuração salva e aceita; boas-vindas exibida; cadastro e entrada com o e-mail do dono (confirmação: ATL-070). Passos 8–14 do §4e não executados (o usuário vai conferir no Stable 0.6.0). ATL-069 achado na configuração |
+| 2026-12-10 | `main` local sobre `224e6bf` + 0.5.5 (Stable sem contas; correções ATL-027, 071–076) | Claude | Vitest 587/587 (66 arquivos) · `tsc` sem erros · Rust Stable 156/156 · Rust `--features devcenter` 190/190 · build e `check:stable-bundle` OK | **Não executado** no Stable; Atlas Test b11 gerado para conferência |
+| 2026-12-12 | `main` local sobre `224e6bf` + 0.6.0 RC final (contas, importador, Mini Atlas) | Claude | Vitest 644/644 (74 arquivos) · `tsc` sem erros · Rust Stable 173/173 · Rust `--features devcenter` 209/209 · Clippy só os 4 avisos preexistentes nos dois canais (`backup.rs` ×2, `documents.rs`, `integrity.rs`) · build e `check:stable-bundle` OK · varredura de credenciais sem achados | **Parcial**: cenário §4f, passos 1–22 no modo navegador (perfil local); 23 e 24 não executados; Supabase hospedado não testado (§4e pendente); Atlas Test b12 gerado |
+| 2026-12-12 | Atlas Test **b12 instalado** (atualização b11 → b12) | Claude | — | **Parcial, aprovado**: §4f passos 1–22 no desktop, mais arrastar e redimensionar com o mouse real; passo 23 sem rede com sessão expirada e depois com a conta conectada (aprovado: "Offline", salva, volta a "Conectado" sozinho); passo 24 não executado. Stable intacto (hash do executável e arquivos de dados iguais antes e depois) |
 | 2026-12-07 | `main` local sobre `dedd67b` (0.5.4.1, ATL-062) | Claude | Vitest 518/518 (57 arquivos) · Rust Stable 88/88 · `tsc` sem erros · build e `check:stable-bundle` OK · importação real (Rust, banco em memória) do pacote do usuário aceita | **Não executado** antes da publicação (o usuário pediu publicação direta no Stable); validar a importação no Stable 0.5.4.1 |
 
 ### Atlas 0.5.3 — Developer Edition (Claude, 2026-12-04)

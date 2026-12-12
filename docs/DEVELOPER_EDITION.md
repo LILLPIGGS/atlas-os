@@ -169,11 +169,12 @@ Na partida seguinte, o evento vira `installed` (build nova em execução) ou `in
 6. **Aprovação do usuário.** Só então: subir a versão do Stable, build oficial, tag e publicação (Cursor).
    Nenhum passo deste fluxo publica nada automaticamente.
 
-## 7. Arquitetura planejada (documentação, nada implementado)
+## 7. Arquitetura planejada (a 0.6.0 já foi implementada; o resto é só documentação)
 
-- **0.6.0 Identity (Supabase Free):** conta opcional. Login por OAuth 2.0 com PKCE no navegador do sistema e retorno
-  por loopback (`127.0.0.1` porta efêmera) ou deep link. Tokens no Gerenciador de Credenciais, nunca no SQLite ou
-  no localStorage. O Atlas continua funcionando sem conta.
+- **0.6.0 Account & Authentication — implementada** (ver [`ACCOUNTS.md`](ACCOUNTS.md)): conta opcional com
+  e-mail e senha no Supabase Auth, chamadas feitas no Rust, refresh token no Gerenciador de Credenciais, perfis
+  locais por conta. OAuth com provedores externos (PKCE + loopback) ficou para depois. No Atlas Test, o projeto
+  Supabase de desenvolvimento é configurado pela tela Minha conta ([`SUPABASE_SETUP.md`](SUPABASE_SETUP.md)).
 - **0.6.1 Sync:** SQLite continua a fonte da verdade (local-first). Sincronização por registros com `updated_at`,
   identificador de dispositivo e lápides para exclusões; conflitos resolvidos por campo, com histórico. Row Level
   Security no Supabase por usuário. Conteúdo acadêmico só sai do computador com opt-in explícito.

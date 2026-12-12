@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DATA, useDataChanged } from "@/lib/dataEvents";
 import { Link } from "react-router-dom";
 import { BookOpen, Plus, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
@@ -33,6 +34,11 @@ export function AcademicPage() {
     if (!selectedCourse && cs[0]?.id) setSelectedCourse(cs[0].id);
     setSubjects(await api.listSubjects(courseId));
   };
+
+  // 0.6.0 (Mini Atlas): mudança feita na outra interface (ou em outra tela) atualiza esta.
+  useDataChanged(DATA.academic, () => {
+    void refresh();
+  });
 
   useEffect(() => {
     void refresh();

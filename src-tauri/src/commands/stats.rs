@@ -287,14 +287,16 @@ pub fn get_stats(
 
         let mut hardest_contents = Vec::new();
         {
-            let mut sql = String::from(
+            // 0.6.0: exercícios com vários conteúdos contam para cada um deles, uma vez só.
+            let mut sql = format!(
                 "SELECT c.id, c.title, s.name, c.difficulty, c.mastery,
                         (SELECT COUNT(*) FROM exercise_attempts ea
-                         JOIN exercises e ON e.id = ea.exercise_id
-                         WHERE e.content_id = c.id AND ea.is_correct = 0) as wrongs
+                         JOIN ({}) cov ON cov.exercise_id = ea.exercise_id
+                         WHERE cov.content_id = c.id AND ea.is_correct = 0) as wrongs
                  FROM contents c
                  JOIN subjects s ON s.id = c.subject_id
-                 WHERE 1=1",
+                 WHERE c.deleted_at IS NULL",
+                super::study::EXERCISE_COVERAGE_SQL
             );
             if subject_id.is_some() {
                 sql.push_str(" AND c.subject_id = ?1");

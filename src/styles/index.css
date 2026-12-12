@@ -455,3 +455,62 @@ mark.atlas-doubt-mark.atlas-doubt-flash {
 .animate-fade-in {
   animation: fade-in 180ms ease-out;
 }
+
+/* 0.6.0 — indicador de carregamento das telas de conta. */
+@keyframes atlas-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.atlas-spin {
+  animation: atlas-spin 0.9s linear infinite;
+}
+/* Acessibilidade: quem pede menos movimento não vê animações decorativas. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-in {
+    animation: none;
+  }
+  .atlas-spin {
+    animation-duration: 2.4s;
+  }
+}
+
+/* ------------------------------------------------------------------ Mini Atlas (0.6.0)
+ * As páginas do Atlas usam breakpoints da tela (md:, lg:). Dentro da janela interna, o que vale é
+ * a largura da janela: abaixo de ~720 px as grades e colunas viram uma coluna só. */
+.mini-atlas-body {
+  container-type: inline-size;
+  container-name: mini;
+}
+@container mini (max-width: 720px) {
+  .mini-atlas-body [class*="md:grid-cols-"],
+  .mini-atlas-body [class*="lg:grid-cols-"],
+  .mini-atlas-body [class*="xl:grid-cols-"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .mini-atlas-body [class*="md:col-span-"],
+  .mini-atlas-body [class*="lg:col-span-"] {
+    grid-column: auto !important;
+  }
+  .mini-atlas-body [class*="md:flex-row"],
+  .mini-atlas-body [class*="lg:flex-row"] {
+    flex-direction: column !important;
+  }
+  .mini-atlas-body h1 {
+    font-size: 1.15rem !important;
+  }
+}
+@container mini (max-width: 420px) {
+  .mini-atlas-body .text-2xl {
+    font-size: 1.1rem !important;
+  }
+}
+.mini-atlas .mini-tab-label {
+  display: inline;
+}
+@media (max-width: 640px) {
+  .mini-atlas .mini-tab-label {
+    display: none;
+  }
+}

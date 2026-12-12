@@ -33,7 +33,6 @@ import { BackButton } from "@/components/BackButton";
 import { useToast } from "@/components/ui/Toast";
 import { htmlToMd } from "@/lib/mdBridge";
 import {
-  createNoteSaveQueue,
   localDraftStore,
   pickNoteFields,
   sameNoteFields,
@@ -41,7 +40,9 @@ import {
   type SaveState,
   type StoredDraft,
 } from "@/domain/noteSaveQueue";
-import { attachNoteSave } from "@/lib/pendingSaves";
+import { attachContentNotes } from "@/lib/contentNotes";
+import { DATA, useDataChanged } from "@/lib/dataEvents";
+import { NOTE_FIELDS, type NoteFields } from "@/domain/noteSaveQueue";
 
 type Tab = "notes" | "summary" | "formulas" | "examples";
 
@@ -64,6 +65,7 @@ export function ContentPage() {
   const [tab, setTab] = useState<Tab>((search.get("section") as Tab) || "notes");
   const [saveState, setSaveState] = useState<SaveState | null>(null);
   const [recoverDraft, setRecoverDraft] = useState<StoredDraft | null>(null);
+
   const [aiOpen, setAiOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
@@ -102,17 +104,19 @@ export function ContentPage() {
   const openQueue = (c: Content) => {
     if (queueRef.current?.contentId === c.id) return;
     const drafts = localDraftStore();
-    const { queue: q, reused, release } = attachNoteSave(c.id, c.title, () => createNoteSaveQueue({
-      contentId: c.id,
-      initial: pickNoteFields(c),
-      save: (contentId, fields) => api.saveContentNotes(contentId, fields),
-      drafts,
-    }));
+    // Mesma fila para o Atlas principal e o Mini Atlas (uma por conteúdo no processo).
+    const { queue: q, reused, release } = attachContentNotes(c);
     queueRef.current = q;
     setSaveState(q.state());
     const unsubscribe = q.subscribe(setSaveState);
+    // Mini Atlas: o mesmo conteúdo aberto nas duas interfaces usa esta mesma fila; a edição de uma
+    // aparece na outra na hora (o editor sem foco recebe o texto novo).
+    const unsubscribeFields = q.subscribeFields((f) =>
+      setContent((prev) => (prev && prev.id === q.contentId ? { ...prev, ...f } : prev)),
+    );
     detachQueue.current = () => {
       unsubscribe();
+      unsubscribeFields();
       release();
     };
     if (reused) {
@@ -143,6 +147,10 @@ export function ContentPage() {
         return;
       }
       openQueue(c);
+      const q = queueRef.current;
+      // Gravado por fora (importação, restauração…): sem edição pendente o texto é atualizado; com
+      // edição pendente a fila guarda a outra versão e o aviso aparece em todos os editores.
+      if (q && q.contentId === c.id) q.rebase(pickNoteFields(c));
       setContent(withLocalNotes(c));
       const [sub, nextUnit, all, doubts] = await Promise.all([
         api.getSubject(c.subjectId),
@@ -217,6 +225,11 @@ export function ContentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // 0.6.0 (Mini Atlas): título, domínio, unidade… alterados na outra interface recarregam esta.
+  useDataChanged(DATA.contentMeta, () => {
+    void load(() => routeId.current === id);
+  });
+
   // "Ir para o trecho" (Caderno de Dúvidas / volta da dúvida): rola até a marcação.
   const focusDoubtParam = search.get("doubt");
   useEffect(() => {
@@ -248,6 +261,16 @@ export function ContentPage() {
       toast.push("Não foi possível salvar as anotações", "error");
       throw e;
     }
+  };
+
+  /** 0.6.0: versão gravada por outro caminho enquanto havia edição pendente (nada é descartado). */
+  const conflict: NoteFields | null =
+    saveState?.conflict && queueRef.current?.contentId === content?.id ? queueRef.current?.conflict() ?? null : null;
+  const resolveConflict = (apply?: (q: NoteSaveQueue, other: NoteFields) => void) => {
+    const q = queueRef.current;
+    if (!q || !conflict) return;
+    apply?.(q, conflict);
+    q.resolveConflict();
   };
 
   const editNotes = (field: keyof Content, html: string) => {
@@ -495,6 +518,45 @@ export function ContentPage() {
         </div>
       </div>
 
+      {conflict && (
+        <div
+          role="alert"
+          className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+        >
+          <p>
+            Esta anotação foi alterada fora deste editor enquanto havia texto não salvo aqui. A sua versão foi mantida; a
+            outra não foi descartada.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              onClick={() =>
+                resolveConflict((q, other) => {
+                  // Junta: a outra versão vai para o fim de cada seção, depois de um separador.
+                  const merged: Partial<NoteFields> = {};
+                  for (const k of NOTE_FIELDS) {
+                    const theirs = other[k] ?? "";
+                    const mine = q.current()[k] ?? "";
+                    if (theirs && theirs !== mine) merged[k] = `${mine}<hr><p><em>Versão alterada fora deste editor:</em></p>${theirs}`;
+                  }
+                  q.update(merged);
+                })
+              }
+            >
+              Juntar as duas
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => resolveConflict((q, other) => q.update(other))}
+            >
+              Usar a outra versão
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => resolveConflict()}>
+              Manter só a minha
+            </Button>
+          </div>
+        </div>
+      )}
       {recoverDraft && (
         <div
           role="alert"

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { DATA, useDataChanged } from "@/lib/dataEvents";
 import { Link, useNavigate } from "react-router-dom";
+import { LocalDataBanner } from "@/features/account/LocalDataBanner";
 import {
   Bar,
   BarChart,
@@ -93,6 +95,11 @@ export function DashboardPage() {
       setLoading(false);
     }
   };
+
+  // 0.6.0 (Mini Atlas): mudança feita na outra interface (ou em outra tela) atualiza esta.
+  useDataChanged(DATA.academicOrStats, () => {
+    void load();
+  });
 
   useEffect(() => {
     void load();
@@ -483,6 +490,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-5">
+      <LocalDataBanner />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold tracking-tight">Painel</h1>

@@ -2,7 +2,7 @@ use crate::db::{db_path, new_id, now, with_db, DbState};
 use rusqlite::params;
 use serde_json::{json, Value};
 use std::fs;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub fn list_ai_conversations(
@@ -248,9 +248,7 @@ pub fn list_ai_errors(state: State<DbState>, limit: Option<i64>) -> Result<Value
 pub fn get_diagnostics(app: AppHandle, state: State<DbState>) -> Result<Value, String> {
     let path = db_path(&app)?;
     let db_size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    let library_dir = app
-        .path()
-        .app_data_dir()
+    let library_dir = crate::account::profiles::active_dir(&app)
         .map(|d| d.join("library"))
         .ok();
     let mut library_files = 0u64;

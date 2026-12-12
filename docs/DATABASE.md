@@ -3,8 +3,13 @@
 ## Localização
 
 - Arquivo: `atlas.db`
-- Diretório: `app_data_dir` do Tauri (`com.atlas.pls`)
-- Backups: `<app_data_dir>/backups/atlas-backup-YYYYMMDD-HHMMSS.db`
+- Diretório: a pasta do **perfil ativo** (`account::profiles::active_dir`, desde a 0.6.0):
+  - modo local (sem conta): `app_data_dir` do Tauri (`com.atlas.pls`), a pasta de sempre;
+  - conta Atlas: `<app_data_dir>/profiles/<uuid-da-conta>/`.
+- Backups: `<pasta do perfil>/backups/atlas-backup-YYYYMMDD-HHMMSS.db`
+- Cada perfil tem o próprio banco, com as mesmas migrações. O registro de perfis fica em
+  `<app_data_dir>/profiles/registry.json` (detalhes em [`ACCOUNTS.md`](ACCOUNTS.md)). Nenhuma migração SQLite
+  nova na 0.6.0; a única mudança de esquema é no Supabase (`supabase/migrations/`).
 
 ## Migrações
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DATA, useDataChanged } from "@/lib/dataEvents";
 import {
   Bar,
   BarChart,
@@ -13,6 +14,7 @@ import {
 import { BarChart3 } from "lucide-react";
 import { api } from "@/services/api";
 import type { StatsPayload } from "@/types/v2";
+import type { ContentPerformance } from "@/types/study";
 import type { Subject } from "@/types/models";
 import { MASTERY_LABELS } from "@/types/models";
 import { Field, Select } from "@/components/ui/Input";
@@ -40,8 +42,65 @@ function StatCard({ label, value, hint }: { label: string; value: string | numbe
   );
 }
 
+/**
+ * 0.6.0 — desempenho por conteúdo. Um exercício que aborda vários conteúdos conta uma vez em cada
+ * um deles (e nunca duas vezes no mesmo). Mostra só conteúdos com exercícios.
+ */
+export function ContentPerformanceSection({ rows }: { rows: ContentPerformance[] }) {
+  const withExercises = rows.filter((r) => r.exercises > 0);
+  if (!withExercises.length) return null;
+  const sorted = [...withExercises].sort(
+    (a, b) => Number(b.needsReview) - Number(a.needsReview) || b.wrong - a.wrong || a.title.localeCompare(b.title, "pt-BR"),
+  );
+  return (
+    <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
+      <h2 className="mb-1 text-sm font-semibold">Desempenho por conteúdo</h2>
+      <p className="mb-3 text-xs text-[var(--color-text-muted)]">
+        Exercícios que abordam vários conteúdos contam para cada um deles.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs text-[var(--color-text-faint)]">
+            <tr>
+              <th className="py-1 pr-2 font-medium">Conteúdo</th>
+              <th className="py-1 pr-2 font-medium">Exercícios</th>
+              <th className="py-1 pr-2 font-medium">Acertos</th>
+              <th className="py-1 pr-2 font-medium">Erros</th>
+              <th className="py-1 pr-2 font-medium">Domínio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => (
+              <tr key={r.contentId} className="border-t border-[var(--color-border-subtle)]">
+                <td className="py-1.5 pr-2">
+                  <Link to={`/study/${r.contentId}`} className="hover:text-[var(--color-accent)]">
+                    {r.title}
+                  </Link>
+                  <span className="ml-2 text-xs text-[var(--color-text-faint)]">{r.subjectName}</span>
+                  {r.needsReview && (
+                    <span className="ml-2 rounded bg-[var(--color-bg-soft)] px-1.5 py-0.5 text-[11px] text-[var(--color-warning)]">
+                      revisar
+                    </span>
+                  )}
+                </td>
+                <td className="py-1.5 pr-2">{r.exercises}</td>
+                <td className="py-1.5 pr-2">{r.correct}</td>
+                <td className="py-1.5 pr-2">{r.wrong}</td>
+                <td className="py-1.5 pr-2">
+                  <MasteryBadge mastery={r.mastery} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export function StatsPage() {
   const [stats, setStats] = useState<StatsPayload | null>(null);
+  const [performance, setPerformance] = useState<ContentPerformance[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState("");
   const [period, setPeriod] = useState("30");
@@ -59,12 +118,19 @@ export function StatsPage() {
       ]);
       setStats(s);
       setSubjects(subs);
+      // 0.6.0: desempenho por conteúdo (não derruba a página se falhar).
+      setPerformance(await api.getContentPerformance(subjectId || undefined, days).catch(() => []));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao carregar estatísticas");
     } finally {
       setLoading(false);
     }
   };
+
+  // 0.6.0 (Mini Atlas): mudança feita na outra interface (ou em outra tela) atualiza esta.
+  useDataChanged(DATA.stats, () => {
+    void load();
+  });
 
   useEffect(() => {
     void load();
@@ -262,6 +328,8 @@ export function StatsPage() {
               )}
             </section>
           </div>
+
+          <ContentPerformanceSection rows={performance} />
 
           <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] p-4">
             <h2 className="mb-3 text-sm font-semibold">Conteúdos com maior dificuldade</h2>

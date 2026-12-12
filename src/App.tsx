@@ -36,6 +36,21 @@ import { GraphBuilderPage } from "@/features/tools/GraphBuilderPage";
 import { CalculationsPage } from "@/features/tools/CalculationsPage";
 import { MindMapsPage } from "@/features/mindmaps/MindMapsPage";
 import { SemestersPage } from "@/features/academic/SemestersPage";
+import { AccountProvider } from "@/features/account/AccountProvider";
+import { AuthLayout } from "@/features/account/AuthLayout";
+import {
+  ConfirmEmailPage,
+  ForgotPasswordPage,
+  ResetPasswordPage,
+  SignInPage,
+  SignUpPage,
+  WelcomePage,
+} from "@/features/account/AuthPages";
+import { AccountSettingsPage } from "@/features/account/AccountSettingsPage";
+import { WelcomeGate } from "@/features/account/WelcomeGate";
+import { AccountsOnly } from "@/features/account/AccountsOnly";
+import { MiniAtlasProvider } from "@/features/mini-atlas/MiniAtlasContext";
+import { MiniAtlasHost } from "@/features/mini-atlas/MiniAtlasHost";
 
 /** Developer Center: só existe no Atlas Test (0.5.3); na build Stable vira `null` em tempo de compilação. */
 const DevCenterLayout =
@@ -45,9 +60,27 @@ export default function App() {
   return (
     <ThemeProvider>
       <ToastProvider>
+        <AccountProvider>
+        <MiniAtlasProvider>
         <HashRouter>
           <Routes>
-            <Route element={<AppShell />}>
+            {/* 0.6.0: telas de conta, fora do AppShell. */}
+            <Route path="conta" element={<AccountsOnly><AuthLayout /></AccountsOnly>}>
+              <Route index element={<Navigate to="entrar" replace />} />
+              <Route path="boas-vindas" element={<WelcomePage />} />
+              <Route path="entrar" element={<SignInPage />} />
+              <Route path="criar" element={<SignUpPage />} />
+              <Route path="confirmar" element={<ConfirmEmailPage />} />
+              <Route path="recuperar" element={<ForgotPasswordPage />} />
+              <Route path="redefinir" element={<ResetPasswordPage />} />
+            </Route>
+            <Route
+              element={
+                <WelcomeGate>
+                  <AppShell />
+                </WelcomeGate>
+              }
+            >
               <Route index element={<DashboardPage />} />
               <Route path="academic" element={<AcademicPage />} />
               <Route path="academic/subjects/:id" element={<SubjectDetailPage />} />
@@ -85,6 +118,7 @@ export default function App() {
 
               <Route path="settings" element={<SettingsLayout />}>
                 <Route index element={<SettingsPage />} />
+                <Route path="account" element={<AccountsOnly fallback="/settings"><AccountSettingsPage /></AccountsOnly>} />
                 <Route path="diagnostics" element={<DiagnosticsPanel />} />
                 <Route path="backup" element={<BackupPage />} />
                 <Route path="trash" element={<TrashPage />} />
@@ -122,6 +156,10 @@ export default function App() {
             </Route>
           </Routes>
         </HashRouter>
+        {/* 0.6.0: Mini Atlas — fora do roteador principal (navegação própria, mesmos dados). */}
+        <MiniAtlasHost />
+        </MiniAtlasProvider>
+        </AccountProvider>
       </ToastProvider>
     </ThemeProvider>
   );

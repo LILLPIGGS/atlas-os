@@ -1,6 +1,8 @@
+mod account;
 mod channel;
 mod commands;
 mod db;
+mod instance;
 #[cfg(feature = "devcenter")]
 mod devcenter;
 mod security;
@@ -84,6 +86,28 @@ pub fn run() {
             // 0.5.3: binário e configuração precisam combinar (o canal Test nunca abre os
             // dados do Stable, e a build oficial nunca assume o identificador do Test).
             channel::validate_identity(&app.config().identifier, channel::is_test_channel())?;
+            // ATL-056/066: uma janela por canal (antes de tocar no registro de perfis ou no banco).
+            let data_root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            match instance::acquire(&data_root, std::time::Duration::from_secs(8)) {
+                Ok(lock) => {
+                    app.manage(lock);
+                }
+                Err(instance::LockError::Busy) => {
+                    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                    let _ = app
+                        .dialog()
+                        .message(instance::BUSY_MESSAGE)
+                        .title("Atlas")
+                        .kind(MessageDialogKind::Info)
+                        .blocking_show();
+                    std::process::exit(0);
+                }
+                Err(instance::LockError::Io(e)) => {
+                    eprintln!("Atlas: trava de instância indisponível ({e}); seguindo sem ela.");
+                }
+            }
+            // 0.6.0: escolhe o perfil (local ou conta) desta execução antes de abrir o banco.
+            account::commands::init(app.handle())?;
             #[cfg(feature = "devcenter")]
             devcenter::before_academic_db_open(app.handle())?;
             let path = db_path(app.handle())?;
@@ -199,6 +223,8 @@ pub fn run() {
             commands::unlink_material,
             commands::list_related_materials,
             commands::get_content_neighbors,
+            commands::get_content_performance,
+            commands::list_exercise_contents,
             commands::log_update_check,
             commands::list_update_history,
             // backup / AI
@@ -206,10 +232,9 @@ pub fn run() {
             commands::export_csv,
             commands::export_markdown_notes,
             commands::create_backup,
-            commands::restore_backup,
             commands::get_data_path,
             commands::import_atlas_payload,
-            commands::save_text_file,
+            commands::save_text_file_as,
             // phase 40 — active learning
             commands::list_study_doubts,
             commands::create_study_doubt,
@@ -277,6 +302,27 @@ pub fn run() {
             commands::process_library_pdf_host,
             // canal (0.5.3)
             channel::get_channel_info,
+            // contas (0.6.0)
+            account::commands::account_status,
+            account::commands::account_refresh,
+            account::commands::account_check_connection,
+            account::commands::account_sign_up,
+            account::commands::account_sign_in,
+            account::commands::account_resend_confirmation,
+            account::commands::account_confirm_email,
+            account::commands::account_request_password_reset,
+            account::commands::account_verify_recovery,
+            account::commands::account_complete_password_reset,
+            account::commands::account_sign_out,
+            account::commands::account_update_name,
+            account::commands::account_change_password,
+            account::commands::account_delete,
+            account::commands::account_erase_deleted,
+            account::commands::account_finish_welcome,
+            account::commands::account_save_config,
+            account::commands::account_clear_config,
+            account::commands::account_local_data,
+            account::commands::account_migrate_local,
         ))
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas");

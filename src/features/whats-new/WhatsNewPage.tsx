@@ -6,6 +6,23 @@ const CURRENT = APP_VERSION;
 
 export const RELEASES = [
   {
+    version: "0.5.5",
+    title: "Mini Atlas",
+    items: [
+      "Mini Atlas: janela interna flutuante (botão no topo ou Ctrl+Shift+M) com anotações, Central de IA, ferramentas, fórmulas, biblioteca, pesquisa e exercícios, sem sair da tela em que você está",
+      "Mini Atlas: mova, redimensione pelas bordas e cantos, minimize, maximize ou fixe na lateral; as abas e a posição voltam como estavam",
+      "Uma anotação aberta no Atlas principal e no Mini Atlas é a mesma: o que você escreve aparece nas duas na hora e é salvo automaticamente",
+      "Selecione um trecho no Atlas principal para anotá-lo em outra anotação (com a origem), pedir explicação à IA (nada é enviado sozinho), pesquisar ou buscar fórmulas",
+      "Exercícios de vários conteúdos: escolha um, vários ou todos os conteúdos da disciplina ou unidade (até 40 por geração); a quantidade é o total da sessão, distribuída de forma equilibrada",
+      "Cada exercício mostra todos os conteúdos que aborda; o filtro por conteúdo e as sessões incluem os exercícios ligados a ele",
+      "Estatísticas ganham “Desempenho por conteúdo”, que segue o período escolhido",
+      "Chaves de IA guardadas de verdade no cofre do Windows. Se o Atlas pedir a chave de novo, cadastre-a uma vez",
+      "Backup mais seguro: inclui o que acabou de ser salvo e nunca sobrescreve outro backup do mesmo segundo",
+      "Restauração: o Atlas não substitui mais o banco aberto; a tela Backup explica como restaurar com o Atlas fechado",
+      "Exportar JSON diz o que não inclui; cancelar o diálogo de salvar não baixa nada",
+    ],
+  },
+  {
     version: "0.5.4.1",
     title: "Math & Formulas — correção",
     items: [

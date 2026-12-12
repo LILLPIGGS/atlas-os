@@ -33,10 +33,23 @@ O Atlas é um app **desktop offline-first** (Tauri 2). A UI em React conversa co
 
 ## Persistência
 
-- Banco: `atlas.db` em `app_data_dir` (fora do instalador).
+- Banco: `atlas.db` na pasta do perfil ativo (fora do instalador): `app_data_dir` no modo local ou
+  `app_data_dir/profiles/<uuid>/` com uma conta Atlas (0.6.0, [`docs/ACCOUNTS.md`](docs/ACCOUNTS.md)).
 - Migrações versionadas em `schema_migrations` + SQL em `src-tauri/src/migrations/`.
 - `PRAGMA foreign_keys=ON`, WAL habilitado.
 - Backups: cópia do arquivo `.db` em `backups/`.
+
+## Mini Atlas e barramento de mudanças (0.6.0)
+
+- O Mini Atlas ([`docs/MINI_ATLAS.md`](docs/MINI_ATLAS.md)) é uma janela interna na **mesma árvore React**, irmã do
+  `HashRouter`, com um `MemoryRouter` por aba que reaproveita as páginas reais. Mesmo `api`, mesmo banco, mesmas
+  regras.
+- `src/lib/dataEvents.ts`: `api` é embrulhado por `withDataEvents`, que emite um evento local depois de cada mutação
+  **confirmada**. As telas assinam com `useDataChanged(filtro, recarregar)`. Sem polling e sem rede.
+- Anotações: uma `NoteSaveQueue` por conteúdo compartilhada (`attachNoteSave`), com `subscribeFields` (edição ao vivo
+  entre telas), `rebase` (texto gravado por fora × edição pendente → conflito explícito) e `maxWaitMs` (gravação
+  periódica).
+- Estado da janela por perfil em `localStorage` (`profileKey("atlas.miniAtlas.v1")`).
 
 ## Modo navegador
 
@@ -83,6 +96,8 @@ Detalhes, limites e opções de evolução: [`docs/IATLAS.md`](docs/IATLAS.md).
 - Credenciais mascaradas em `list_settings`; excluídas de exportações acadêmicas.
 - Importação JSON validada (Zod no frontend + checagem Rust).
 - CSP configurada no `tauri.conf.json`.
+- Contas (0.6.0): Supabase Auth chamado só pelo Rust; tokens nunca chegam ao WebView; refresh token no
+  Gerenciador de Credenciais; RLS por usuário no Supabase ([`docs/ACCOUNTS_SECURITY.md`](docs/ACCOUNTS_SECURITY.md)).
 - Anotações tratadas como dados (sanitização de prompt injection).
 
 ## Robustez do host (Fase 0 de estabilização)

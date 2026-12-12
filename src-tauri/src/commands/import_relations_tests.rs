@@ -199,12 +199,31 @@ fn failure_midway_rolls_back_everything() {
     p["exercises"][1]["contentRef"] = Value::Null;
     p["exercises"][1]["contentId"] = json!("id-inventado");
     let dest = AiImportDestination { unit_id: Some("u1".into()), ..Default::default() };
-    let r = run(&c, p, AiImportDestination { subject_id: Some("quim".into()), ..dest });
+    let r = run(&c, p.clone(), AiImportDestination { subject_id: Some("quim".into()), ..dest.clone() });
     assert!(r.is_err(), "id inventado não pode ser aceito: {r:?}");
     // sem meia importação: os conteúdos e relações criados antes da falha foram desfeitos
     assert_eq!(count(&c, "SELECT COUNT(*) FROM contents"), 1);
     assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises"), 0);
     assert_eq!(count(&c, "SELECT COUNT(*) FROM material_links"), 0);
+    // Pré-release 0.6.0: o ID inventado agora é recusado ANTES de gravar (nem o registro em
+    // `ai_imports` é criado). Antes havia um registro 'failed' depois de uma escrita parcial
+    // desfeita; a reversão no meio da gravação segue coberta pela falha provocada abaixo.
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM ai_imports"), 0);
+
+    // Falha real no meio da gravação (o banco recusa o 2º exercício): tudo é desfeito.
+    p["exercises"][1]["contentId"] = Value::Null;
+    p["exercises"][1]["contentRef"] = json!("c-eneg");
+    c.execute_batch(
+        "CREATE TRIGGER falha_no_meio BEFORE INSERT ON exercises WHEN NEW.title = 'Q2'
+         BEGIN SELECT RAISE(ABORT, 'falha simulada no meio'); END;",
+    )
+    .unwrap();
+    let r = run(&c, p, AiImportDestination { subject_id: Some("quim".into()), ..dest });
+    assert!(r.unwrap_err().contains("falha simulada"));
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM contents"), 1);
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises"), 0);
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM material_links"), 0);
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM mind_maps"), 0);
     assert_eq!(count(&c, "SELECT COUNT(*) FROM ai_imports WHERE status = 'failed'"), 1);
 }
 
@@ -332,4 +351,287 @@ fn latex_survives_import_storage_and_reload_byte_for_byte() {
         c.query_row("SELECT front_md, back_md FROM flashcards", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
     assert_eq!(front, r"$\vec{F} = m\vec{a}$");
     assert_eq!(back, r"$220\,\Omega$");
+}
+
+// ---- 0.6.0: exercícios a partir de vários conteúdos existentes -------------
+
+fn seed_three(c: &Connection) {
+    c.execute_batch(
+        "INSERT INTO units (id, subject_id, name, position, created_at, updated_at) VALUES ('u2', 'quim', 'Soluções', 1, '1', '1');
+         INSERT INTO contents (id, subject_id, unit_id, title, position, created_at, updated_at)
+           VALUES ('cy', 'quim', 'u1', 'Polaridade', 1, '1', '1'),
+                  ('cz', 'quim', 'u2', 'Concentração', 0, '1', '1'),
+                  ('fx', 'fis', NULL, 'Cinemática', 0, '1', '1');",
+    )
+    .unwrap();
+}
+
+fn sel(r: &str, id: &str, title: &str) -> SelectedContent {
+    SelectedContent { reference: r.into(), content_id: id.into(), title: Some(title.into()) }
+}
+
+fn multi_dest(selection: Vec<SelectedContent>) -> AiImportDestination {
+    AiImportDestination {
+        course_id: Some("co".into()),
+        subject_id: Some("quim".into()),
+        placement: Some("existing_subject".into()),
+        contents: Some(selection),
+        ..Default::default()
+    }
+}
+
+fn three() -> Vec<SelectedContent> {
+    vec![sel("sel-1", "cx", "Ligações"), sel("sel-2", "cy", "Polaridade"), sel("sel-3", "cz", "Concentração")]
+}
+
+fn multi_pack() -> Value {
+    json!({
+        "format": "atlas-ai-v1", "version": 1,
+        "exercises": [
+            { "title": "E1", "stemMd": "?", "kind": "discursive", "contentRef": "sel-1" },
+            { "title": "E2", "stemMd": "?", "kind": "discursive", "contentRef": "sel-2" },
+            { "title": "E3", "stemMd": "?", "kind": "discursive", "contentRef": "sel-3" },
+            { "title": "Misto", "stemMd": "?", "kind": "discursive", "contentRef": "sel-1", "contentRefs": ["sel-1", "sel-3"] }
+        ]
+    })
+}
+
+fn contents_of_exercise(c: &Connection, title: &str) -> Vec<String> {
+    let id = id_by(c, "exercises", "title", title);
+    crate::commands::study::exercise_content_ids(c, &id).unwrap()
+}
+
+#[test]
+fn several_selected_contents_get_their_exercises_without_new_contents() {
+    let c = db();
+    seed_three(&c);
+    let before = count(&c, "SELECT COUNT(*) FROM contents");
+    run(&c, multi_pack(), multi_dest(three())).unwrap();
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM contents"), before, "nenhum conteúdo novo");
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises"), 4, "sem exercício duplicado");
+    assert_eq!(contents_of_exercise(&c, "E1"), vec!["cx"]);
+    assert_eq!(contents_of_exercise(&c, "E2"), vec!["cy"]);
+    assert_eq!(contents_of_exercise(&c, "E3"), vec!["cz"]);
+    assert_eq!(contents_of_exercise(&c, "Misto"), vec!["cx", "cz"], "principal + vinculado");
+    // Associação persistida: a página de cada conteúdo encontra o exercício misto.
+    let misto = id_by(&c, "exercises", "title", "Misto");
+    for content in ["cx", "cz"] {
+        let rel = related(&c, content);
+        assert!(rel["exerciseIds"].as_array().unwrap().iter().any(|e| e == misto.as_str()), "{content}");
+    }
+    assert!(!related(&c, "cy")["exerciseIds"].as_array().unwrap().iter().any(|e| e == misto.as_str()));
+}
+
+#[test]
+fn selection_from_the_screen_wins_over_an_echoed_content_id() {
+    let c = db();
+    seed_three(&c);
+    let mut pack = multi_pack();
+    pack["destination"] = json!({ "contentId": "cx", "contents": [{ "ref": "sel-1", "contentId": "fx" }] });
+    run(&c, pack, multi_dest(three())).unwrap();
+    assert_eq!(contents_of_exercise(&c, "E2"), vec!["cy"], "contentId ecoado não fixa tudo em cx");
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises WHERE content_id = 'fx'"), 0, "IDs do pacote ignorados");
+}
+
+#[test]
+fn invalid_selections_are_refused_before_writing() {
+    let c = db();
+    seed_three(&c);
+    let cases: Vec<(Vec<SelectedContent>, &str)> = vec![
+        (vec![sel("sel-1", "cx", "Ligações"), sel("sel-2", "fx", "Cinemática"), sel("sel-3", "cz", "C")], "não pertence"),
+        (vec![sel("sel-1", "cx", "L"), sel("sel-2", "nao-existe", "X"), sel("sel-3", "cz", "C")], "não existe"),
+        (vec![sel("sel-1", "cx", "L"), sel("sel-2", "cx", "L"), sel("sel-3", "cz", "C")], "duas vezes"),
+        (vec![sel("sel-1", "cx", "L"), sel("sel-1", "cy", "P"), sel("sel-3", "cz", "C")], "duplicada"),
+    ];
+    for (selection, msg) in cases {
+        for apply in [false, true] {
+            let err = import_atlas_payload_on(
+                &c,
+                &AiImportPayload {
+                    source: "claude".into(),
+                    prompt_template: Some("exercises_only".into()),
+                    payload: multi_pack(),
+                    apply,
+                    destination: Some(multi_dest(selection.clone())),
+                    merge_mode: Some("append".into()),
+                },
+            )
+            .unwrap_err();
+            assert!(err.contains(msg), "{msg}: {err}");
+        }
+    }
+    c.execute("UPDATE contents SET deleted_at = '2' WHERE id = 'cy'", []).unwrap();
+    assert!(run(&c, multi_pack(), multi_dest(three())).unwrap_err().contains("lixeira"));
+    // Referência fora da seleção.
+    let mut pack = multi_pack();
+    pack["exercises"][0]["contentRef"] = json!("sel-9");
+    c.execute("UPDATE contents SET deleted_at = NULL WHERE id = 'cy'", []).unwrap();
+    assert!(run(&c, pack, multi_dest(three())).unwrap_err().contains("sel-9"));
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises"), 0, "nada gravado");
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM material_links"), 0);
+}
+
+#[test]
+fn selection_in_the_package_works_without_the_screen_destination() {
+    // Chamadas antigas (sem destination.contents na chamada) leem a seleção do pacote.
+    let c = db();
+    seed_three(&c);
+    let mut pack = multi_pack();
+    pack["destination"] = json!({ "contents": [
+        { "ref": "sel-1", "contentId": "cx" }, { "ref": "sel-2", "contentId": "cy" }, { "ref": "sel-3", "contentId": "cz" } ] });
+    let dest = AiImportDestination { contents: None, ..multi_dest(vec![]) };
+    run(&c, pack, dest).unwrap();
+    assert_eq!(contents_of_exercise(&c, "Misto"), vec!["cx", "cz"]);
+}
+
+#[test]
+fn a_pinned_single_content_still_receives_everything_like_before() {
+    let c = db();
+    seed_three(&c);
+    let dest = AiImportDestination {
+        content_id: Some("cy".into()),
+        placement: Some("existing_content".into()),
+        ..multi_dest(three())
+    };
+    run(&c, multi_pack(), dest).unwrap();
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises WHERE content_id = 'cy'"), 4);
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM material_links"), 0, "sem vínculos extras");
+}
+
+#[test]
+fn old_packages_without_selection_import_exactly_as_before() {
+    let c = db();
+    seed_three(&c);
+    let pack = json!({ "format": "atlas-ai-v1", "version": 1,
+        "exercises": [ { "title": "Antigo", "stemMd": "?", "kind": "discursive", "contentTitle": "Polaridade" } ] });
+    run(&c, pack, AiImportDestination { contents: None, ..multi_dest(vec![]) }).unwrap();
+    assert_eq!(contents_of_exercise(&c, "Antigo"), vec!["cy"], "associação por nome, como antes");
+}
+
+/// Pré-release 0.6.0: ID real inventado pela IA (exercício, flashcard, tarefa, conteúdo ou destino)
+/// é recusado com mensagem clara antes de gravar — nem `ai_imports`, nem itens parciais.
+#[test]
+fn rc060_unknown_ids_from_the_ai_are_refused_before_writing() {
+    let c = db();
+    seed_three(&c);
+    let snapshot = |c: &Connection| {
+        [
+            "SELECT COUNT(*) FROM exercises",
+            "SELECT COUNT(*) FROM flashcards",
+            "SELECT COUNT(*) FROM tasks",
+            "SELECT COUNT(*) FROM contents",
+            "SELECT COUNT(*) FROM ai_imports",
+            "SELECT COUNT(*) FROM material_links",
+        ]
+        .map(|q| count(c, q))
+    };
+    let before = snapshot(&c);
+    let subject_dest = AiImportDestination { contents: None, ..multi_dest(vec![]) };
+    let cases = [
+        json!({ "format": "atlas-ai-v1", "version": 1,
+            "exercises": [ { "title": "Q1", "stemMd": "?", "kind": "discursive", "contentId": "inventado-1" } ] }),
+        json!({ "format": "atlas-ai-v1", "version": 1,
+            "exercises": [ { "title": "Ok", "stemMd": "?", "kind": "discursive" },
+                           { "title": "Q2", "stemMd": "?", "kind": "discursive", "subjectId": "nao-existe" } ] }),
+        json!({ "format": "atlas-ai-v1", "version": 1,
+            "flashcards": [ { "frontMd": "F", "backMd": "B", "contentId": "inventado-2" } ] }),
+        json!({ "format": "atlas-ai-v1", "version": 1,
+            "tasks": [ { "title": "T", "contentId": "inventado-3" } ] }),
+        json!({ "format": "atlas-ai-v1", "version": 1,
+            "contents": [ { "title": "Mescla", "contentId": "inventado-4", "notesMd": "x" } ] }),
+        json!({ "format": "atlas-ai-v1", "version": 1,
+            "exercises": [ { "title": "Q3", "stemMd": "?", "kind": "discursive", "contentId": 42 } ] }),
+    ];
+    for (i, payload) in cases.iter().enumerate() {
+        for apply in [false, true] {
+            let err = import_atlas_payload_on(
+                &c,
+                &AiImportPayload {
+                    source: "claude".into(),
+                    prompt_template: None,
+                    payload: payload.clone(),
+                    apply,
+                    destination: Some(subject_dest.clone()),
+                    merge_mode: None,
+                },
+            )
+            .unwrap_err();
+            assert!(err.contains("Nada foi importado"), "caso {i}: {err}");
+            assert!(!err.contains("FOREIGN KEY"), "caso {i}: mensagem técnica: {err}");
+        }
+        assert_eq!(snapshot(&c), before, "caso {i}: algo foi gravado");
+    }
+
+    // Item de outra disciplina e conteúdo na lixeira também são recusados.
+    let foreign = json!({ "format": "atlas-ai-v1", "version": 1,
+        "exercises": [ { "title": "Q4", "stemMd": "?", "kind": "discursive", "contentId": "fx" } ] });
+    assert!(run(&c, foreign, subject_dest.clone()).unwrap_err().contains("outra disciplina"));
+    c.execute("UPDATE contents SET deleted_at = '2' WHERE id = 'cz'", []).unwrap();
+    let trashed = json!({ "format": "atlas-ai-v1", "version": 1,
+        "exercises": [ { "title": "Q5", "stemMd": "?", "kind": "discursive", "contentId": "cz" } ] });
+    assert!(run(&c, trashed, subject_dest.clone()).unwrap_err().contains("lixeira"));
+    assert_eq!(snapshot(&c), before);
+
+    // IDs reais e campos vazios/nulos continuam aceitos (compatibilidade atlas-ai-v1).
+    let ok = json!({ "format": "atlas-ai-v1", "version": 1,
+        "exercises": [ { "title": "Real", "stemMd": "?", "kind": "discursive", "contentId": "cy" },
+                       { "title": "Vazio", "stemMd": "?", "kind": "discursive", "contentId": "", "subjectId": null } ] });
+    run(&c, ok, subject_dest).unwrap();
+    assert_eq!(contents_of_exercise(&c, "Real"), vec!["cy"]);
+}
+
+/// Destino ecoado pela IA (sem destino da tela) com IDs inexistentes ou incoerentes é recusado.
+#[test]
+fn rc060_destination_ids_must_exist_and_be_coherent() {
+    let c = db();
+    seed_three(&c);
+    let before = count(&c, "SELECT COUNT(*) FROM ai_imports");
+    let base = |dest: Value| json!({ "format": "atlas-ai-v1", "version": 1, "destination": dest,
+        "exercises": [ { "title": "Q", "stemMd": "?", "kind": "discursive" } ] });
+    for (dest, expect) in [
+        (json!({ "subjectId": "fantasma" }), "não existe"),
+        (json!({ "courseId": "co", "subjectId": "quim", "contentId": "fantasma" }), "não existe"),
+        (json!({ "courseId": "co", "subjectId": "fis", "contentId": "cx" }), "não é coerente"),
+        (json!({ "subjectId": "quim", "unitId": "u-fantasma" }), "não existe"),
+    ] {
+        let err = import_atlas_payload_on(
+            &c,
+            &AiImportPayload {
+                source: "gpt".into(),
+                prompt_template: None,
+                payload: base(dest.clone()),
+                apply: true,
+                destination: None,
+                merge_mode: None,
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains(expect), "{dest}: {err}");
+    }
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM ai_imports"), before);
+}
+
+/// Seleção `sel-N` vinda só do pacote: os conteúdos precisam ser da mesma disciplina, e os
+/// exercícios ficam na disciplina deles.
+#[test]
+fn rc060_package_selection_without_subject_uses_one_subject_only() {
+    let c = db();
+    seed_three(&c);
+    let mixed = {
+        let mut p = multi_pack();
+        p["destination"] = json!({ "contents": [
+            { "ref": "sel-1", "contentId": "cx" }, { "ref": "sel-2", "contentId": "fx" }, { "ref": "sel-3", "contentId": "cz" } ] });
+        p
+    };
+    let no_dest = AiImportDestination::default();
+    let err = run(&c, mixed, no_dest.clone()).unwrap_err();
+    assert!(err.contains("não pertence à disciplina"), "{err}");
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises"), 0);
+
+    let mut same = multi_pack();
+    same["destination"] = json!({ "contents": [
+        { "ref": "sel-1", "contentId": "cx" }, { "ref": "sel-2", "contentId": "cy" }, { "ref": "sel-3", "contentId": "cz" } ] });
+    run(&c, same, no_dest).unwrap();
+    assert_eq!(count(&c, "SELECT COUNT(*) FROM exercises WHERE subject_id <> 'quim'"), 0);
+    assert_eq!(contents_of_exercise(&c, "Misto"), vec!["cx", "cz"]);
 }

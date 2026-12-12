@@ -123,6 +123,8 @@ pub fn ensure_under_dir(base: &Path, candidate: &Path) -> Result<PathBuf, String
     Ok(acc)
 }
 
+// ATL-027: sem uso desde a remoção de `restore_backup`; mantido (com testes) para a restauração futura com o Atlas fechado.
+#[allow(dead_code)]
 pub fn looks_like_sqlite_file(path: &Path) -> Result<(), String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("Arquivo inacessível: {e}"))?;
     if !meta.is_file() {

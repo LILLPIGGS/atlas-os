@@ -56,10 +56,8 @@ pub(crate) struct IndexSummary {
 }
 
 fn library_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|d| d.join("library"))
-        .map_err(|e| e.to_string())
+    // 0.6.0: biblioteca do perfil ativo.
+    crate::account::profiles::active_dir(app).map(|d| d.join("library"))
 }
 
 fn normalize_windows_path(path: &str) -> String {

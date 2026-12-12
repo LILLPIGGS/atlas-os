@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DATA, useDataChanged } from "@/lib/dataEvents";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { api } from "@/services/api";
@@ -78,6 +79,11 @@ export function UnitDetailPage() {
       setFlashcardCount(0);
     }
   };
+
+  // 0.6.0 (Mini Atlas): mudança feita na outra interface (ou em outra tela) atualiza esta.
+  useDataChanged(DATA.academic, () => {
+    void load();
+  });
 
   useEffect(() => {
     void load();

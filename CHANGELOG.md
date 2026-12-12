@@ -1,5 +1,147 @@
 # Changelog
 
+## 0.5.5 — Mini Atlas (2026-12-12)
+
+**Publicada no Stable como 0.5.5** (tag `v0.5.5`, instalador `0.5.12` > `0.5.11` da 0.5.4.1), **sem contas**, por
+decisão do usuário: leva o Mini Atlas ao Atlas normal antes da validação do servidor de contas. Foi desenvolvida e
+testada como "0.6.0 RC" (Atlas Test b12, semver `0.6.0`, só no canal de testes); as **contas ficam para a 0.6.0**.
+Inclui a 0.5.5 guardada de 2026-12-10 (seção abaixo). As contas só entram na build oficial com
+`ATLAS_ACCOUNTS_ENABLED=true`, depois do roteiro `TESTING.md` §4e no Supabase hospedado. Validado no Atlas Test b12: cenário do Mini Atlas, passos 1–23 (o 24, de duas
+contas, foi pulado pelo usuário). O código de contas vai junto, mas desligado: sem Supabase embutido, o app não mostra
+Minha conta, o selo nem as telas de login.
+
+### Mini Atlas (novo — `docs/MINI_ATLAS.md`)
+- Janela interna, flutuante e não modal (botão no topo ou **Ctrl+Shift+M**). Move, redimensiona pelas 4 bordas e
+  4 cantos (mínimo de 360×320), minimiza, maximiza, restaura, fixa à esquerda ou à direita (o Atlas principal
+  encolhe) e volta a flutuar. Nunca sai inteira da tela.
+- Abas: Anotações, Central de IA, Ferramentas, Fórmulas, Biblioteca, Pesquisa, Exercícios. Cada aba tem navegação
+  própria (voltar/avançar), independente do Atlas principal. As 3 abas mais recentes ficam montadas e preservam o
+  que foi digitado.
+- Reaproveita as telas reais (anotações, Central de IA, ferramentas, biblioteca, exercícios); mesmo banco, mesmas
+  regras.
+- Anotações: criar em qualquer curso pelo seletor curso › semestre › disciplina › unidade. A mesma anotação
+  aberta no principal e no Mini usa uma fila de gravação só: o texto aparece nas duas na hora, com autosave (700 ms,
+  gravação periódica a cada 5 s digitando) e gravação antes de trocar de aba, minimizar, fechar ou trocar de conta.
+- Alteração externa com texto não salvo: aviso de conflito em todas as telas abertas ("Juntar as duas", "Usar a
+  outra versão", "Manter só a minha").
+- Barramento de mudanças local (`dataEvents`): títulos, listas, exercícios, biblioteca e estatísticas se atualizam
+  nas duas interfaces sem recarregar e sem polling.
+- Trecho selecionado no Atlas principal: Anotar em outra anotação (acrescenta no fim, com a origem), Explicar com a
+  IA (só preenche), Pesquisar, Fórmula, Abrir no Mini.
+- Fórmulas: índice dos conteúdos com busca sem acento por nome, disciplina, unidade e conteúdo; LaTeX renderizado
+  e "Copiar".
+- Estado da janela salvo por perfil (`profileKey`): outra conta nunca vê as abas da anterior.
+
+### Contas e segurança (Release Candidate)
+- ATL-063 (reduzido): WebView sem permissão `fs`, escopo `asset://` vazio; arquivos sensíveis de todos os perfis
+  listados; exportação de texto por diálogo nativo que recusa a pasta de dados (ATL-010).
+- ATL-064: sair sem internet põe a sessão numa fila de revogação no cofre; ela é encerrada no servidor quando a
+  conexão volta.
+- ATL-065: excluir a conta pode apagar os dados dela deste computador (opção marcada por padrão); contas já
+  excluídas ganham "Apagar dados deste computador…". Não é apagamento seguro (documentado).
+- ATL-056 / ATL-066: instância única por canal.
+- CDX-001: link colado precisa declarar o propósito certo. CDX-002: cadastro com e-mail existente não revela se a
+  conta existe. CDX-003: telemetria sem query/hash. CDX-005/006/007: migração para a conta com diário, recuperação
+  de troca interrompida e trava. CDX-008/009: Developer Center só restaura/abre o banco do próprio perfil de teste.
+  CDX-011: falha ao identificar o perfil mostra "Tentar de novo" (antes caía no modo local). CDX-013: depois de
+  trocar de conta, nada online até reiniciar.
+- CUR-001: com dados locais, "Continuar sem conta" é a opção principal + aviso no Painel de conta vazia. CUR-002:
+  mensagem de e-mail não autorizado sem caminho do repositório. CUR-003: rascunhos salvos antes do cadastro.
+  CUR-005/010: prévia da migração conta todas as tabelas do usuário. CUR-011: aviso de registro corrompido.
+- Release: interruptor explícito `ATLAS_ACCOUNTS_ENABLED`, recusa de chave secreta.
+
+### Importador atlas-ai-v1
+- ATL-077: IDs inventados pela IA (`contentId`, `unitId`, `subjectId`, refs `sel-N`) são validados **antes** de gravar;
+  qualquer ID desconhecido recusa o pacote inteiro (nada parcial). Pacotes antigos continuam aceitos.
+
+### Correções achadas durante o RC
+- ATL-078: "Explicar com a IA" com a Central já aberta não preenchia a pergunta.
+- ATL-079: o aviso de conflito aparecia só numa das telas da mesma anotação.
+- ATL-082: "Anotar" com a aba de envio já aberta mostrava o trecho anterior.
+
+## 0.5.5 (parte 1) — Exercícios e Estabilidade (2026-12-10) — publicada junto com o Mini Atlas na 0.5.5
+
+**Estado:** nunca publicada; todo o conteúdo abaixo faz parte da 0.6.0.
+Instalador `0.5.12` (> `0.5.11`). Compilada **sem Supabase**: as contas (seção 0.6.0 abaixo) continuam só no Atlas
+Test; no Atlas normal não aparecem Minha conta, chip de conta nem telas de login, e os dados ficam na pasta de
+sempre. Sem mudança no esquema do banco local.
+
+### Exercícios e estatísticas
+- Exercícios a partir de vários conteúdos e Desempenho por conteúdo (descritos na seção 0.6.0 abaixo, que ficou só
+  no Atlas Test; esta parte vai para o Stable na 0.5.5).
+- CDX-012: o filtro por conteúdo (lista de exercícios e sessões) usa a mesma cobertura das estatísticas — conteúdo
+  principal e vínculos em `material_links`.
+- CDX-016: "Todos os conteúdos" com mais de 40 conteúdos avisa e bloqueia a cópia do prompt (o importador já
+  recusava acima de 40).
+- CDX-017 / CUR-004: Desempenho por conteúdo segue o período escolhido na tela (antes, sempre o histórico todo).
+
+### Estabilidade e segurança
+- ATL-071 (CDX-004): o `keyring` sem o recurso `windows-native` usava o armazenamento *mock* (só em memória) — as
+  chaves de IA nunca chegavam ao Gerenciador de Credenciais e se perdiam ao fechar o Atlas. Agora a gravação é
+  conferida relendo de uma nova entrada; se o cofre não confirmar, usa o arquivo cifrado de reserva. Quem já tinha
+  chave cadastrada precisa cadastrá-la uma vez.
+- CDX-010: backup com `VACUUM INTO` sob o lock do banco (inclui o que está no WAL), nome único mesmo no mesmo
+  segundo e `integrity_check` do arquivo gerado.
+- ATL-027: o comando `restore_backup` (copiava sobre o banco aberto) foi removido; a tela Backup explica como
+  restaurar com o Atlas fechado.
+- CDX-015: "Exportar JSON completo" virou "Exportar JSON (dados acadêmicos)" e diz o que não inclui.
+- CDX-018: cancelar o diálogo de salvar não inicia mais um download.
+- CDX-019 / CUR-008: o fluxo de release roda `check:stable-bundle` e falha se houver variável de Supabase na build.
+
+## 0.6.0 — Account & Authentication (2026-12-09)
+
+**Estado (2026-12-10):** só no Atlas Test; não vai para o Stable na 0.5.5. Antes: implementada no `main` local, **sem commit**, aguardando revisão do Codex e validação no Atlas Test com
+um projeto Supabase real. Instalador `0.6.0` (> `0.5.11`). O Atlas Stable **não** recebe configuração de
+Supabase nesta entrega: sem ela, a 0.6.0 funciona exatamente no modo local. Arquitetura em
+[`docs/ACCOUNTS.md`](docs/ACCOUNTS.md); segurança em [`docs/ACCOUNTS_SECURITY.md`](docs/ACCOUNTS_SECURITY.md);
+configuração em [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
+
+### Conta Atlas (opcional)
+- Criar conta (nome, e-mail, senha), confirmar o e-mail (link ou código), entrar, sair, recuperar e redefinir a
+  senha colando o link do e-mail. Sessão renovada sozinha e lembrada entre aberturas.
+- Primeiro acesso com três caminhos: entrar, criar conta ou continuar localmente. Mostrado uma vez e só quando as
+  contas estão configuradas.
+- Configurações › **Minha conta**: nome, e-mail, iniciais, ID, estado da sessão e do e-mail, trocar nome e senha,
+  sair, excluir a conta (senha + `EXCLUIR`, autorizado no servidor). Selo da conta na barra lateral.
+- Três estados: modo local, conta conectada e conta sem internet. Falha de rede nunca desconecta nem apaga dados;
+  sessão recusada pelo servidor vira "expirada" sem fechar os dados locais.
+
+### Dados separados por conta
+- Cada conta tem a própria pasta no computador (banco, biblioteca, backups, histórico e memória da IATLAS,
+  preferências), as próprias chaves de IA e os próprios rascunhos. Trocar de conta reinicia o Atlas depois de
+  salvar as anotações pendentes.
+- **Os dados existentes continuam no modo local, na mesma pasta.** Copiar para uma conta é opcional, pede
+  confirmação, faz backup, confere a integridade e desfaz tudo se algo falhar; o modo local não é alterado.
+
+### Exercícios a partir de vários conteúdos
+- Central de IA › Importar materiais › **Somente exercícios**: Curso → Semestre (quando houver) → Disciplina →
+  Unidade (opcional) → Conteúdos, com três opções: **conteúdo específico** (como antes), **selecionar múltiplos**
+  (com "Selecionar todos" e "Desmarcar todos") e **todos os conteúdos** da disciplina ou da unidade.
+- A quantidade é o **total da sessão**, distribuída de forma equilibrada (prévia na tela); "por conteúdo" só quando
+  escolhido. O prompt atlas-ai-v1 lista os conteúdos com referências `sel-N` e trechos do material, pede a
+  dificuldade escolhida e permite exercícios que relacionam conteúdos.
+- Importação: a seleção da tela vai em `destination.contents` (IDs reais conferidos no host: existem, fora da
+  lixeira, da disciplina de destino). Cada exercício fica ligado ao conteúdo principal e aos demais por
+  `material_links` — o mesmo sistema de exercícios de antes, ampliado. Resposta gerada para outra seleção é
+  recusada. Pacotes antigos e o conteúdo único não mudam.
+- O detalhe do exercício mostra todos os conteúdos que ele aborda. Estatísticas › **Desempenho por conteúdo**
+  (exercícios, acertos, erros, domínio, "revisar"); exercícios com vários conteúdos contam uma vez em cada um, e
+  "Conteúdos com maior dificuldade" passou a usar a mesma contagem (e não lista mais conteúdos da lixeira).
+  Regras de domínio inalteradas.
+
+### Infraestrutura
+- Supabase Auth chamado só pelo Rust (sem `supabase-js`, CSP inalterada); refresh token no Gerenciador de
+  Credenciais; chaves administrativas recusadas.
+- Migração SQL versionada `supabase/migrations/20261209120000_atlas_accounts.sql`: tabela `profiles` com RLS por
+  usuário e função `delete_my_account`.
+- Nova dependência **só de desenvolvimento**: `@electric-sql/pglite` 0.6.3 (Postgres em WebAssembly para testar o
+  SQL). Nenhuma dependência nova de produção.
+
+### Limitações conhecidas
+- ATL-063 a ATL-068 (`BUGS.md`): isolamento lógico (não criptográfico) entre contas; saída offline não revoga a
+  sessão no servidor; pasta de conta excluída fica no disco; exclusão a validar no projeto hospedado; modelos de
+  e-mail fixos no SMTP padrão. Sem sincronização entre computadores (0.6.1).
+
 ## 0.5.4.1 — Math & Formulas, correção (2026-12-07)
 
 **Estado:** publicada no Atlas Stable como **0.5.4.1** (instalador `0.5.11`, tag `v0.5.4.1`) direto, a pedido do

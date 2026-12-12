@@ -216,7 +216,10 @@ export function VisualEditor({
     const next = mdToEditorHtml(value);
     const current = editor.getHTML();
     if (normalize(current) !== normalize(next) && value !== current) {
-      if (mdToEditorHtml(value) !== current && htmlToPlain(value) !== htmlToPlain(current)) {
+      // 0.6.0 (Mini Atlas): o editor SEM foco recebe qualquer mudança (inclusive só de formatação)
+      // feita no mesmo conteúdo pela outra interface. O editor com foco só é reescrito quando o
+      // texto mudou de fato — assim a digitação e o cursor não são atrapalhados.
+      if (!editor.isFocused || (mdToEditorHtml(value) !== current && htmlToPlain(value) !== htmlToPlain(current))) {
         editor.commands.setContent(next, { emitUpdate: false });
       }
     }

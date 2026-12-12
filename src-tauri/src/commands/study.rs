@@ -763,6 +763,124 @@ pub fn get_content_neighbors(state: State<DbState>, content_id: String) -> Resul
     with_db(&state, |conn| content_neighbors(conn, &content_id))
 }
 
+// ---------------------------------------------------------------------------
+// Desempenho por conteúdo (0.6.0 — exercícios com vários conteúdos)
+// ---------------------------------------------------------------------------
+
+/// Pares (exercício, conteúdo) que o exercício aborda: o conteúdo principal (`exercises.content_id`)
+/// e os vínculos em `material_links` nos dois sentidos. `UNION` remove pares repetidos, então uma
+/// tentativa conta **uma vez** para cada conteúdo do exercício — nunca duas vezes para o mesmo.
+pub(crate) const EXERCISE_COVERAGE_SQL: &str = "
+    SELECT e.id AS exercise_id, e.content_id AS content_id
+      FROM exercises e WHERE e.content_id IS NOT NULL AND e.deleted_at IS NULL
+    UNION
+    SELECT l.target_id, l.source_id FROM material_links l JOIN exercises e ON e.id = l.target_id
+     WHERE l.source_type = 'content' AND l.target_type = 'exercise' AND e.deleted_at IS NULL
+    UNION
+    SELECT l.source_id, l.target_id FROM material_links l JOIN exercises e ON e.id = l.source_id
+     WHERE l.source_type = 'exercise' AND l.target_type = 'content' AND e.deleted_at IS NULL";
+
+/// Todos os conteúdos de um exercício (principal primeiro).
+pub(crate) fn exercise_content_ids(conn: &Connection, exercise_id: &str) -> Result<Vec<String>, String> {
+    let sql = format!(
+        "SELECT cov.content_id FROM ({EXERCISE_COVERAGE_SQL}) cov
+           JOIN contents c ON c.id = cov.content_id AND c.deleted_at IS NULL
+           JOIN exercises e ON e.id = cov.exercise_id
+          WHERE cov.exercise_id = ?1
+          ORDER BY (cov.content_id = e.content_id) DESC, c.position, c.title"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![exercise_id], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentPerformance {
+    pub content_id: String,
+    pub title: String,
+    pub subject_name: String,
+    pub mastery: String,
+    /// Exercícios que abordam o conteúdo (principal ou vinculado).
+    pub exercises: i64,
+    pub attempts: i64,
+    pub correct: i64,
+    pub wrong: i64,
+    pub last_attempt_at: Option<String>,
+    /// Última tentativa errada ou conteúdo marcado "Precisa revisar".
+    pub needs_review: bool,
+}
+
+/// Desempenho por conteúdo, contando exercícios com vários conteúdos em cada um deles uma única vez.
+/// `days`: só tentativas dos últimos N dias (CDX-017/CUR-004 — segue o período da tela Estatísticas);
+/// `None` ou ≤ 0 = todo o histórico. A coluna de exercícios não depende do período.
+pub(crate) fn content_performance(
+    conn: &Connection,
+    subject_id: Option<&str>,
+    days: Option<i64>,
+) -> Result<Vec<ContentPerformance>, String> {
+    let sql = format!(
+        "WITH cov AS ({EXERCISE_COVERAGE_SQL}),
+              att AS (
+                SELECT cov.content_id, a.id, a.is_correct, a.created_at
+                  FROM exercise_attempts a JOIN cov ON cov.exercise_id = a.exercise_id
+                 WHERE ?2 IS NULL OR ?2 <= 0
+                    OR datetime(a.created_at) >= datetime('now', printf('-%d days', ?2))
+              )
+         SELECT c.id, c.title, s.name, c.mastery,
+                (SELECT COUNT(*) FROM cov WHERE cov.content_id = c.id),
+                (SELECT COUNT(*) FROM att WHERE att.content_id = c.id),
+                (SELECT COUNT(*) FROM att WHERE att.content_id = c.id AND att.is_correct = 1),
+                (SELECT COUNT(*) FROM att WHERE att.content_id = c.id AND att.is_correct = 0),
+                (SELECT MAX(created_at) FROM att WHERE att.content_id = c.id),
+                (SELECT att.is_correct FROM att WHERE att.content_id = c.id
+                  ORDER BY att.created_at DESC, att.id DESC LIMIT 1)
+           FROM contents c JOIN subjects s ON s.id = c.subject_id
+          WHERE c.deleted_at IS NULL AND (?1 IS NULL OR c.subject_id = ?1)
+          ORDER BY s.name, c.position, c.title"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![subject_id, days], |r| {
+            let mastery: String = r.get(3)?;
+            let last_correct: Option<i64> = r.get(9)?;
+            Ok(ContentPerformance {
+                content_id: r.get(0)?,
+                title: r.get(1)?,
+                subject_name: r.get(2)?,
+                needs_review: last_correct == Some(0) || mastery == "needs_review",
+                mastery,
+                exercises: r.get(4)?,
+                attempts: r.get(5)?,
+                correct: r.get(6)?,
+                wrong: r.get(7)?,
+                last_attempt_at: r.get(8)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn get_content_performance(
+    state: State<DbState>,
+    subject_id: Option<String>,
+    days: Option<i64>,
+) -> Result<Vec<ContentPerformance>, String> {
+    with_db(&state, |conn| content_performance(conn, subject_id.as_deref(), days))
+}
+
+#[tauri::command]
+pub fn list_exercise_contents(state: State<DbState>, exercise_id: String) -> Result<Vec<String>, String> {
+    with_db(&state, |conn| exercise_content_ids(conn, &exercise_id))
+}
+
 #[cfg(test)]
 #[path = "study_tests.rs"]
 mod tests;

@@ -192,6 +192,43 @@ pub fn export_markdown_notes(state: State<DbState>) -> Result<String, String> {
     })
 }
 
+/// Cópia de segurança consistente do banco aberto (CDX-010).
+///
+/// Antes: checkpoint, liberar o mutex e copiar o arquivo — gravações feitas entre o checkpoint e a cópia
+/// podiam faltar, e dois backups no mesmo segundo usavam o mesmo nome. Agora: `VACUUM INTO` (instantâneo
+/// transacional do SQLite) com o mutex segurado pelo chamador, nome sempre novo e `integrity_check` no
+/// arquivo gerado antes de anunciar sucesso.
+pub(crate) fn backup_into(conn: &rusqlite::Connection, backup_dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    fs::create_dir_all(backup_dir).map_err(|e| e.to_string())?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let mut dest = backup_dir.join(format!("atlas-backup-{stamp}.db"));
+    let mut n = 1;
+    while dest.exists() {
+        dest = backup_dir.join(format!("atlas-backup-{stamp}-{n}.db"));
+        n += 1;
+    }
+    conn.execute("VACUUM INTO ?1", params![dest.to_string_lossy()])
+        .map_err(|e| format!("Falha ao criar o backup: {e}"))?;
+    let verdict: Result<String, String> = (|| {
+        let check = rusqlite::Connection::open_with_flags(&dest, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| e.to_string())?;
+        check
+            .query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())
+    })();
+    match verdict {
+        Ok(v) if v == "ok" => Ok(dest),
+        Ok(v) => {
+            let _ = fs::remove_file(&dest);
+            Err(format!("O backup gerado não passou na verificação de integridade ({v})."))
+        }
+        Err(e) => {
+            let _ = fs::remove_file(&dest);
+            Err(format!("Não foi possível verificar o backup: {e}"))
+        }
+    }
+}
+
 #[tauri::command]
 pub fn create_backup(app: AppHandle, state: State<DbState>) -> Result<String, String> {
     let source = db_path(&app)?;
@@ -199,44 +236,19 @@ pub fn create_backup(app: AppHandle, state: State<DbState>) -> Result<String, St
         .parent()
         .ok_or_else(|| "Diretório de dados inválido".to_string())?
         .join("backups");
-    fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let dest = backup_dir.join(format!("atlas-backup-{stamp}.db"));
-
-    // Checkpoint WAL before copy
-    with_db(&state, |conn| {
-        conn.execute_batch("PRAGMA wal_checkpoint(FULL);")
-            .map_err(|e| e.to_string())
-    })?;
-
-    fs::copy(&source, &dest).map_err(|e| e.to_string())?;
+    let dest = with_db(&state, |conn| backup_into(conn, &backup_dir))?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
-#[tauri::command]
-pub fn restore_backup(app: AppHandle, state: State<DbState>, path: String) -> Result<(), String> {
-    let dest = db_path(&app)?;
-    let src = std::path::Path::new(&path);
-    crate::security::looks_like_sqlite_file(src)?;
-    // Close is not possible while held; copy over after checkpoint
-    with_db(&state, |conn| {
-        conn.execute_batch("PRAGMA wal_checkpoint(FULL);")
-            .map_err(|e| e.to_string())
-    })?;
-    // Cópia atômica aproximada: escreve em arquivo temporário e renomeia
-    let tmp = dest.with_extension("db.restore-tmp");
-    fs::copy(src, &tmp).map_err(|e| format!("Falha ao restaurar backup: {e}"))?;
-    fs::rename(&tmp, &dest).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("Falha ao aplicar backup restaurado: {e}")
-    })?;
-    Ok(())
-}
+// ATL-027: `restore_backup` (renomear um arquivo por cima do banco ainda aberto) foi removido. Nenhuma
+// tela o chamava; a restauração é feita com o Atlas fechado, como explica a tela Backup.
 
 #[tauri::command]
 pub fn get_data_path(app: AppHandle) -> Result<String, String> {
     Ok(db_path(&app)?.to_string_lossy().into_owned())
 }
+
+pub use super::import_relations::SelectedContent;
 
 #[derive(Debug, Deserialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -252,6 +264,9 @@ pub struct AiImportDestination {
     #[allow(dead_code)]
     pub content_title: Option<String>,
     pub placement: Option<String>,
+    /// 0.6.0: conteúdos existentes escolhidos para receber exercícios (referências `sel-N`).
+    #[serde(default)]
+    pub contents: Option<Vec<SelectedContent>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -271,25 +286,25 @@ fn resolve_import_destination(input: &AiImportPayload) -> AiImportDestination {
         if dest.course_id.is_none() {
             dest.course_id = payload_dest
                 .get("courseId")
-                .and_then(|v| v.as_str())
+                .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
                 .map(|s| s.to_string());
         }
         if dest.subject_id.is_none() {
             dest.subject_id = payload_dest
                 .get("subjectId")
-                .and_then(|v| v.as_str())
+                .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
                 .map(|s| s.to_string());
         }
         if dest.unit_id.is_none() {
             dest.unit_id = payload_dest
                 .get("unitId")
-                .and_then(|v| v.as_str())
+                .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
                 .map(|s| s.to_string());
         }
         if dest.content_id.is_none() {
             dest.content_id = payload_dest
                 .get("contentId")
-                .and_then(|v| v.as_str())
+                .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
                 .map(|s| s.to_string());
         }
         if dest.placement.is_none() {
@@ -328,9 +343,40 @@ pub(crate) fn import_atlas_payload_on(
     input: &AiImportPayload,
 ) -> Result<Value, String> {
     validate_atlas_format(&input.payload)?;
+    // 0.6.0: seleção de conteúdos existentes — a da tela tem prioridade sobre a do pacote.
+    let selection = match input.destination.as_ref().and_then(|d| d.contents.clone()) {
+        Some(s) if !s.is_empty() => s,
+        _ => super::import_relations::selection_from_payload(&input.payload)?,
+    };
     // 0.5.2.6: referências locais e relações — recusadas antes de gravar qualquer coisa.
-    super::import_relations::validate_refs(&input.payload)?;
-    let dest = resolve_import_destination(input);
+    super::import_relations::validate_refs_with(&input.payload, &selection)?;
+    let mut dest = resolve_import_destination(input);
+    // Seleção vinda da tela sem conteúdo único: um `contentId` ecoado pela IA no pacote não fixa
+    // o destino (senão todos os exercícios iriam para um só conteúdo).
+    let ui_content = input.destination.as_ref().and_then(|d| d.content_id.as_ref()).is_some();
+    let ui_selection = input.destination.as_ref().and_then(|d| d.contents.as_ref()).is_some_and(|c| !c.is_empty());
+    if ui_selection && !ui_content {
+        dest.content_id = None;
+    }
+    // Com um conteúdo de destino fixado, tudo vai para ele (como antes) e a seleção é ignorada.
+    let selection = if dest.content_id.is_some() { Vec::new() } else { selection };
+    // Seleção sem disciplina de destino (pacote colado fora da tela): a disciplina vem da seleção,
+    // e `check_selection` exige que todos os conteúdos sejam dela.
+    if dest.subject_id.is_none() && !selection.is_empty() {
+        dest.subject_id = super::import_relations::subject_of_selection(conn, &selection)?;
+    }
+    super::import_relations::check_selection(conn, &selection, dest.subject_id.as_deref())?;
+    // Todo ID real citado (destino e itens) precisa existir e ser coerente — antes de gravar.
+    super::import_relations::validate_existing_ids(
+        conn,
+        &input.payload,
+        super::import_relations::DestinationIds {
+            course_id: dest.course_id.as_deref(),
+            subject_id: dest.subject_id.as_deref(),
+            unit_id: dest.unit_id.as_deref(),
+            content_id: dest.content_id.as_deref(),
+        },
+    )?;
     let merge_mode = input
         .merge_mode
         .clone()
@@ -409,6 +455,12 @@ pub(crate) fn import_atlas_payload_on(
                     content_by_title.insert(title, cid.clone());
                 }
             }
+            super::import_relations::bind_selection(
+                conn,
+                &selection,
+                dest.subject_id.as_deref(),
+                &mut content_by_title,
+            )?;
 
             let pin_existing_course = dest.course_id.is_some()
                 && dest.placement.as_deref() != Some("new_course");
@@ -498,7 +550,7 @@ pub(crate) fn import_atlas_payload_on(
                         )?;
                         continue;
                     }
-                    if let Some(cid) = c.get("contentId").and_then(|v| v.as_str()) {
+                    if let Some(cid) = c.get("contentId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
                         if content_exists(conn, cid) {
                             merge_content_materials(
                                 conn,
@@ -564,8 +616,8 @@ pub(crate) fn import_atlas_payload_on(
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                         params![
                             eid,
-                            sid.as_deref().or_else(|| e.get("subjectId").and_then(|v| v.as_str())),
-                            cid.as_deref().or_else(|| e.get("contentId").and_then(|v| v.as_str())),
+                            sid.as_deref().or_else(|| e.get("subjectId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())),
+                            cid.as_deref().or_else(|| e.get("contentId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())),
                             e.get("title").and_then(|v| v.as_str()).unwrap_or("Exercício"),
                             e.get("stemMd").and_then(|v| v.as_str()).unwrap_or(""),
                             e.get("kind").and_then(|v| v.as_str()).unwrap_or("multiple_choice"),
@@ -607,10 +659,10 @@ pub(crate) fn import_atlas_payload_on(
                             t.get("priority").and_then(|v| v.as_i64()).unwrap_or(3),
                             dest.subject_id
                                 .as_deref()
-                                .or_else(|| t.get("subjectId").and_then(|v| v.as_str())),
+                                .or_else(|| t.get("subjectId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())),
                             dest.content_id
                                 .as_deref()
-                                .or_else(|| t.get("contentId").and_then(|v| v.as_str())),
+                                .or_else(|| t.get("contentId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())),
                             ts,
                             ts
                         ],
@@ -669,8 +721,8 @@ pub(crate) fn import_atlas_payload_on(
                                 back,
                                 fc.get("extraMd").and_then(|v| v.as_str()),
                                 fc.get("tags").and_then(|v| v.as_str()),
-                                sid.as_deref().or_else(|| fc.get("subjectId").and_then(|v| v.as_str())),
-                                cid.as_deref().or_else(|| fc.get("contentId").and_then(|v| v.as_str())),
+                                sid.as_deref().or_else(|| fc.get("subjectId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())),
+                                cid.as_deref().or_else(|| fc.get("contentId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())),
                                 ts
                             ],
                         )
@@ -1237,7 +1289,7 @@ fn import_into_existing_subject(
                 .clone()
                 .or_else(|| {
                     c.get("unitId")
-                        .and_then(|v| v.as_str())
+                        .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
                         .map(|s| s.to_string())
                 })
                 .or_else(|| {
@@ -1280,7 +1332,7 @@ fn import_subject(
         .and_then(|v| v.as_str())
         .unwrap_or("Disciplina");
 
-    let sid = if let Some(id) = s.get("subjectId").and_then(|v| v.as_str()) {
+    let sid = if let Some(id) = s.get("subjectId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
         id.to_string()
     } else if let Some(existing) = find_subject_by_name(conn, course_id, name) {
         existing
@@ -1366,7 +1418,7 @@ fn import_subject(
                 .clone()
                 .or_else(|| {
                     c.get("unitId")
-                        .and_then(|v| v.as_str())
+                        .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
                         .map(|s| s.to_string())
                 })
                 .or_else(|| {
@@ -1484,7 +1536,7 @@ fn resolve_subject_id_scoped(
     subject_by_name: &HashMap<String, String>,
     course_id: Option<&str>,
 ) -> Result<String, String> {
-    if let Some(id) = c.get("subjectId").and_then(|v| v.as_str()) {
+    if let Some(id) = c.get("subjectId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
         return Ok(id.to_string());
     }
     if let Some(name) = c.get("subjectName").and_then(|v| v.as_str()) {
@@ -1516,7 +1568,7 @@ fn resolve_unit_for_content(
     ts: &str,
     created: &mut Value,
 ) -> Result<Option<String>, String> {
-    if let Some(id) = c.get("unitId").and_then(|v| v.as_str()) {
+    if let Some(id) = c.get("unitId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
         return Ok(Some(id.to_string()));
     }
     if let Some(name) = c.get("unitName").and_then(|v| v.as_str()) {
@@ -1542,7 +1594,7 @@ fn resolve_named_subject_scoped(
     subject_by_name: &HashMap<String, String>,
     course_id: Option<&str>,
 ) -> Result<Option<String>, String> {
-    if let Some(id) = item.get("subjectId").and_then(|v| v.as_str()) {
+    if let Some(id) = item.get("subjectId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
         return Ok(Some(id.to_string()));
     }
     if let Some(name) = item.get("subjectName").and_then(|v| v.as_str()) {
@@ -1569,7 +1621,7 @@ fn resolve_named_content_scoped(
     content_by_title: &HashMap<String, String>,
     subject_id: Option<&str>,
 ) -> Result<Option<String>, String> {
-    if let Some(id) = item.get("contentId").and_then(|v| v.as_str()) {
+    if let Some(id) = item.get("contentId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
         return Ok(Some(id.to_string()));
     }
     if let Some(title) = item.get("contentTitle").and_then(|v| v.as_str()) {
@@ -1609,10 +1661,138 @@ fn resolve_content_title_scoped(
     .ok()
 }
 
-#[tauri::command]
-pub fn save_text_file(path: String, contents: String) -> Result<(), String> {
-    let mut file = fs::File::create(&path).map_err(|e| e.to_string())?;
-    file.write_all(contents.as_bytes())
-        .map_err(|e| e.to_string())?;
+/// Extensões que a exportação de texto pode gravar.
+const EXPORT_EXTENSIONS: &[&str] = &["json", "md", "csv", "txt"];
+
+/// ATL-010: grava uma exportação no caminho que o **próprio host** obteve do diálogo do sistema.
+/// Recusa extensões fora da lista e qualquer caminho dentro da pasta de dados do Atlas (bancos,
+/// registro de perfis, cofres de reserva e backups de qualquer perfil).
+pub(crate) fn write_export(data_root: &std::path::Path, path: &std::path::Path, contents: &str) -> Result<(), String> {
+    let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+    if !EXPORT_EXTENSIONS.contains(&ext.as_str()) {
+        return Err("Escolha um arquivo .json, .md, .csv ou .txt para exportar.".into());
+    }
+    let parent = path.parent().ok_or("Caminho de exportação inválido.")?;
+    let canon_parent = parent.canonicalize().map_err(|e| format!("Pasta de destino indisponível: {e}"))?;
+    let canon_root = data_root.canonicalize().unwrap_or_else(|_| data_root.to_path_buf());
+    if canon_parent.starts_with(&canon_root) {
+        return Err("Escolha uma pasta fora da pasta de dados do Atlas (por exemplo, Documentos).".into());
+    }
+    let target = canon_parent.join(path.file_name().ok_or("Caminho de exportação inválido.")?);
+    if fs::symlink_metadata(&target).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return Err("O arquivo escolhido é um atalho; escolha outro nome.".into());
+    }
+    let mut file = fs::File::create(&target).map_err(|e| e.to_string())?;
+    file.write_all(contents.as_bytes()).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Abre o diálogo "Salvar como" no host e grava o texto. A WebView não informa caminho nenhum
+/// (antes, `save_text_file` aceitava qualquer caminho vindo da interface). `Ok(None)` = cancelado.
+#[tauri::command]
+pub async fn save_text_file_as(
+    app: tauri::AppHandle,
+    default_name: String,
+    contents: String,
+    filter_name: String,
+    extension: String,
+) -> Result<Option<String>, String> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let ext = extension.trim_start_matches('.').to_ascii_lowercase();
+    if !EXPORT_EXTENSIONS.contains(&ext.as_str()) {
+        return Err("Tipo de arquivo de exportação não suportado.".into());
+    }
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let safe_name: String = default_name
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .take(120)
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_file_name(safe_name)
+            .add_filter(filter_name, &[ext.as_str()])
+            .blocking_save_file();
+        let Some(picked) = picked else { return Ok(None) };
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        write_export(&root, &path, &contents)?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::write_export;
+
+    /// ATL-010: a exportação não grava na pasta de dados do Atlas nem com extensão arbitrária.
+    #[test]
+    fn atl010_export_refuses_app_data_and_unknown_extensions() {
+        let base = std::env::temp_dir().join(format!("atlas-export-{}", uuid::Uuid::new_v4()));
+        let data = base.join("com.atlas.pls.test");
+        let profile = data.join("profiles").join("11111111-1111-4111-8111-111111111111");
+        let outside = base.join("Documentos");
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(data.join("atlas.db"), b"banco").unwrap();
+        for p in [data.join("atlas.db.json"), profile.join("x.json"), data.join("profiles").join("registry.json")] {
+            assert!(write_export(&data, &p, "{}").unwrap_err().contains("fora da pasta de dados"), "{}", p.display());
+        }
+        assert!(write_export(&data, &outside.join("atlas.db"), "x").unwrap_err().contains(".json"));
+        assert!(write_export(&data, &outside.join("script.exe"), "x").is_err());
+        assert_eq!(std::fs::read(data.join("atlas.db")).unwrap(), b"banco");
+        write_export(&data, &outside.join("export.JSON"), "{\"ok\":1}").unwrap();
+        assert_eq!(std::fs::read_to_string(outside.join("export.JSON")).unwrap(), "{\"ok\":1}");
+        let _ = std::fs::remove_dir_all(base);
+    }
+}
+
+#[cfg(test)]
+mod backup_tests {
+    use super::backup_into;
+    use rusqlite::Connection;
+
+    fn temp_dir() -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("atlas-backup-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// CDX-010: o backup contém as gravações confirmadas ainda no WAL, sem checkpoint manual.
+    #[test]
+    fn cdx010_backup_includes_committed_wal_writes() {
+        let dir = temp_dir();
+        let conn = Connection::open(dir.join("atlas.db")).unwrap();
+        conn.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE t(x INTEGER); INSERT INTO t VALUES (1),(2),(3);").unwrap();
+        let path = backup_into(&conn, &dir.join("backups")).unwrap();
+        let copy = Connection::open(&path).unwrap();
+        let n: i64 = copy.query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 3);
+        drop(copy);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// CDX-010: dois backups no mesmo segundo não se sobrescrevem.
+    #[test]
+    fn cdx010_two_backups_in_the_same_second_get_distinct_files() {
+        let dir = temp_dir();
+        let conn = Connection::open(dir.join("atlas.db")).unwrap();
+        conn.execute_batch("CREATE TABLE t(x INTEGER); INSERT INTO t VALUES (1);").unwrap();
+        let a = backup_into(&conn, &dir.join("backups")).unwrap();
+        conn.execute("INSERT INTO t VALUES (2)", []).unwrap();
+        let b = backup_into(&conn, &dir.join("backups")).unwrap();
+        assert_ne!(a, b);
+        let count = |p: &std::path::Path| -> i64 {
+            Connection::open(p).unwrap().query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(count(&a), 1);
+        assert_eq!(count(&b), 2);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

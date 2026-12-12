@@ -344,9 +344,14 @@ pub fn isolation_checks(app: &AppHandle) -> Vec<(String, bool, String)> {
         local_name.starts_with(TEST_IDENTIFIER),
         format!("%LOCALAPPDATA%\\{local_name}"),
     ));
-    let db_ok = crate::db::db_path(app)
-        .map(|p| p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().starts_with(TEST_IDENTIFIER)).unwrap_or(false))
-        .unwrap_or(false);
+    // CDX-009: numa conta o banco está em `profiles/<uuid>/`; vale a mesma guarda das escritas.
+    let db_ok = match (crate::db::db_path(app), data.as_ref()) {
+        (Ok(p), Some(base)) => p
+            .parent()
+            .map(|d| super::guard_test_db_dir(base, d, &app.config().identifier).is_ok())
+            .unwrap_or(false),
+        _ => false,
+    };
     v.push(("Banco acadêmico próprio".into(), db_ok, "atlas.db dentro da pasta do Atlas Test".into()));
     let svc = secrets_service(&id);
     v.push(("Cofre de chaves próprio".into(), svc != STABLE_SECRETS_SERVICE, svc));

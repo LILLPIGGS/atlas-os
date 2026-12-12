@@ -11,7 +11,14 @@
  *   confirmação. Se a gravação falhar ou o app for encerrado no meio, o texto pode ser recuperado.
  * - **Sem rejeição perdida.** A gravação agendada (debounce) trata o erro; `flush()` rejeita para quem
  *   precisa saber (navegação, fechamento).
+ * - **0.6.0 (Mini Atlas): vários editores, uma fila.** O Atlas principal e o Mini Atlas compartilham a
+ *   mesma fila do conteúdo (`attachNoteSave`); `subscribeFields` avisa cada editor das edições do outro.
+ * - **Alteração externa.** `rebase` aplica o texto gravado por outro caminho (importação, restauração)
+ *   quando não há edição pendente; com edição pendente, devolve `"conflict"` e NADA é descartado — a
+ *   versão local continua e quem chamou guarda a outra para o usuário decidir.
+ * - **Gravação periódica.** Digitando sem parar, a gravação acontece pelo menos a cada `maxWaitMs`.
  */
+import { profileKey } from "@/lib/profileStorage";
 
 export type NoteFields = {
   notesMd: string | null;
@@ -34,6 +41,8 @@ export type SaveState = {
   dirty: boolean;
   /** A última edição pendente foi gravada no armazenamento de recuperação. */
   hasRecovery: boolean;
+  /** 0.6.0: há uma versão gravada por fora esperando decisão (ver `conflict()`). */
+  conflict?: boolean;
 };
 
 export type StoredDraft = {
@@ -49,6 +58,8 @@ export interface NoteDraftStore {
   clear(contentId: string): void;
 }
 
+export type RebaseResult = "same" | "updated" | "conflict";
+
 export interface NoteSaveQueue {
   readonly contentId: string;
   /** Aplica uma edição (só os campos informados) e agenda a gravação. */
@@ -60,6 +71,16 @@ export interface NoteSaveQueue {
   isDirty(): boolean;
   state(): SaveState;
   subscribe(listener: (state: SaveState) => void): () => void;
+  /** Avisa quando o texto muda (edição de qualquer editor ligado à fila, ou `rebase`). */
+  subscribeFields(listener: (fields: NoteFields) => void): () => void;
+  /** Texto gravado por outro caminho: aplica se não houver edição pendente (ver o cabeçalho). */
+  rebase(server: NoteFields): RebaseResult;
+  /** Última versão confirmada pelo host (base das comparações de conflito). */
+  base(): NoteFields;
+  /** Versão gravada por fora que chegou com edição pendente (compartilhada por todos os editores). */
+  conflict(): NoteFields | null;
+  /** O usuário decidiu (juntar, usar a outra ou manter a sua): o aviso some em todos os editores. */
+  resolveConflict(): void;
   /** Cancela o agendamento (não descarta as edições nem o rascunho). */
   dispose(): void;
 }
@@ -69,6 +90,8 @@ type Options = {
   initial: NoteFields;
   save: (contentId: string, fields: NoteFields) => Promise<unknown>;
   delayMs?: number;
+  /** Digitação contínua: grava pelo menos a cada `maxWaitMs` (padrão 5 s). */
+  maxWaitMs?: number;
   drafts?: NoteDraftStore;
   now?: () => Date;
 };
@@ -94,8 +117,24 @@ function message(e: unknown): string {
 export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
   const { contentId, save, drafts } = opts;
   const delay = opts.delayMs ?? 700;
+  const maxWait = opts.maxWaitMs ?? 5000;
   const now = opts.now ?? (() => new Date());
   let fields: NoteFields = { ...opts.initial };
+  let base: NoteFields = { ...opts.initial };
+  let inflightSnapshot: NoteFields | null = null;
+  let firstPendingAt: number | null = null;
+  let conflictFields: NoteFields | null = null;
+  const fieldListeners = new Set<(f: NoteFields) => void>();
+  const emitFields = () => {
+    const snap = { ...fields };
+    for (const l of [...fieldListeners]) {
+      try {
+        l(snap);
+      } catch {
+        /* um editor com erro não impede os outros */
+      }
+    }
+  };
   let revision = 0;
   let savedRevision = 0;
   let inflight: Promise<void> | null = null;
@@ -128,14 +167,19 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
   const saveOnce = async () => {
     const snapRevision = revision;
     const snapshot = { ...fields };
+    inflightSnapshot = snapshot;
     emit({ status: "saving" });
     try {
       await save(contentId, snapshot);
     } catch (e) {
+      inflightSnapshot = null;
       emit({ status: "error", error: message(e) });
       throw e;
     }
+    inflightSnapshot = null;
+    base = snapshot;
     savedRevision = Math.max(savedRevision, snapRevision);
+    if (savedRevision >= revision) firstPendingAt = null;
     if (savedRevision >= revision) {
       try {
         drafts?.clear(contentId);
@@ -175,12 +219,18 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
       if (!changed) return;
       revision += 1;
       emit({ status: inflight ? "saving" : "pending", hasRecovery: writeDraft() });
+      emitFields();
       clearTimer();
+      const t = Date.now();
+      if (firstPendingAt === null) firstPendingAt = t;
+      // Digitação contínua: o debounce nunca passa do limite desde a primeira edição pendente.
+      const wait = Math.max(0, Math.min(delay, firstPendingAt + maxWait - t));
       timer = setTimeout(() => {
         timer = null;
+        firstPendingAt = null;
         // O erro já está no estado ("Não foi possível salvar"); o rascunho continua guardado.
         flush().catch(() => undefined);
-      }, delay);
+      }, wait);
     },
     flush,
     current: () => ({ ...fields }),
@@ -189,6 +239,35 @@ export function createNoteSaveQueue(opts: Options): NoteSaveQueue {
     subscribe(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
+    },
+    subscribeFields(listener) {
+      fieldListeners.add(listener);
+      return () => { fieldListeners.delete(listener); };
+    },
+    rebase(server) {
+      // Eco da própria gravação (lida enquanto gravava, ou já confirmada): nada a fazer.
+      if (sameNoteFields(server, base) || sameNoteFields(server, fields)) return "same";
+      if (inflightSnapshot && sameNoteFields(server, inflightSnapshot)) return "same";
+      const dirty = savedRevision < revision || inflight !== null;
+      if (dirty) {
+        // A versão local continua e será gravada; a outra fica guardada na fila até o usuário
+        // decidir — todos os editores ligados a esta fila mostram o aviso (nada se perde).
+        base = { ...server };
+        conflictFields = { ...server };
+        emit({ conflict: true });
+        return "conflict";
+      }
+      fields = { ...server };
+      base = { ...server };
+      emitFields();
+      return "updated";
+    },
+    base: () => ({ ...base }),
+    conflict: () => (conflictFields ? { ...conflictFields } : null),
+    resolveConflict() {
+      if (!conflictFields) return;
+      conflictFields = null;
+      emit({ conflict: false });
     },
     dispose: clearTimer,
   };
@@ -203,7 +282,8 @@ export function localDraftStore(storage?: Pick<Storage, "getItem" | "setItem" | 
       storage = null;
     }
   }
-  const key = (id: string) => `atlas.noteDraft.${id}`;
+  // 0.6.0: rascunhos separados por perfil (o modo local mantém a chave antiga).
+  const key = (id: string) => profileKey(`atlas.noteDraft.${id}`);
   return {
     read(contentId) {
       try {

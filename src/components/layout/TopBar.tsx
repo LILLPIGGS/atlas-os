@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { MiniAtlasButton } from "@/features/mini-atlas/MiniAtlasHost";
 import { useNavigate } from "react-router-dom";
 import { Moon, Search, Sun } from "lucide-react";
 import { useTheme } from "@/app/ThemeProvider";
@@ -113,6 +114,7 @@ export function TopBar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
+        <MiniAtlasButton />
         {TestBuildBadge && (
           <Suspense fallback={null}>
             <TestBuildBadge />

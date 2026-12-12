@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ToastProvider } from "@/components/ui/Toast";
 import { iatlasDraftState } from "@/domain/doubtActions";
 
@@ -136,5 +136,40 @@ describe("Perguntar ao IATLAS — mensagem preenchida", () => {
     )) as HTMLTextAreaElement;
     await waitFor(() => expect(api.listAiMessages).toHaveBeenCalledWith("old"));
     expect(box.value).toBe("");
+  });
+});
+
+/** 0.6.0 (Mini Atlas): a aba da Central de IA fica montada; um novo "Explicar com a IA" chega por
+ *  navegação com a página já aberta e precisa preencher o campo (sem enviar). */
+describe("Explicar com a IA com a Central já aberta", () => {
+  let go: ReturnType<typeof useNavigate> | null = null;
+  function Nav() {
+    go = useNavigate();
+    return null;
+  }
+
+  it("um rascunho novo substitui o campo; nada é enviado", async () => {
+    render(
+      <MemoryRouter initialEntries={["/ai"]}>
+        <ToastProvider>
+          <Nav />
+          <Routes>
+            <Route path="/ai" element={<AiHubPage />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    const first = (await screen.findByPlaceholderText(/Pergunte sobre seus materiais/i)) as HTMLTextAreaElement;
+    expect(first.value).toBe("");
+    await act(async () => {
+      go!("/ai", { state: draft });
+    });
+    await waitFor(() =>
+      expect((screen.getByPlaceholderText(/Pergunte sobre seus materiais/i) as HTMLTextAreaElement).value).toBe(
+        "Estou com dúvida sobre tendência periódica. Você pode me explicar esse conceito de forma didática?",
+      ),
+    );
+    expect(orchestrator.runAssistantTurn).not.toHaveBeenCalled();
+    expect(api.appendAiMessage).not.toHaveBeenCalled();
   });
 });

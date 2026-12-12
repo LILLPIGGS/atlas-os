@@ -19,6 +19,8 @@ import {
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/appVersion";
 import { BUILD_INFO, buildLabel, TEST_EDITION_LABEL } from "@/lib/channel";
+import { AccountChip } from "@/features/account/AccountChip";
+import { useAccountsVisible } from "@/features/account/AccountProvider";
 
 type NavItem = { to: string; label: string; end?: boolean };
 type NavGroup = {
@@ -104,6 +106,7 @@ const GROUPS: NavGroup[] = [
     icon: Settings,
     children: [
       { to: "/settings", label: "Preferências", end: true },
+      { to: "/settings/account", label: "Minha conta" },
       { to: "/settings/diagnostics", label: "Diagnóstico / IA" },
       { to: "/settings/backup", label: "Backup" },
       { to: "/settings/trash", label: "Lixeira" },
@@ -131,6 +134,7 @@ export function Sidebar({
   onToggle: () => void;
 }) {
   const location = useLocation();
+  const accounts = useAccountsVisible();
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const g of GROUPS) {
@@ -241,7 +245,7 @@ export function Sidebar({
               </button>
               {expanded && (
                 <div className="ml-3 space-y-0.5 border-l border-[var(--color-border-subtle)] pl-2">
-                  {group.children.map((child) => (
+                  {group.children.filter((child) => accounts || child.to !== "/settings/account").map((child) => (
                     <NavLink
                       key={child.to}
                       to={child.to}
@@ -264,6 +268,8 @@ export function Sidebar({
           );
         })}
       </nav>
+
+      <AccountChip collapsed={collapsed} />
 
       {!collapsed && (
         <div className="border-t border-[var(--color-border-subtle)] px-3 py-2 text-[10px] text-[var(--color-text-faint)]">

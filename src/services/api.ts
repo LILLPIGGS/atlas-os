@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "@/lib/utils";
 import { timedInvoke } from "@/lib/ipcTelemetry";
+import { withDataEvents } from "@/lib/dataEvents";
 import { browserApi } from "@/services/db/browserStore";
 import { browserV40 } from "@/services/db/browserV40";
 import { browserAi } from "@/services/db/browserAi";
@@ -49,7 +50,11 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return timedInvoke(cmd, () => invoke<T>(cmd, args));
 }
 
-export const api = {
+/**
+ * 0.6.0 (Mini Atlas): toda mutação confirmada é anunciada em `dataEvents`, para que o Atlas
+ * principal e o Mini Atlas — que compartilham este mesmo `api` — se atualizem sozinhos.
+ */
+export const api = withDataEvents({
   listCourses: (includeArchived?: boolean) =>
     isTauri()
       ? call<Course[]>("list_courses", { includeArchived })
@@ -418,10 +423,11 @@ export const api = {
     isTauri()
       ? call<unknown>("import_atlas_payload", { input })
       : browserApi.importAtlasPayload(input),
-  saveTextFile: (path: string, contents: string) =>
+  /** ATL-010: diálogo "Salvar como" e gravação no host. Devolve o caminho salvo ou `null` (cancelado). */
+  saveTextFileAs: (defaultName: string, contents: string, filterName: string, extension: string) =>
     isTauri()
-      ? call<void>("save_text_file", { path, contents })
-      : Promise.resolve(undefined),
+      ? call<string | null>("save_text_file_as", { defaultName, contents, filterName, extension })
+      : Promise.resolve(null),
 
   getSetting: (key: string) =>
     isTauri() ? call<string | null>("get_setting", { key }) : browserApi.getSetting(key),
@@ -546,6 +552,15 @@ export const api = {
     call<import("@/types/study").SessionSummary>("get_study_session_summary", { sessionId }),
   getStudySession: (sessionId: string) =>
     call<import("@/types/study").SessionDetail>("get_study_session", { sessionId }),
+  // ---- 0.6.0: exercícios com vários conteúdos ----
+  /** Desempenho por conteúdo; exercícios com vários conteúdos contam uma vez em cada um. */
+  getContentPerformance: (subjectId?: string, days?: number) =>
+    isTauri()
+      ? call<import("@/types/study").ContentPerformance[]>("get_content_performance", { subjectId, days })
+      : Promise.resolve([] as import("@/types/study").ContentPerformance[]),
+  /** Todos os conteúdos de um exercício (principal primeiro). */
+  listExerciseContents: (exerciseId: string) =>
+    isTauri() ? call<string[]>("list_exercise_contents", { exerciseId }) : Promise.resolve([] as string[]),
   listRelatedMaterials: (contentId: string) =>
     isTauri()
       ? call<import("@/types/study").RelatedMaterials>("list_related_materials", { contentId })
@@ -977,7 +992,7 @@ export const api = {
     isTauri()
       ? call<void>("clear_knowledge_vectors_for_library", { libraryItemId })
       : Promise.resolve(browserKnowledge.clearLibrary(libraryItemId)),
-};
+});
 
 /** Modo navegador: só a associação direta por conteúdo (sem tabela de relações). */
 async function browserRelatedMaterials(contentId: string): Promise<import("@/types/study").RelatedMaterials> {

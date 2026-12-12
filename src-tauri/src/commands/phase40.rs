@@ -379,11 +379,8 @@ pub fn delete_library_item(state: State<DbState>, id: String) -> Result<(), Stri
 }
 
 fn library_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Não foi possível resolver o diretório de dados: {e}"))?
-        .join("library");
+    // 0.6.0: biblioteca do perfil ativo.
+    let dir = crate::account::profiles::active_dir(app)?.join("library");
     fs::create_dir_all(&dir).map_err(|e| format!("Falha ao criar pasta da biblioteca: {e}"))?;
     Ok(dir)
 }

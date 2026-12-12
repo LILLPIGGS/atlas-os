@@ -49,6 +49,53 @@ fn map_exercise(row: &rusqlite::Row<'_>) -> rusqlite::Result<Exercise> {
 const EXERCISE_COLS: &str = "id, subject_id, content_id, title, stem_md, kind, options_json, answer_md, solution_md,
                     difficulty, tags, created_at, updated_at, deleted_at";
 
+/// Exercícios filtrados por disciplina, conteúdo e dificuldade.
+///
+/// CDX-012: o filtro por conteúdo usa a mesma cobertura das estatísticas (conteúdo principal **e**
+/// vínculos em `material_links`). Antes só olhava `exercises.content_id`: um exercício de A+B contava
+/// no desempenho de B mas não aparecia na lista nem nas sessões de B.
+/// `random_limit`: `Some(n)` sorteia até `n` (sessão de exercícios); `None` lista por atualização.
+pub(crate) fn query_exercises(
+    conn: &rusqlite::Connection,
+    subject_id: Option<String>,
+    content_id: Option<String>,
+    difficulty: Option<i64>,
+    random_limit: Option<i64>,
+) -> Result<Vec<Exercise>, String> {
+    let mut sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE deleted_at IS NULL");
+    let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+    if let Some(sid) = subject_id {
+        sql.push_str(" AND subject_id = ?");
+        values.push(Box::new(sid));
+    }
+    if let Some(cid) = content_id {
+        sql.push_str(&format!(
+            " AND id IN (SELECT cov.exercise_id FROM ({}) cov WHERE cov.content_id = ?)",
+            super::study::EXERCISE_COVERAGE_SQL
+        ));
+        values.push(Box::new(cid));
+    }
+    if let Some(d) = difficulty {
+        sql.push_str(" AND difficulty = ?");
+        values.push(Box::new(d));
+    }
+    match random_limit {
+        Some(lim) => {
+            sql.push_str(" ORDER BY RANDOM() LIMIT ?");
+            values.push(Box::new(lim));
+        }
+        None => sql.push_str(" ORDER BY updated_at DESC"),
+    }
+    let params_refs: Vec<&dyn rusqlite::ToSql> = values.iter().map(|v| v.as_ref()).collect();
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params_refs.as_slice(), map_exercise)
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
 #[tauri::command]
 pub fn list_exercises(
     state: State<DbState>,
@@ -56,31 +103,7 @@ pub fn list_exercises(
     content_id: Option<String>,
     difficulty: Option<i64>,
 ) -> Result<Vec<Exercise>, String> {
-    with_db(&state, |conn| {
-        let mut sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE deleted_at IS NULL");
-        let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
-        if let Some(sid) = subject_id {
-            sql.push_str(" AND subject_id = ?");
-            values.push(Box::new(sid));
-        }
-        if let Some(cid) = content_id {
-            sql.push_str(" AND content_id = ?");
-            values.push(Box::new(cid));
-        }
-        if let Some(d) = difficulty {
-            sql.push_str(" AND difficulty = ?");
-            values.push(Box::new(d));
-        }
-        sql.push_str(" ORDER BY updated_at DESC");
-        let params_refs: Vec<&dyn rusqlite::ToSql> = values.iter().map(|v| v.as_ref()).collect();
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(params_refs.as_slice(), map_exercise)
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-        Ok(rows)
-    })
+    with_db(&state, |conn| query_exercises(conn, subject_id, content_id, difficulty, None))
 }
 
 #[tauri::command]
@@ -383,30 +406,5 @@ pub fn create_exercise_session(
     limit: Option<i64>,
 ) -> Result<Vec<Exercise>, String> {
     let lim = limit.unwrap_or(10).clamp(1, 100);
-    with_db(&state, |conn| {
-        let mut sql = format!("SELECT {EXERCISE_COLS} FROM exercises WHERE deleted_at IS NULL");
-        let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
-        if let Some(sid) = subject_id {
-            sql.push_str(" AND subject_id = ?");
-            values.push(Box::new(sid));
-        }
-        if let Some(cid) = content_id {
-            sql.push_str(" AND content_id = ?");
-            values.push(Box::new(cid));
-        }
-        if let Some(d) = difficulty {
-            sql.push_str(" AND difficulty = ?");
-            values.push(Box::new(d));
-        }
-        sql.push_str(" ORDER BY RANDOM() LIMIT ?");
-        values.push(Box::new(lim));
-        let params_refs: Vec<&dyn rusqlite::ToSql> = values.iter().map(|v| v.as_ref()).collect();
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(params_refs.as_slice(), map_exercise)
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-        Ok(rows)
-    })
+    with_db(&state, |conn| query_exercises(conn, subject_id, content_id, difficulty, Some(lim)))
 }

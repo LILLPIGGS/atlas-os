@@ -14,10 +14,16 @@
 //! precedência: com um conteúdo de destino fixado, tudo é associado a ele.
 //!
 //! Pacotes antigos (sem nenhum desses campos) são importados exatamente como antes.
+//!
+//! 0.6.0 — exercícios a partir de vários conteúdos existentes: a tela envia a seleção em
+//! `destination.contents = [{ "ref": "sel-1", "contentId": "<id real>", "title": "..." }]`. Essas
+//! referências valem como referências de conteúdo; o importador confere que cada conteúdo existe,
+//! não está na lixeira e pertence à disciplina de destino, e só então as troca pelos IDs reais.
 
 use super::study::{link, LinkInput};
 use crate::db::new_id;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -28,6 +34,225 @@ const MAX_REF_LEN: usize = 64;
 pub(crate) const RELATION_KINDS: [&str; 5] = ["related", "prerequisite", "practice", "review", "explains"];
 const MAX_MAP_NODES: usize = 150;
 const MAX_MAP_DEPTH: usize = 5;
+
+/// Limite de conteúdos selecionados num único pedido (o mesmo da tela).
+pub(crate) const MAX_SELECTED_CONTENTS: usize = 40;
+
+/// Conteúdo existente escolhido na tela para receber exercícios (0.6.0).
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectedContent {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub content_id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+/// `destination.contents` do pacote (quando a chamada não traz a seleção à parte).
+pub(crate) fn selection_from_payload(payload: &Value) -> Result<Vec<SelectedContent>, String> {
+    match payload.get("destination").and_then(|d| d.get("contents")) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(v) => serde_json::from_value::<Vec<SelectedContent>>(v.clone())
+            .map_err(|_| "destination.contents: lista de conteúdos selecionados inválida".to_string()),
+    }
+}
+
+/// Confere a seleção sem gravar: cada conteúdo existe, não está na lixeira e é da disciplina.
+pub(crate) fn check_selection(
+    conn: &Connection,
+    selection: &[SelectedContent],
+    subject_id: Option<&str>,
+) -> Result<(), String> {
+    for s in selection {
+        let label = s.title.clone().unwrap_or_else(|| s.reference.clone());
+        let owner: Option<String> = conn
+            .query_row(
+                "SELECT subject_id FROM contents WHERE id = ?1 AND deleted_at IS NULL",
+                params![s.content_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some(owner) = owner else {
+            return Err(format!("O conteúdo selecionado \"{label}\" não existe mais (ou está na lixeira). Refaça a seleção."));
+        };
+        if let Some(sid) = subject_id {
+            if owner != sid {
+                return Err(format!("O conteúdo selecionado \"{label}\" não pertence à disciplina de destino."));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Sem disciplina de destino, a seleção define a disciplina: todos os conteúdos precisam ser da
+/// mesma (senão um exercício ficaria numa disciplina e o conteúdo noutra).
+pub(crate) fn subject_of_selection(conn: &Connection, selection: &[SelectedContent]) -> Result<Option<String>, String> {
+    let Some(first) = selection.first() else { return Ok(None) };
+    conn.query_row(
+        "SELECT subject_id FROM contents WHERE id = ?1 AND deleted_at IS NULL",
+        params![first.content_id],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+/// IDs reais do destino já resolvido (tela ou eco do pacote).
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct DestinationIds<'a> {
+    pub course_id: Option<&'a str>,
+    pub subject_id: Option<&'a str>,
+    pub unit_id: Option<&'a str>,
+    pub content_id: Option<&'a str>,
+}
+
+/// (tabela, rótulo no singular, a tabela tem lixeira)
+fn id_table(key: &str) -> Option<(&'static str, &'static str, bool)> {
+    match key {
+        "courseId" => Some(("courses", "um curso", false)),
+        "subjectId" => Some(("subjects", "uma disciplina", false)),
+        "unitId" => Some(("units", "uma unidade", true)),
+        "contentId" => Some(("contents", "um conteúdo", true)),
+        _ => None,
+    }
+}
+
+/// Dono de uma linha: `Some(Some(pai))` existe (fora da lixeira); `Some(None)` existe sem pai;
+/// `None` não existe. Pai: curso da disciplina, disciplina da unidade/do conteúdo.
+fn lookup(conn: &Connection, key: &str, id: &str) -> Result<Option<Option<String>>, String> {
+    let sql = match key {
+        "courseId" => "SELECT NULL FROM courses WHERE id = ?1",
+        "subjectId" => "SELECT course_id FROM subjects WHERE id = ?1",
+        "unitId" => "SELECT subject_id FROM units WHERE id = ?1 AND deleted_at IS NULL",
+        "contentId" => "SELECT subject_id FROM contents WHERE id = ?1 AND deleted_at IS NULL",
+        _ => return Ok(None),
+    };
+    conn.query_row(sql, params![id], |r| r.get::<_, Option<String>>(0))
+        .optional()
+        .map_err(|e| e.to_string())
+}
+
+fn item_label(v: &Value) -> Option<String> {
+    ["title", "name", "front", "label"]
+        .iter()
+        .find_map(|k| v.get(*k).and_then(|x| x.as_str()))
+        .map(|s| s.chars().take(60).collect())
+}
+
+fn missing(key: &str, id: &str, place: &str) -> String {
+    let (_, what, trash) = id_table(key).unwrap_or(("", "um item", false));
+    let lixeira = if trash { " (ou que está na lixeira)" } else { "" };
+    format!(
+        "O pacote aponta para {what} que não existe neste Atlas{lixeira}: {key} \"{id}\" {place}. \
+         Nada foi importado. Gere o pacote de novo a partir da tela (a IA não deve inventar IDs) \
+         ou remova esse campo."
+    )
+}
+
+/// 0.6.0 (pré-release): todo ID real citado no pacote — destino e itens — precisa existir neste
+/// Atlas, fora da lixeira, e ser coerente com o destino. Roda antes de gravar qualquer coisa,
+/// na prévia e na aplicação; antes, um `contentId` inventado pela IA só falhava no meio da
+/// gravação (chave estrangeira, mensagem técnica) ou criava um conteúdo novo sem aviso.
+pub(crate) fn validate_existing_ids(conn: &Connection, payload: &Value, dest: DestinationIds) -> Result<(), String> {
+    // 1. Destino resolvido.
+    let mut parent: Option<String> = None;
+    for (key, id) in [
+        ("courseId", dest.course_id),
+        ("subjectId", dest.subject_id),
+        ("unitId", dest.unit_id),
+        ("contentId", dest.content_id),
+    ] {
+        let Some(id) = id.map(str::trim) else { continue };
+        if id.is_empty() {
+            continue;
+        }
+        let owner = lookup(conn, key, id)?.ok_or_else(|| missing(key, id, "no destino"))?;
+        let expected = match key {
+            "subjectId" => dest.course_id,
+            "unitId" | "contentId" => dest.subject_id,
+            _ => None,
+        };
+        if let (Some(exp), Some(own)) = (expected, owner.as_deref()) {
+            if exp != own {
+                return Err(format!(
+                    "O destino não é coerente: {key} \"{id}\" pertence a outra disciplina (ou curso) que não a escolhida. \
+                     Escolha o destino de novo na tela. Nada foi importado."
+                ));
+            }
+        }
+        parent = owner.or(parent);
+    }
+    let _ = parent;
+
+    // 2. IDs citados pelos itens do pacote (o bloco `destination` já foi tratado acima).
+    fn walk(
+        conn: &Connection,
+        v: &Value,
+        label: Option<String>,
+        dest_subject: Option<&str>,
+        top: bool,
+    ) -> Result<(), String> {
+        match v {
+            Value::Object(map) => {
+                let here = item_label(v).or(label);
+                let place = here.as_deref().map(|l| format!("em \"{l}\"")).unwrap_or_else(|| "no pacote".into());
+                for (k, child) in map {
+                    if top && k == "destination" {
+                        continue;
+                    }
+                    if id_table(k).is_some() {
+                        match child {
+                            Value::Null => {}
+                            Value::String(id) if id.trim().is_empty() => {}
+                            Value::String(id) => {
+                                let id = id.trim();
+                                let owner = lookup(conn, k, id)?.ok_or_else(|| missing(k, id, &place))?;
+                                if let (true, Some(ds), Some(own)) =
+                                    (matches!(k.as_str(), "unitId" | "contentId"), dest_subject, owner.as_deref())
+                                {
+                                    if ds != own {
+                                        return Err(format!(
+                                            "{k} \"{id}\" {place} pertence a outra disciplina, não à disciplina de destino. \
+                                             Nada foi importado."
+                                        ));
+                                    }
+                                }
+                            }
+                            _ => return Err(format!("{k} {place} precisa ser um texto (ID do Atlas). Nada foi importado.")),
+                        }
+                        continue;
+                    }
+                    walk(conn, child, here.clone(), dest_subject, false)?;
+                }
+                Ok(())
+            }
+            Value::Array(items) => {
+                for it in items {
+                    walk(conn, it, label.clone(), dest_subject, false)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    walk(conn, payload, None, dest.subject_id, true)
+}
+
+/// Liga as referências `sel-N` aos IDs reais (depois de `check_selection`).
+pub(crate) fn bind_selection(
+    conn: &Connection,
+    selection: &[SelectedContent],
+    subject_id: Option<&str>,
+    map: &mut HashMap<String, String>,
+) -> Result<(), String> {
+    check_selection(conn, selection, subject_id)?;
+    for s in selection {
+        map.insert(format!("{REF_PREFIX}{}", s.reference.trim()), s.content_id.clone());
+    }
+    Ok(())
+}
 
 fn ref_of(v: &Value) -> Option<&str> {
     v.get("ref").and_then(|r| r.as_str())
@@ -123,9 +348,18 @@ fn check_ref(r: &Value, path: &str) -> Result<String, String> {
 }
 
 /// Verifica referências: únicas, conhecidas, tipos de relação válidos, mapas mentais razoáveis.
+#[cfg(test)]
 pub(crate) fn validate_refs(payload: &Value) -> Result<(), String> {
+    validate_refs_with(payload, &selection_from_payload(payload)?)
+}
+
+/// Como `validate_refs`, com a seleção de conteúdos existentes vinda da tela (0.6.0).
+pub(crate) fn validate_refs_with(payload: &Value, selection: &[SelectedContent]) -> Result<(), String> {
     let mut contents: Vec<(String, &Value)> = Vec::new();
     each_content(payload, &mut contents);
+    if selection.len() > MAX_SELECTED_CONTENTS {
+        return Err(format!("Selecione no máximo {MAX_SELECTED_CONTENTS} conteúdos por pedido."));
+    }
 
     let mut content_refs: HashSet<String> = HashSet::new();
     let mut all_refs: HashMap<String, String> = HashMap::new(); // ref -> caminho
@@ -136,6 +370,19 @@ pub(crate) fn validate_refs(payload: &Value) -> Result<(), String> {
         all.insert(r, path);
         Ok(())
     };
+    let mut selected_ids: HashSet<&str> = HashSet::new();
+    for (i, s) in selection.iter().enumerate() {
+        let path = format!("destination.contents[{i}]");
+        let r = check_ref(&Value::String(s.reference.clone()), &format!("{path}.ref"))?;
+        if s.content_id.trim().is_empty() {
+            return Err(format!("{path}: conteúdo selecionado sem identificador"));
+        }
+        if !selected_ids.insert(s.content_id.as_str()) {
+            return Err(format!("{path}: o mesmo conteúdo foi selecionado duas vezes"));
+        }
+        content_refs.insert(r.clone());
+        add(r, format!("{path}.ref"), &mut all_refs)?;
+    }
     for (path, c) in &contents {
         if let Some(r) = c.get("ref") {
             let r = check_ref(r, &format!("{path}.ref"))?;

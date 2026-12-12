@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Trash2, X } from "lucide-react";
 import { api } from "@/services/api";
 import type { Exercise, ExerciseOption } from "@/types/models";
@@ -22,6 +22,26 @@ export function ExerciseDetailPage() {
   const [revealed, setRevealed] = useState(false);
   const [result, setResult] = useState<boolean | null>(null);
   const [simLeft, setSimLeft] = useState<number | null>(null);
+  // 0.6.0: todos os conteúdos que o exercício aborda (principal primeiro).
+  const [covered, setCovered] = useState<{ id: string; title: string }[]>([]);
+
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    setCovered([]);
+    void (async () => {
+      try {
+        const ids = await api.listExerciseContents(id);
+        const list = await Promise.all(ids.map((cid) => api.getContent(cid).catch(() => null)));
+        if (alive) setCovered(list.filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({ id: c.id, title: c.title })));
+      } catch {
+        if (alive) setCovered([]);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -131,6 +151,20 @@ export function ExerciseDetailPage() {
               <Badge tone="accent">{simLeft != null ? "Simulado" : "Modo sessão"}</Badge>
             )}
           </div>
+          {covered.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+              <span>{covered.length > 1 ? "Conteúdos:" : "Conteúdo:"}</span>
+              {covered.map((c) => (
+                <Link
+                  key={c.id}
+                  to={`/study/${c.id}`}
+                  className="rounded-md bg-[var(--color-bg-soft)] px-2 py-0.5 hover:text-[var(--color-accent)]"
+                >
+                  <MathText text={c.title} />
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
         <Button
           variant="danger"

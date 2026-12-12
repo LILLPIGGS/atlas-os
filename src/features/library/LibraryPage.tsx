@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DATA, useDataChanged } from "@/lib/dataEvents";
 import { BookMarked, FileText, Link2, Sparkles, Trash2, Upload } from "lucide-react";
 import { api } from "@/services/api";
 import type { LibraryItem } from "@/services/db/browserV40";
@@ -66,6 +67,11 @@ export function LibraryPage() {
     }
     setDocStatus(map);
   };
+
+  // 0.6.0 (Mini Atlas): mudança feita na outra interface (ou em outra tela) atualiza esta.
+  useDataChanged(DATA.library, () => {
+    reload().catch(() => undefined);
+  });
 
   useEffect(() => {
     reload().catch((e) =>

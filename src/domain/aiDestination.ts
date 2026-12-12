@@ -1,6 +1,7 @@
 /** Destino hierárquico da Central de IA — produção × onde adicionar. */
 
 import type { GenerationMode } from "./atlasContract";
+import type { SelectedContentRef } from "./exerciseSelection";
 
 export type PackMaterial =
   | "notes"
@@ -41,6 +42,12 @@ export interface AiDestination {
   unitName?: string;
   contentId?: string;
   contentTitle?: string;
+  /**
+   * 0.6.0: conteúdos existentes escolhidos para gerar exercícios (um, vários ou todos). Cada um tem
+   * uma referência local (`sel-N`) que a IA usa em contentRef/contentRefs; o importador a troca
+   * pelo ID real. Com mais de um conteúdo, `contentId` fica vazio.
+   */
+  contents?: SelectedContentRef[];
 }
 
 /** Níveis exigidos na UI conforme a modalidade. */
@@ -145,11 +152,12 @@ export const PLACEMENT_LABELS: Record<DestinationPlacement, string> = {
 };
 
 export function formatDestinationPath(dest: AiDestination): string {
+  const many = !dest.contentId && (dest.contents?.length ?? 0) > 1;
   const parts = [
     dest.courseName,
     dest.subjectName,
     dest.unitName,
-    dest.contentTitle,
+    many ? `${dest.contents!.length} conteúdos` : dest.contentTitle,
   ].filter(Boolean);
   return parts.length ? parts.join(" → ") : "Destino ainda não definido";
 }
@@ -207,6 +215,12 @@ export function describeDestinationForPrompt(dest: AiDestination, mode: Generati
     case "exercises_only":
     case "flashcards_only":
     case "tasks_only":
+      if (!dest.contentId && dest.contents?.length) {
+        lines.push(
+          `Associe cada item aos conteúdos selecionados abaixo pelas referências ${dest.contents.map((c) => c.ref).join(", ")} (disciplina "${dest.subjectName}", subjectId=${dest.subjectId}). Não crie conteúdos, unidades nem disciplinas.`,
+        );
+        break;
+      }
       lines.push(
         dest.contentId
           ? `Associe tudo ao conteúdo "${dest.contentTitle}" (contentId=${dest.contentId}, subjectId=${dest.subjectId}). Não recrire a disciplina.`
@@ -238,5 +252,16 @@ export function destinationToImportHint(dest: AiDestination): Record<string, str
     contentId: dest.contentId,
     contentTitle: dest.contentTitle,
     placement: dest.placement,
+  };
+}
+
+/**
+ * Destino gravado no pacote e enviado ao importador. A seleção (`contents`, com os IDs reais) vem
+ * sempre da tela, nunca do que a IA ecoou.
+ */
+export function destinationForImport(dest: AiDestination): Record<string, unknown> {
+  return {
+    ...destinationToImportHint(dest),
+    contents: dest.contents?.length ? dest.contents.map((c) => ({ ref: c.ref, contentId: c.contentId, title: c.title })) : undefined,
   };
 }

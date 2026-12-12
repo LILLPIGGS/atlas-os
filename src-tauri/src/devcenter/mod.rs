@@ -89,6 +89,27 @@ pub fn guard_test_data_dir(app_data: &Path, identifier: &str) -> Result<(), Stri
     Ok(())
 }
 
+/// CDX-009: o banco acadêmico do Test pode estar na raiz do canal (modo local) ou em
+/// `profiles/<uuid>/` (conta). A guarda confere a raiz do canal e o subdiretório exato do perfil —
+/// nunca só o último componente do caminho (que, numa conta, é o UUID).
+pub fn guard_test_db_dir(app_data: &Path, db_dir: &Path, identifier: &str) -> Result<(), String> {
+    guard_test_data_dir(app_data, identifier)?;
+    if db_dir == app_data {
+        return Ok(());
+    }
+    let ok = db_dir.parent() == Some(crate::account::profiles::profiles_root(app_data).as_path())
+        && db_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| crate::account::profiles::canonical_account_id(n).ok().as_deref() == Some(n))
+            .unwrap_or(false);
+    if ok {
+        Ok(())
+    } else {
+        Err("Operação recusada: o banco não está na pasta de um perfil do Atlas Test.".into())
+    }
+}
+
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -195,6 +216,8 @@ pub fn open_dev_db(path: &Path) -> Result<Connection, String> {
 pub fn before_academic_db_open(app: &AppHandle) -> Result<(), String> {
     let dir = dev_dir(app)?;
     let db = crate::db::db_path(app)?;
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    guard_test_db_dir(&base, db.parent().ok_or("Diretório inválido")?, &app.config().identifier)?;
     dbinspect::apply_pending_restore(&dir, &db);
     Ok(())
 }
@@ -376,6 +399,23 @@ mod tests {
         assert!(guard_test_data_dir(&base.join("com.atlas.pls"), "com.atlas.pls.test").is_err());
         assert!(guard_test_data_dir(&base.join("com.atlas.pls"), "com.atlas.pls").is_err());
         assert!(guard_test_data_dir(&base.join("outra"), "com.atlas.pls.test").is_err());
+    }
+
+    /// CDX-009: perfil de conta (`profiles/<uuid>`) é aceito; qualquer outro caminho, não.
+    #[test]
+    fn cdx009_account_profile_db_dir_is_accepted_inside_the_test_root_only() {
+        let base = std::env::temp_dir();
+        let test = base.join("com.atlas.pls.test");
+        let stable = base.join("com.atlas.pls");
+        let id = "abcdef01-1111-4111-8111-111111111111";
+        let id_test = "com.atlas.pls.test";
+        assert!(guard_test_db_dir(&test, &test, id_test).is_ok());
+        assert!(guard_test_db_dir(&test, &test.join("profiles").join(id), id_test).is_ok());
+        assert!(guard_test_db_dir(&stable, &stable.join("profiles").join(id), id_test).is_err());
+        assert!(guard_test_db_dir(&test, &stable, id_test).is_err());
+        assert!(guard_test_db_dir(&test, &test.join("profiles").join("nao-e-uuid"), id_test).is_err());
+        assert!(guard_test_db_dir(&test, &test.join("profiles").join(id.to_uppercase()), id_test).is_err());
+        assert!(guard_test_db_dir(&test, &test.join("outra").join(id), id_test).is_err());
     }
 
     #[test]

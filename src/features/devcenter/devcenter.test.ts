@@ -204,3 +204,13 @@ describe("Performance Monitor — regressões da validação da build 1", () => 
     expect(mergeSnapshot(null, snap([]), false).dbProbes).toEqual([]);
   });
 });
+
+describe("CDX-003 — telemetria sem dados pessoais na rota", () => {
+  it("descarta a query (e-mail, links colados) e mantém só o caminho", async () => {
+    const { routeOf } = await import("./telemetry");
+    expect(routeOf("#/conta/confirmar?email=ana%40exemplo.com&novo=1")).toBe("/conta/confirmar");
+    expect(routeOf("#/conta/redefinir?email=x%40y.com#access_token=abc")).toBe("/conta/redefinir");
+    expect(routeOf("#/study/11111111-1111-4111-8111-111111111111")).toBe("/study/:id");
+    expect(routeOf("")).toBe("/");
+  });
+});

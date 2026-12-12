@@ -27,16 +27,12 @@ export function BackupPage() {
 
   const exportWithDialog = async (defaultName: string, contents: string, filterName: string, ext: string) => {
     if (isTauri()) {
-      const { save } = await import("@tauri-apps/plugin-dialog");
-      const path = await save({
-        defaultPath: defaultName,
-        filters: [{ name: filterName, extensions: [ext] }],
-      });
-      if (path) {
-        await api.saveTextFile(path, contents);
-        toast.push("Arquivo salvo");
-        return;
-      }
+      // ATL-010: o host abre o diálogo e grava; a interface não informa caminho nenhum.
+      const saved = await api.saveTextFileAs(defaultName, contents, filterName, ext);
+      // CDX-018: cancelar o diálogo encerra a exportação (antes caía no download do navegador).
+      if (!saved) return;
+      toast.push("Arquivo salvo");
+      return;
     }
     downloadBlob(defaultName, contents);
     toast.push("Download iniciado");
@@ -83,8 +79,12 @@ export function BackupPage() {
               );
             }}
           >
-            Exportar JSON completo
+            Exportar JSON (dados acadêmicos)
           </Button>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            Cursos, conteúdos, exercícios, flashcards, tarefas e configurações. Não inclui PDFs da biblioteca, mapas
+            mentais, conversas da IATLAS nem simulados: para guardar tudo, use <strong>Criar backup agora</strong>.
+          </p>
           <Button
             onClick={async () => {
               const md = await api.exportMarkdownNotes();
@@ -121,9 +121,11 @@ export function BackupPage() {
       </div>
 
       <div className="rounded-xl border border-dashed border-[var(--color-border)] p-4 text-sm text-[var(--color-text-muted)]">
-        <strong className="text-[var(--color-text)]">Restauração:</strong> no desktop Tauri, copie um
-        arquivo <code>atlas-backup-*.db</code> sobre o banco ativo (ou use a função de restauração em
-        versões futuras da UI). Faça backup antes de restaurar.
+        <strong className="text-[var(--color-text)]">Restauração:</strong> feche o Atlas antes de restaurar. Na pasta
+        do banco local (acima), renomeie o <code>atlas.db</code> atual para guardá-lo (por exemplo,{" "}
+        <code>atlas-antes-de-restaurar.db</code>), apague os arquivos <code>atlas.db-wal</code> e{" "}
+        <code>atlas.db-shm</code> se existirem, e copie o backup escolhido (<code>backups/atlas-backup-*.db</code>)
+        com o nome <code>atlas.db</code>. Depois abra o Atlas. Nunca substitua o banco com o Atlas aberto.
       </div>
     </div>
   );

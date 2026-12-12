@@ -396,7 +396,8 @@ pub fn remove(academic: &Connection, dev: &Connection, batch_id: Option<&str>) -
 
 fn academic_guard(app: &tauri::AppHandle) -> Result<(), String> {
     let p = crate::db::db_path(app)?;
-    super::guard_test_data_dir(p.parent().ok_or("Diretório inválido")?, &app.config().identifier)
+    let base = tauri::Manager::path(app).app_data_dir().map_err(|e| e.to_string())?;
+    super::guard_test_db_dir(&base, p.parent().ok_or("Diretório inválido")?, &app.config().identifier)
 }
 
 #[tauri::command]

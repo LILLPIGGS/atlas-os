@@ -27,6 +27,9 @@ describe("versão do Atlas — fonte única", () => {
     expect(SEMVER_TO_PUBLIC[APP_SEMVER]).toBe(APP_VERSION);
     expect(toPublicVersion(APP_SEMVER)).toBe(APP_VERSION);
     expect(toPublicVersion("0.5.8")).toBe("0.5.2.5");
+    expect(toPublicVersion("0.5.11")).toBe("0.5.4.1");
+    expect(toPublicVersion("0.5.12")).toBe("0.5.5");
+    expect(toPublicVersion("0.6.0")).toBe("0.6.0");
   });
 
   it("o comando Rust lê a versão do pacote, não um texto fixo", () => {
@@ -43,7 +46,8 @@ describe("versão do Atlas — fonte única", () => {
   });
 
   it("usa as notas do manifesto quando o instalador é de uma versão desconhecida", () => {
-    expect(toPublicVersion("0.5.12", "Atlas 0.5.5")).toBe("0.5.5");
+    expect(toPublicVersion("0.6.1", "Atlas 0.6.1")).toBe("0.6.1");
+    expect(toPublicVersion("0.6.9", "Atlas 0.5.5")).toBe("0.5.5");
     expect(toPublicVersion("9.9.9")).toBe("9.9.9");
   });
 

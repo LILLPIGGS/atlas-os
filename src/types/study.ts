@@ -71,3 +71,18 @@ export interface LinkInput {
   relation?: string;
   anchor?: Record<string, unknown>;
 }
+
+/** 0.6.0 — desempenho por conteúdo (espelha `ContentPerformance` em study.rs). */
+export interface ContentPerformance {
+  contentId: string;
+  title: string;
+  subjectName: string;
+  mastery: string;
+  /** Exercícios que abordam o conteúdo (principal ou vinculado). */
+  exercises: number;
+  attempts: number;
+  correct: number;
+  wrong: number;
+  lastAttemptAt: string | null;
+  needsReview: boolean;
+}

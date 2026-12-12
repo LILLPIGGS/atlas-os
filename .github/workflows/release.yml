@@ -38,10 +38,36 @@ jobs:
       - name: Install frontend deps
         run: npm ci
 
+      # 0.6.0: as contas só entram na build oficial com a decisão explícita do usuário — a variável
+      # de repositório ATLAS_ACCOUNTS_ENABLED = "true" (depois de validar o Supabase hospedado:
+      # exclusão de conta e envio de e-mail, ATL-067/068). Sem ela, a build sai SEM contas, como na
+      # 0.5.5: nenhuma variável ATLAS_SUPABASE_* pode chegar à compilação. Só URL + chave pública
+      # (anon/publishable) — nunca service_role.
+      - name: Check Supabase policy
+        shell: pwsh
+        env:
+          ACCOUNTS: ${{ vars.ATLAS_ACCOUNTS_ENABLED }}
+          URL: ${{ vars.ATLAS_SUPABASE_URL }}
+          KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if ($env:ACCOUNTS -eq "true") {
+            if (-not $env:URL -or -not $env:KEY) { throw "ATLAS_ACCOUNTS_ENABLED=true exige ATLAS_SUPABASE_URL e ATLAS_SUPABASE_PUBLISHABLE_KEY." }
+            if ($env:KEY -match "service_role" -or $env:KEY -match "^sb_secret_") { throw "A chave embutida não pode ser secreta (service_role)." }
+            Write-Host "Contas HABILITADAS nesta build (Supabase público embutido)."
+          } else {
+            foreach ($n in "ATLAS_SUPABASE_URL","ATLAS_SUPABASE_PUBLISHABLE_KEY","ATLAS_SUPABASE_ANON_KEY") {
+              if ([Environment]::GetEnvironmentVariable($n)) { throw "$n não pode estar definida numa build sem contas." }
+            }
+            Write-Host "Contas DESABILITADAS nesta build (sem Supabase)."
+          }
+
       - name: Build Tauri (assinado)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Vazias (= sem contas) a menos que ATLAS_ACCOUNTS_ENABLED seja "true"; vazio é tratado como ausente.
+          ATLAS_SUPABASE_URL: ${{ vars.ATLAS_ACCOUNTS_ENABLED == 'true' && vars.ATLAS_SUPABASE_URL || '' }}
+          ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_ACCOUNTS_ENABLED == 'true' && vars.ATLAS_SUPABASE_PUBLISHABLE_KEY || '' }}
         # NSIS às vezes falha com "hash mismatch" no download (transitório).
         shell: pwsh
         run: |
@@ -56,6 +82,10 @@ jobs:
             if ($i -lt 3) { Start-Sleep -Seconds 20 }
           }
           if (-not $ok) { throw "Build falhou após 3 tentativas" }
+
+      # CDX-019 / CUR-008: a build oficial não pode levar nada do Developer Center (canal Test).
+      - name: Check stable bundle
+        run: npm run check:stable-bundle
 
       - name: Read version
         id: ver

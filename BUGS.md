@@ -9,6 +9,117 @@ Fonte: auditoria técnica de 2026-12-02 (Claude) + achados da Fase 0. Base de c�
 
 Ao mudar um estado, registre a evidência e a branch/commit. Novos problemas recebem o próximo ID livre.
 
+## Atlas 0.6.0 — Release Candidate final + Mini Atlas (2026-12-12, `main` local, Claude, sem commit)
+
+Estados atualizados (evidência: testes nomeados; **nenhum validado no app desktop** nesta rodada):
+
+> **Atualização, 2026-12-12 10:15–10:22 (Atlas Test b12 instalado):** cenário do Mini Atlas (TESTING §4f), passos
+> 1–22 **aprovados no desktop** depois da atualização b11 → b12, mais arrastar e redimensionar com o mouse real. ATL-079
+> e ATL-082 não se repetiram no uso real (edições alternadas nas duas telas, banco igual aos dois editores). O passo 23
+> foi feito sem rede com a sessão expirada e, às 11:42, de novo com a conta **conectada**: passou ("Offline", salva e
+> volta a "Conectado" sozinho). O passo 24 não foi executado. Por isso o Mini Atlas continua **não validado**. O Auth
+> do Supabase respondeu HTTP 526 por cerca de 1 h; isso é do servidor, e o Atlas mostrou a mensagem certa. Nenhum bug novo. A "Sessão expirada" depois da atualização vem da ATL-071: a b10 não gravava a sessão
+> no cofre do Windows.
+
+- **ATL-010 (P1):** `save_text_file` gravava em qualquer caminho → `save_text_file_as` com diálogo nativo, recusa a
+  pasta de dados do Atlas e extensões desconhecidas. **Corrigido (testes)** `atl010_export_refuses_app_data_and_unknown_extensions`.
+- **ATL-056 (P2) / ATL-066 (P3):** instância única por canal. **Corrigido (testes)** `atl056_second_instance_of_the_same_channel_is_refused`.
+- **ATL-063 (P2):** **Parcial** — WebView sem `fs`, `asset://` vazio, arquivos sensíveis cobertos
+  (`atl063_*`). Continua lógico: sem criptografia em repouso (decisão, documentado em `docs/ACCOUNTS_SECURITY.md`).
+- **ATL-064 (P3):** fila de revogação no cofre. **Corrigido (testes)** `atl064_offline_sign_out_is_revoked_when_the_connection_returns`,
+  `atl064_sign_out_after_an_offline_start_queues_the_stored_session`.
+- **ATL-065 (P3):** apagar dados locais da conta excluída (opcional, no próximo início). **Corrigido (testes)**
+  `atl065_deleted_account_local_data_is_erased_only_when_asked` + `account.ui.test.tsx`.
+- **ATL-067 (P2, potencial):** exclusão no Supabase hospedado — **Pendente**: não testado no projeto real nesta rodada
+  (roteiro §4e passo 13). Bloqueia ligar `ATLAS_ACCOUNTS_ENABLED`.
+- **ATL-068 (P3):** limites de e-mail do SMTP padrão — **Parcial**: `rate_limited` e `email_address_not_authorized`
+  com mensagens claras (CUR-002); a solução é SMTP próprio (configuração do projeto, fora do código).
+- **ATL-069, ATL-070:** inalterados (Pendente).
+- **CDX-001, 002, 003, 005, 006, 007, 008, 009, 011, 013; CUR-001, 002, 003, 005, 010, 011:** **Corrigido (testes)** —
+  testes `cdx0NN_*`/`cur0NN_*` no Rust e `account.ui.test.tsx`, `LocalDataBanner.test.tsx`, `devcenter.test.ts`.
+- **ATL-077 (P1, confirmado — novo):** o importador aceitava `contentId`/`unitId`/refs inventados pela IA e podia
+  gravar parte do pacote. Agora todos os IDs são validados antes de gravar; pacote com ID desconhecido é recusado
+  inteiro. **Corrigido (testes)** `rc060_unknown_ids_from_the_ai_are_refused_before_writing`,
+  `rc060_destination_ids_must_exist_and_be_coherent`, `rc060_package_selection_without_subject_uses_one_subject_only`.
+- **ATL-078 (P2, confirmado no navegador — Mini Atlas):** "Explicar com a IA" com a Central de IA já montada (aba
+  mantida viva) não preenchia a pergunta: `AiHubPage` lia o rascunho só ao montar. **Corrigido (testes)** —
+  `AiHubPage.prefill.test.tsx` "um rascunho novo substitui o campo; nada é enviado"; conferido no modo navegador.
+- **ATL-079 (P2, confirmado em teste — Mini Atlas):** o aviso de conflito (texto alterado por fora com edição
+  pendente) aparecia só na tela que recarregou; a outra tela da mesma anotação não sabia. O conflito agora fica na
+  fila compartilhada. **Corrigido (testes)** `ContentPage.miniSync.test.tsx`.
+- **ATL-080 (P3, confirmado no navegador, preexistente):** o aviso "Estado alterado automaticamente…" do
+  `ContentPage` continua visível depois de trocar de conteúdo na mesma rota. **Pendente.**
+- **ATL-081 (P3, potencial, visto uma vez no navegador):** a barra lateral destacou "Painel" numa rota de conteúdo.
+  **Pendente** (não reproduzido de novo).
+- **ATL-082 (P3, confirmado em teste — Mini Atlas):** "Anotar" com a aba "Enviar para anotação" já aberta mostrava o
+  trecho anterior. **Corrigido (testes)** `MiniAtlas.ui.test.tsx` "Anotar leva o trecho ao Mini…".
+
+## Atlas 0.5.5 — Exercícios e Estabilidade (2026-12-10, `main` local, Claude, sem commit — não publicada, incorporada à 0.6.0)
+
+Correções das auditorias pré-release de 2026-12-10 (Codex: reprovado; Cursor: aprovado com ressalvas) que entram no
+Stable 0.5.5. As contas (0.6.0) ficaram no Atlas Test; os achados delas seguem pendentes (lista no fim desta seção).
+Todos os itens abaixo têm teste que falha antes e passa depois; nenhum foi validado no app ainda.
+
+- **ATL-071 (P1, confirmado — CDX-004):** `keyring` 3 sem o recurso `windows-native` usa o armazenamento *mock*
+  (vale só dentro do objeto `Entry`). Desde a 0.5.0.1 as chaves de IA "gravavam" sem erro, o arquivo de reserva era
+  apagado e a chave sumia ao fechar o Atlas; a sessão da conta (0.6.0) também não persistia. Correção:
+  `features = ["windows-native"]` e `keyring_store` relê por uma nova `Entry` antes de apagar a reserva.
+  Testes `atl071_*` (secrets.rs, session.rs). Consequência: quem tinha chave cadastrada precisa cadastrá-la uma vez.
+- **ATL-072 (P2, confirmado — CDX-010):** `create_backup` copiava só o arquivo principal (sem o WAL) e dois backups
+  no mesmo segundo tinham o mesmo nome. Agora `VACUUM INTO` sob o lock do banco, nome único e `integrity_check`.
+  Testes `cdx010_*` (backup.rs).
+- **ATL-027 → Corrigido (testes):** `restore_backup` removido do host e do `invoke_handler`; a tela Backup orienta a
+  restauração com o Atlas fechado (`BackupPage.test.tsx`).
+- **ATL-073 (P2, confirmado — CDX-012):** filtro por conteúdo da lista de exercícios e das sessões olhava só
+  `exercises.content_id`; exercícios vinculados por `material_links` contavam nas estatísticas mas não apareciam.
+  Agora usa `EXERCISE_COVERAGE_SQL` (`cdx012_content_filter_includes_linked_exercises`).
+- **ATL-074 (P3, confirmado — CDX-016):** "Todos os conteúdos" com mais de 40 gerava um prompt que o importador
+  recusaria depois. A tela avisa e bloqueia a cópia (`selectionLimitMessage`, teste de UI).
+- **ATL-075 (P3, confirmado — CDX-017/CUR-004):** "Desempenho por conteúdo" ignorava o período da tela
+  (`cdx017_content_performance_respects_the_period`).
+- **ATL-076 (P3, confirmado — CDX-015/CDX-018):** "Exportar JSON completo" omitia PDFs, mapas mentais, conversas da
+  IATLAS e simulados; cancelar o diálogo de salvar caía no download do navegador (`BackupPage.test.tsx`).
+- **CDX-019/CUR-008 (processo):** o workflow de release passa a rodar `check:stable-bundle` e falha se houver
+  variável de Supabase na build Stable.
+
+Pendentes para a 0.6.0 (contas, só no Atlas Test): CDX-001, 002, 003, 005, 006, 007, 008, 009, 011, 013, 014;
+CUR-001, 003, 005, 006, 010, 011; ATL-010, 056, 063–070. Relatórios na conversa de 2026-12-10 (resumo no HANDOFF).
+
+## Atlas 0.6.0 — Account & Authentication (2026-12-09, `main` local, Claude, sem commit)
+
+Limitações e riscos conhecidos da primeira versão das contas. Nenhum é regressão de código publicado; os problemas
+achados durante o desenvolvimento e já corrigidos estão em `docs/ACCOUNTS_SECURITY.md` §3. Arquitetura em
+`docs/ACCOUNTS.md`.
+
+- **ATL-063 (P2, limitação de projeto):** o isolamento entre contas no mesmo PC é lógico. Pastas, banco, chaves de
+  IA e rascunhos são separados e as pastas dos outros perfis são proibidas em `asset://` e no plugin `fs`, mas
+  quem tem a mesma conta do Windows lê os arquivos de qualquer perfil, sem criptografia em repouso. O escopo
+  `fs:default`/`asset://` ainda cobre `$APPDATA` (o arquivo `atlas.db` do modo local não é bloqueado para uma conta).
+  Proposta: escopos por perfil definidos na partida e, se pedido, criptografia (SQLCipher) por conta.
+- **ATL-064 (P3):** sair sem internet apaga o token do cofre local, mas não revoga a sessão no servidor; ela
+  continua válida até expirar. Proposta: guardar a revogação pendente e enviá-la quando a conexão voltar.
+- **ATL-065 (P3):** depois de excluir a conta, a pasta local dela fica no disco (decisão: nada destrutivo sem
+  recuperação). Não abre mais, mas não há botão para apagar. Proposta: "Apagar dados deste computador" com
+  confirmação, numa versão seguinte.
+- **ATL-066 (P3, potencial):** sem instância única (ATL-056), duas janelas do mesmo canal podem ficar em perfis
+  diferentes depois de uma troca de conta numa delas; o `registry.json` é gravado de forma atômica, mas a última
+  gravação vence. Some com ATL-056.
+- **ATL-067 (P2, potencial):** `delete_my_account` apaga em `auth.users` com o papel dono da função (`postgres`).
+  Funciona no Postgres local (PGlite); no projeto hospedado depende da permissão desse papel. Validar no roteiro
+  `TESTING.md` §4e, passo 12; se falhar, a alternativa é uma Edge Function com a chave secreta no servidor.
+- **ATL-068 (P3):** com o SMTP padrão do Supabase, os modelos de e-mail não são editáveis: o link de confirmação e o
+  de recuperação levam o navegador à Site URL (por padrão uma página que não abre). A confirmação funciona assim
+  mesmo; a recuperação pede para colar o endereço no Atlas. Com SMTP próprio, o código numérico resolve.
+- **ATL-069 (P3, confirmado no Atlas Test b10):** o campo "URL do projeto" recusa a "API URL" que o painel do
+  Supabase mostra em Project Settings › Data API (`https://<ref>.supabase.co/rest/v1/`); só aceita o endereço base.
+  A mensagem explica, mas a confusão é provável. Proposta: aceitar e remover o sufixo `/rest/v1` (e `/auth/v1`).
+  Não afeta o Stable, que recebe a configuração embutida.
+- **ATL-070 (P2, potencial — 1 ocorrência no Atlas Test b10):** no primeiro cadastro no projeto real, com um único
+  e-mail de confirmação e um único clique, o navegador chegou a `#error=access_denied&error_code=otp_expired`.
+  Hipótese principal: um verificador de links (antivírus/pré-visualização) abriu o link antes do usuário e consumiu
+  o token; o usuário seguiu e entrou depois. Não reproduzido. Contorno no app: "Já confirmei — entrar" e
+  "Reenviar" + colar o link sem clicar. Correção definitiva: código numérico no e-mail (exige SMTP próprio, ATL-068).
+
 ## Atlas 0.5.3 — Developer Edition (2026-12-04, `main` local, Claude, sem commit)
 
 Achados da validação da build 1 do Atlas Test no desktop (detalhes e evidências em `TESTING.md` §5).
@@ -172,7 +283,7 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-007 | P1 | Confirmado | Job de PDF preso em "processing"; indexação sem transação | 0 | Corrigido (testes) |
 | ATL-008 | P1 | Confirmado | Formatação confusa das respostas (classes `prose` sem plugin; motor local) | 1 | Corrigido (testes) — 0.5.2.5 |
 | ATL-009 | P1 | Confirmado | "Interromper" não funciona no desktop; sem timeout nos provedores | 1 | Pendente |
-| ATL-010 | P1 | Confirmado | `save_text_file` grava em qualquer caminho do disco | 2 | Pendente |
+| ATL-010 | P1 | Confirmado | `save_text_file` grava em qualquer caminho do disco | 2 | Corrigido (testes) na 0.6.0 RC — `save_text_file_as` |
 | ATL-011 | P1 | Confirmado | Esquema de versões (semver 0.5.x × rótulo 0.5.2.x) e versão fixa no código — causa da tela de Atualizações errada | 1 | Corrigido (testes) — 0.5.2.6 |
 | ATL-012 | P2 | Confirmado | Streaming quebra caracteres UTF-8 entre pedaços (`from_utf8_lossy`); erros/stop_reason ignorados | 1 | Pendente |
 | ATL-013 | P2 | Confirmado | Busca vetorial morta (`vectorIndex.ts` sem uso); `LIMIT 200` sem ORDER BY | 3 | Pendente |
@@ -189,7 +300,7 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-024 | P3 | Confirmado | Iframe de URL externa sem `sandbox` | 2 | Pendente |
 | ATL-025 | P3 | Confirmado | `excerpt()` remove `_*[]()` e corrompe fórmulas no contexto da IA | 1 | Corrigido (testes) — 0.5.2.5 |
 | ATL-026 | P3 | Confirmado | Importação sem limite/cabeçalho `%PDF`; dev server com `host:true` | 2 | Pendente |
-| ATL-027 | P1 | Potencial | `restore_backup` renomeia por cima do banco aberto (falha no Windows / risco de corrupção) | 3 | Pendente |
+| ATL-027 | P1 | Potencial | `restore_backup` renomeia por cima do banco aberto (falha no Windows / risco de corrupção) | 3 | Corrigido (testes) na 0.5.5: comando removido, restauração com o Atlas fechado |
 | ATL-028 | P2 | Potencial | Páginas fictícias quando o extrator não separa páginas → citações erradas | 3 | Pendente |
 | ATL-029 | P2 | Potencial | Links nas respostas podem navegar a janela do app para fora | 1 | Pendente |
 | ATL-030 | P2 | Potencial | Histórico com mensagens de usuário consecutivas após falha (Anthropic) | 1 | Pendente |
@@ -218,10 +329,30 @@ Resultados na pasta principal depois da integração (Node 26.13.1, Windows 11):
 | ATL-053 | P2 | Reproduzido no aplicativo isolado | O IATLAS não encontra um PDF indexado com uma pergunta em linguagem natural, mas encontra e cita o trecho com os mesmos termos isolados. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`50a01c5`) |
 | ATL-054 | P3 | Confirmado (atualização de ponta a ponta) | `latest.json` corrompido aparecia como "erro inesperado" em vez de "formato inválido" (o plugin relata "error decoding response body"). A atualização continuava recusada. | 0.5.2.6 | Corrigido (testes) e conferido no app de teste (`6033cef`) |
 | ATL-055 | P2 | Reproduzido no desktop e em teste com Tiptap | Ao reabrir a anotação, o realce genérico absorvia a marca de dúvida, que perdia seu identificador no editor. | 0.5.2.6 | Corrigido e validado no desktop isolado |
-| ATL-056 | P2 | Confirmado no desktop (Atlas Test b1) | Não há instância única: abrir o atalho de novo cria um segundo processo do mesmo aplicativo sobre o mesmo banco (vale para o Stable e para o Test). | 0.5.3 (preexistente) | Pendente |
+| ATL-056 | P2 | Confirmado no desktop (Atlas Test b1) | Não há instância única: abrir o atalho de novo cria um segundo processo do mesmo aplicativo sobre o mesmo banco (vale para o Stable e para o Test). | 0.5.3 (preexistente) | Corrigido (testes) na 0.6.0 RC — instância única por canal |
 | ATL-057 | P3 | Confirmado no desktop (Atlas Test b1) | Developer Center: latência do banco sumia 2 s depois de aberta; telas abertas pelo menu não eram medidas; volume pequeno anunciava 76 registros (gera 77); datas do checklist em ISO bruto. | 0.5.3 | Corrigido e validado no desktop (Atlas Test b3) |
 | ATL-058 | P3 | Confirmado no desktop (consequência de ATL-056) | Memória do Performance Monitor não inclui o WebView2 quando a instância reaproveita o processo do navegador criado por outra instância. | 0.5.3 | Pendente (limitação documentada) |
 | ATL-061 | P3 | Confirmado no desktop (Atlas Test b6) | No Painel, os cartões do `WidgetGrid` eram pintados por cima da lista de resultados da busca global e escondiam a seção "Exercícios": o cabeçalho tem `backdrop-blur` (contexto de empilhamento próprio) e não tinha `z-index`. Preexistente. | 0.5.3 | **Validado** no Atlas Test b7 (lista da busca acima dos cartões, título com fórmula renderizada, clique abre o exercício); cabeçalho em `z-40` (`TopBar.layer.test.tsx` falha sem a correção) |
+| ATL-071 | P1 | Confirmado (código do keyring 3.6.3 + teste) | Chaves de IA e sessão da conta não persistiam: `keyring` sem `windows-native` usa o armazenamento mock. | 0.5.0.1 → 0.5.5 | Corrigido (testes) |
+| ATL-072 | P2 | Confirmado (teste) | Backup sem o conteúdo do WAL e nomes repetidos no mesmo segundo. | 0.5.5 | Corrigido (testes) |
+| ATL-073 | P2 | Confirmado (teste) | Filtro por conteúdo de exercícios ignorava vínculos de `material_links`. | 0.5.5 | Corrigido (testes) |
+| ATL-074 | P3 | Confirmado (teste) | "Todos os conteúdos" acima de 40 gerava prompt que o importador recusa. | 0.5.5 | Corrigido (testes) |
+| ATL-075 | P3 | Confirmado (teste) | Desempenho por conteúdo ignorava o período da tela. | 0.5.5 | Corrigido (testes) |
+| ATL-076 | P3 | Confirmado (teste) | Exportar JSON dizia "completo" sem ser; cancelar o diálogo iniciava download. | 0.5.5 | Corrigido (testes) |
+| ATL-070 | P2 | Potencial (1 ocorrência, Atlas Test b10) | Link de confirmação chegou como `otp_expired` no primeiro clique (um e-mail, um clique); provável verificador de links consumindo o token. | 0.6.0 | Pendente (observar; código numérico com SMTP próprio resolve) |
+| ATL-082 | P3 | Confirmado (teste) | Mini Atlas: "Anotar" com a aba de envio aberta mostrava o trecho anterior. | 0.6.0 | Corrigido (testes) |
+| ATL-081 | P3 | Potencial | Barra lateral destacou "Painel" numa rota de conteúdo. | 0.6.0 | Pendente |
+| ATL-080 | P3 | Confirmado (navegador) | Aviso "Estado alterado automaticamente…" persiste ao trocar de conteúdo na mesma rota. | preexistente | Pendente |
+| ATL-079 | P2 | Confirmado (teste) | Aviso de conflito só numa das telas da mesma anotação. | 0.6.0 | Corrigido (testes) |
+| ATL-078 | P2 | Confirmado (navegador) | "Explicar com a IA" não preenchia a Central já aberta. | 0.6.0 | Corrigido (testes) |
+| ATL-077 | P1 | Confirmado (teste) | Importador aceitava IDs inventados pela IA e podia gravar parte do pacote. | 0.6.0 | Corrigido (testes) |
+| ATL-069 | P3 | Confirmado (Atlas Test b10) | "URL do projeto" recusa a "API URL" do painel (`…supabase.co/rest/v1/`); só aceita o endereço base. | 0.6.0 | Pendente (só Atlas Test; Stable usa configuração embutida) |
+| ATL-068 | P3 | Confirmado (documentação do Supabase) | SMTP padrão: modelos de e-mail fixos; links levam à Site URL; recuperação exige colar o endereço no Atlas. | 0.6.0 | Parcial (mensagens claras; SMTP próprio resolve) |
+| ATL-067 | P2 | Potencial | `delete_my_account` depende de o papel `postgres` poder apagar em `auth.users` no projeto hospedado. | 0.6.0 | Pendente (validar no projeto real; bloqueia `ATLAS_ACCOUNTS_ENABLED`) |
+| ATL-066 | P3 | Potencial | Com duas instâncias (ATL-056), trocar de conta numa janela não afeta a outra; última gravação do registro vence. | 0.6.0 | Corrigido (testes) com ATL-056 |
+| ATL-065 | P3 | Confirmado (decisão) | Pasta local de conta excluída fica no disco, sem botão para apagar. | 0.6.0 | Corrigido (testes) — opção de apagar |
+| ATL-064 | P3 | Confirmado (teste `sign_out_clears_the_session_but_never_the_data`) | Sair sem internet não revoga a sessão no servidor. | 0.6.0 | Corrigido (testes) — fila de revogação |
+| ATL-063 | P2 | Confirmado (limitação de projeto) | Isolamento entre contas é lógico: mesma conta do Windows lê qualquer perfil; sem criptografia em repouso; `fs:default`/`asset://` ainda cobrem `$APPDATA`. | 0.6.0 | Parcial (sem `fs`, `asset://` vazio; sem criptografia em repouso, documentado) |
 | ATL-062 | P1 | Confirmado (curso real do usuário e reprodução da regra) | Importação atlas-ai-v1: JSON válido com bloco de código Markdown (` ``` `) dentro de uma string era cortado pela regra de desembrulhar ` ```json ` e recusado como "JSON inválido". A importação no Rust aceitava o mesmo pacote. Preexistente. | 0.5.4.1 | Corrigido (testes); publicado direto no Stable a pedido do usuário; **validação no app pendente** |
 | ATL-060 | P1 | Confirmado no desktop (Atlas Test b4) | Alternativas importadas sem `id` (o atlas-ai-v1 permite) tinham todas o mesmo identificador vazio: escolher uma destacava todas e a correção comparava sempre com a primeira alternativa. Preexistente. | 0.5.3 | **Validado** no Atlas Test b5 (escolhida só a alternativa clicada; "Incorreto" contra o gabarito certo); ids por posição só na leitura (`parseOptions`) |
 | ATL-059 | P1 | Reproduzido (testes) | Fórmulas do atlas-ai-v1 com `$`/`\frac` crus no editor de anotações e em alternativas, flashcards, dúvidas e mapas; dinheiro (`R$`) virava fórmula; `\(…\)`/`\[…\]` sem suporte; JSON com barra única quebrava a importação ou corrompia comandos. | 0.5.3 | **Validado** no Atlas Test b5 (prévia, editor com bloco em destaque, diálogo da fórmula, exercício, flashcards); falta o restante do roteiro §4d |

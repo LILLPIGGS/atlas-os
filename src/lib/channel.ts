@@ -13,7 +13,7 @@ export const IS_TEST_CHANNEL = __ATLAS_CHANNEL__ === "test";
 export const BUILD_INFO = __ATLAS_BUILD__;
 
 /** Nome público da edição experimental. */
-export const TEST_EDITION_LABEL = "0.5.4 — Developer Edition";
+export const TEST_EDITION_LABEL = "0.5.5 — Developer Edition";
 
 /** "build 12 · a1b2c3d" (ou "build não informada"), para selos e relatórios. */
 export function buildLabel(info: { number: number | null; commit: string | null } = BUILD_INFO): string {

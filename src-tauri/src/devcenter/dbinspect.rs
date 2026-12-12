@@ -11,7 +11,7 @@ use super::{early_event, logs, now, DevState};
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 const PENDING_FILE: &str = "restore-pending.json";
 
@@ -84,6 +84,15 @@ pub struct BackupFile {
 struct PendingRestore {
     file_name: String,
     scheduled_at: String,
+    /// CDX-008: banco (do perfil) para o qual a restauração foi agendada. Na partida, só é
+    /// aplicada se o perfil aberto for o mesmo; agendamento sem destino (formato antigo) é recusado.
+    #[serde(default)]
+    target_db: Option<String>,
+}
+
+fn db_key(db: &Path) -> String {
+    let p = db.canonicalize().unwrap_or_else(|_| db.to_path_buf());
+    p.to_string_lossy().to_lowercase()
 }
 
 pub fn open_read_only(path: &Path) -> Result<Connection, String> {
@@ -319,10 +328,14 @@ pub fn validate_backup(path: &Path) -> Result<i64, String> {
     Ok(version)
 }
 
-pub fn schedule_restore(dev_dir: &Path, file_name: &str) -> Result<(), String> {
+pub fn schedule_restore(dev_dir: &Path, file_name: &str, target_db: &Path) -> Result<(), String> {
     let p = backup_file(dev_dir, file_name)?;
     validate_backup(&p)?;
-    let pending = PendingRestore { file_name: file_name.to_string(), scheduled_at: now() };
+    let pending = PendingRestore {
+        file_name: file_name.to_string(),
+        scheduled_at: now(),
+        target_db: Some(db_key(target_db)),
+    };
     std::fs::write(
         dev_dir.join(PENDING_FILE),
         serde_json::to_vec_pretty(&pending).map_err(|e| e.to_string())?,
@@ -334,18 +347,28 @@ pub fn cancel_restore(dev_dir: &Path) -> bool {
     std::fs::remove_file(dev_dir.join(PENDING_FILE)).is_ok()
 }
 
-pub fn pending_restore(dev_dir: &Path) -> Option<String> {
+fn read_pending(dev_dir: &Path) -> Option<PendingRestore> {
     let raw = std::fs::read(dev_dir.join(PENDING_FILE)).ok()?;
-    serde_json::from_slice::<PendingRestore>(&raw).ok().map(|p| p.file_name)
+    serde_json::from_slice::<PendingRestore>(&raw).ok()
+}
+
+pub fn pending_restore(dev_dir: &Path) -> Option<String> {
+    read_pending(dev_dir).map(|p| p.file_name)
 }
 
 /// Aplicada na partida, ANTES de abrir o banco acadêmico. Em qualquer falha o banco atual
 /// fica como estava. Retorna a descrição do que aconteceu (também enviada ao log).
 pub fn apply_pending_restore(dev_dir: &Path, db: &Path) -> Option<String> {
-    let file_name = pending_restore(dev_dir)?;
+    let pending = read_pending(dev_dir)?;
+    let file_name = pending.file_name.clone();
     // A tentativa é única: o agendamento sai antes de mexer em qualquer arquivo.
     let _ = std::fs::remove_file(dev_dir.join(PENDING_FILE));
     let result = (|| -> Result<String, String> {
+        match pending.target_db.as_deref() {
+            Some(t) if t == db_key(db) => {}
+            Some(_) => return Err("Ela foi agendada em outro perfil (modo local ou outra conta); nada foi alterado.".into()),
+            None => return Err("Agendamento sem perfil de destino (formato antigo); agende de novo.".into()),
+        }
         let src = backup_file(dev_dir, &file_name)?;
         validate_backup(&src)?;
         let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
@@ -400,7 +423,8 @@ pub fn apply_pending_restore(dev_dir: &Path, db: &Path) -> Option<String> {
 fn academic_db(app: &AppHandle) -> Result<PathBuf, String> {
     let p = crate::db::db_path(app)?;
     let dir = p.parent().ok_or("Diretório de dados inválido.")?;
-    super::guard_test_data_dir(dir, &app.config().identifier)?;
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    super::guard_test_db_dir(&base, dir, &app.config().identifier)?;
     Ok(p)
 }
 
@@ -454,8 +478,8 @@ pub fn dev_db_restore_schedule(
     if confirm != "RESTAURAR" {
         return Err("Confirmação ausente: digite RESTAURAR.".into());
     }
-    academic_db(&app)?;
-    schedule_restore(&dev.dir, &file_name)?;
+    let db = academic_db(&app)?;
+    schedule_restore(&dev.dir, &file_name, &db)?;
     logs::insert(
         &dev.conn(),
         "WARNING",
@@ -530,8 +554,8 @@ mod tests {
             let c = Connection::open(&db).unwrap();
             c.execute("UPDATE courses SET name = 'DEPOIS'", []).unwrap();
         }
-        assert!(schedule_restore(&dev, "../atlas.db").is_err());
-        schedule_restore(&dev, &b.file_name).unwrap();
+        assert!(schedule_restore(&dev, "../atlas.db", &db).is_err());
+        schedule_restore(&dev, &b.file_name, &db).unwrap();
         let msg = apply_pending_restore(&dev, &db).unwrap();
         assert!(msg.contains("restaurado"), "{msg}");
         assert_eq!(course_names(&db), vec!["ANTES".to_string()]);
@@ -555,7 +579,7 @@ mod tests {
         let db = d.join("atlas.db");
         make_db(&db, "ATUAL");
         std::fs::write(dev.join("backups").join("lixo.db"), b"isto nao e sqlite").unwrap();
-        assert!(schedule_restore(&dev, "lixo.db").is_err());
+        assert!(schedule_restore(&dev, "lixo.db", &db).is_err());
         // Agendamento forjado também é recusado na partida.
         std::fs::write(
             dev.join(PENDING_FILE),
@@ -573,6 +597,34 @@ mod tests {
             .execute("INSERT INTO schema_migrations (version, applied_at) VALUES (999, 'x')", [])
             .unwrap();
         assert!(validate_backup(&fut).unwrap_err().contains("mais nova"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// CDX-008: agendada no modo local, a restauração não é aplicada se a partida abrir uma conta.
+    #[test]
+    fn cdx008_scheduled_restore_only_applies_to_the_profile_it_was_scheduled_for() {
+        let d = temp_dir();
+        let dev = d.join("devcenter");
+        std::fs::create_dir_all(&dev).unwrap();
+        let local_db = d.join("atlas.db");
+        make_db(&local_db, "LOCAL");
+        let account_dir = d.join("profiles").join("11111111-1111-4111-8111-111111111111");
+        std::fs::create_dir_all(&account_dir).unwrap();
+        let account_db = account_dir.join("atlas.db");
+        make_db(&account_db, "CONTA");
+        let b = create_backup(&local_db, &dev).unwrap();
+        schedule_restore(&dev, &b.file_name, &local_db).unwrap();
+        let msg = apply_pending_restore(&dev, &account_db).unwrap();
+        assert!(msg.contains("outro perfil"), "{msg}");
+        assert_eq!(course_names(&account_db), vec!["CONTA".to_string()], "banco da conta intocado");
+        assert!(pending_restore(&dev).is_none(), "tentativa única");
+        // Agendamento antigo, sem destino: recusado.
+        std::fs::write(dev.join(PENDING_FILE), format!(r#"{{"fileName":"{}","scheduledAt":"x"}}"#, b.file_name)).unwrap();
+        let msg = apply_pending_restore(&dev, &local_db).unwrap();
+        assert!(msg.contains("não aplicada"), "{msg}");
+        // No perfil certo, aplica.
+        schedule_restore(&dev, &b.file_name, &local_db).unwrap();
+        assert!(apply_pending_restore(&dev, &local_db).unwrap().contains("restaurado"));
         let _ = std::fs::remove_dir_all(d);
     }
 }

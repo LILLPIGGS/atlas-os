@@ -77,4 +77,28 @@ export const FEATURE_MAP: FeatureDesc[] = [
     route: "/settings",
     status: "validated",
   },
+  {
+    id: "multi-content-exercises",
+    title: "Exercícios de vários conteúdos",
+    description:
+      "Central de IA › Importar materiais › Somente exercícios: escolha um conteúdo, vários (com selecionar/desmarcar todos) ou todos os da disciplina ou unidade. A quantidade é o total da sessão (ou por conteúdo, se escolhido); o prompt pede distribuição equilibrada e exercícios que podem relacionar conteúdos. Cada exercício fica ligado a todos os conteúdos que aborda; Estatísticas › Desempenho por conteúdo conta cada exercício uma vez em cada conteúdo. Quem gera os exercícios é a IA externa (GPT, Claude ou outra) com o prompt atlas-ai-v1; a IATLAS local não cria exercícios.",
+    route: "/ai",
+    status: "implemented",
+  },
+  {
+    id: "accounts",
+    title: "Conta Atlas (opcional)",
+    description:
+      "Configurações › Minha conta: criar conta, entrar, sair, recuperar a senha. Cada conta tem os próprios dados neste computador; o modo local continua disponível. Ainda não há sincronização entre computadores. Na 0.5.5 a conta está desligada no Atlas normal (sem Minha conta nem login) e só aparece na edição de testes; chega ao Atlas normal na 0.6.0.",
+    route: "/settings/account",
+    status: "implemented",
+  },
+  {
+    id: "mini-atlas",
+    title: "Mini Atlas",
+    description:
+      "Janela interna flutuante (botão Mini Atlas no topo ou Ctrl+Shift+M) para estudar sem sair da tela atual: anotações de qualquer curso, Central de IA, ferramentas (calculadora, cálculos, gráficos, conversor, constantes), fórmulas, biblioteca, pesquisa e exercícios. Move, redimensiona, minimiza, maximiza e fixa na lateral; abas e posição são lembradas por conta. Usa o mesmo banco do Atlas principal: uma anotação aberta nos dois é a mesma e é salva automaticamente. A sincronização é só dentro deste computador (não é sincronização em nuvem). Mapas mentais e Configurações abrem no Atlas principal.",
+    route: "",
+    status: "implemented",
+  },
 ];

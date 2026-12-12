@@ -12,6 +12,8 @@ export const SEMVER_TO_PUBLIC: Record<string, string> = {
   "0.5.9": "0.5.2.6",
   "0.5.10": "0.5.4",
   "0.5.11": "0.5.4.1",
+  "0.5.12": "0.5.5",
+  "0.6.0": "0.6.0",
 };
 
 /** Extrai "0.5.2.2" de notes tipo "Atlas 0.5.2.2". */

@@ -64,6 +64,19 @@ de outro conteúdo numa sessão simultânea.
 - No navegador, pacotes que pedem mapas mentais, relações ou apontam por referências locais para materiais são
   recusados antes de gravar. O aplicativo desktop aplica esses pacotes.
 
+### 5a. Exercícios com vários conteúdos (0.6.0)
+
+- Um exercício aborda o conteúdo principal (`exercises.content_id`) e os conteúdos vinculados em
+  `material_links` (nos dois sentidos). `EXERCISE_COVERAGE_SQL` (`study.rs`) reúne esses pares com `UNION`, então
+  uma tentativa conta **uma vez em cada conteúdo** do exercício, nunca duas no mesmo, e o total geral de tentativas
+  não muda.
+- `content_performance` / Estatísticas › "Desempenho por conteúdo": exercícios, tentativas, acertos, erros, última
+  tentativa e "revisar" (última tentativa errada ou conteúdo em "Precisa revisar"). "Conteúdos com maior
+  dificuldade" passou a usar a mesma contagem.
+- **Regras de domínio inalteradas** (§1 e ATL-051): numa sessão de um conteúdo, o resultado vale para esse
+  conteúdo; fora dele, para o conteúdo principal do exercício. Um exercício com vários conteúdos não rebaixa nem
+  concede domínio aos outros conteúdos.
+
 ## 6. Ferramenta Cálculos (`src/domain/calc/`)
 
 - **Sem `eval` e sem IA.** Expressões passam por `mathjs.parse` e por uma lista branca de nós (constantes, parênteses,

@@ -128,13 +128,7 @@ export function errorText(e: unknown): string {
 
 /** Salva texto num arquivo escolhido pelo usuário (diálogo do sistema). */
 export async function saveTextWithDialog(defaultName: string, contents: string, ext: "md" | "json"): Promise<string | null> {
-  const { save } = await import("@tauri-apps/plugin-dialog");
   const { api } = await import("@/services/api");
-  const path = await save({
-    defaultPath: defaultName,
-    filters: [{ name: ext === "md" ? "Markdown" : "JSON", extensions: [ext] }],
-  });
-  if (!path) return null;
-  await api.saveTextFile(path, contents);
-  return path;
+  // ATL-010: o host abre o diálogo e grava; a interface não informa caminho nenhum.
+  return api.saveTextFileAs(defaultName, contents, ext === "md" ? "Markdown" : "JSON", ext);
 }

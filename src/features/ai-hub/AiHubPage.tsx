@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,12 +17,23 @@ export function AiHubPage() {
   const navigate = useNavigate();
   // Rascunho de "Perguntar ao IATLAS" (lido uma vez; o estado da navegação é limpo em seguida
   // para que voltar/recarregar não preencha a mensagem de novo).
-  const [draft] = useState(() => readIatlasDraftState(location.state));
+  const [draft, setDraft] = useState(() => readIatlasDraftState(location.state));
+  const [draftKey, setDraftKey] = useState(0);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("chat");
+  const firstKey = useRef(location.key);
   useEffect(() => {
-    if (location.state && draft) navigate(location.pathname + location.search, { replace: true, state: null });
+    const next = readIatlasDraftState(location.state);
+    if (!next) return;
+    // 0.6.0 (Mini Atlas): um novo "Explicar com a IA" chega com a Central já aberta (aba mantida
+    // viva). O rascunho novo substitui o campo de mensagem — nada é enviado sozinho.
+    if (location.key !== firstKey.current) {
+      setDraft(next);
+      setDraftKey((k) => k + 1);
+      setTab("chat");
+    }
+    navigate(location.pathname + location.search, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [location.key]);
 
   return (
     <div className="space-y-4">
@@ -52,7 +63,7 @@ export function AiHubPage() {
           </button>
         ))}
       </div>
-      {tab === "chat" ? <ChatPanel initialDraft={draft} /> : <AiImportPanel />}
+      {tab === "chat" ? <ChatPanel key={draftKey} initialDraft={draft} /> : <AiImportPanel />}
     </div>
   );
 }

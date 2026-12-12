@@ -6,6 +6,8 @@ import {
   type AiDestination,
   type PackMaterial,
 } from "./aiDestination";
+import { describeMultiContentRequest, parseQuantity, type QuantityMode } from "./exerciseSelection";
+import type { Content } from "@/types/models";
 
 export const ATLAS_AI_FORMAT = "atlas-ai-v1";
 
@@ -46,6 +48,7 @@ Regras obrigatórias:
 export const ATLAS_AI_RELATIONS_GUIDE = `Materiais relacionados (obrigatório quando houver mais de um tipo de material):
 - Cada exercício, flashcard e mapa mental deve treinar um conteúdo específico deste pacote: aponte-o com "contentRef".
 - Se o destino já for um conteúdo existente (contentId informado), não é preciso contentRef: tudo vai para ele.
+- Se o pedido listar CONTEÚDOS SELECIONADOS com referências "sel-1", "sel-2"…, eles já existem no Atlas: use essas referências em contentRef/contentRefs e não os recrie.
 - Quando um exercício ou flashcard treinar um trecho específico das anotações, inclua "anchor": { "section": "notes", "text": "<trecho exato das anotações>" }.
 - Use "relations" para ligações entre conteúdos (ex.: pré-requisito) ou entre materiais: { "from": "c-a", "to": "c-b", "relation": "prerequisite" }.
   Tipos aceitos: related, prerequisite, practice, review, explains.
@@ -67,7 +70,8 @@ export const ATLAS_AI_SCHEMA_DOC = `Esquema atlas-ai-v1 (campos omitíveis quand
     "courseName": "string?",
     "subjectName": "string?",
     "unitName": "string?",
-    "contentTitle": "string?"
+    "contentTitle": "string?",
+    "contents": [{ "ref": "sel-1", "title": "string" }]?   // conteúdos existentes selecionados (0.6.0)
   },
   "courses": [{ "name": "string", "description": "string?", "kind": "string?", "semesters": [...], "subjects": [...] }],
   "subjects": [{
@@ -188,7 +192,7 @@ export const GENERATION_MODES: {
     title: "Somente exercícios",
     description: "Não reescreva a teoria desnecessariamente.",
     instruction:
-      "Retorne APENAS exercises com stemMd, kind, options se objetiva, answerMd e solutionMd. Use subjectId/contentId do destino.",
+      "Retorne APENAS exercises com stemMd, kind, options se objetiva, answerMd, solutionMd e difficulty (1-5). Use subjectId/contentId do destino; se houver conteúdos selecionados (sel-N), ligue cada exercício a eles com contentRef/contentRefs.",
   },
   {
     id: "flashcards_only",
@@ -234,12 +238,26 @@ export function buildAtlasPrompt(opts: {
   vars: Record<string, string>;
   destination?: AiDestination;
   packMaterials?: PackMaterial[];
+  /** 0.6.0: exercícios a partir de um ou vários conteúdos existentes (destination.contents). */
+  selection?: { scope: Content[]; quantityMode: QuantityMode };
 }): string {
   const mode = GENERATION_MODES.find((m) => m.id === opts.mode) ?? GENERATION_MODES[4];
   const v = opts.vars;
+  const selected = !opts.destination?.contentId ? opts.destination?.contents ?? [] : [];
+  const multiBlock =
+    opts.selection && selected.length && (opts.mode === "exercises_only" || opts.mode === "flashcards_only")
+      ? `\n${describeMultiContentRequest({
+          refs: selected,
+          scope: opts.selection.scope,
+          quantity: parseQuantity(v.quantidade),
+          quantityMode: opts.selection.quantityMode,
+          difficulty: v.nivel,
+          material: opts.mode === "exercises_only" ? "exercises" : "flashcards",
+        })}\n`
+      : "";
   const context = [
     v.nivel && `Nível: ${v.nivel}`,
-    v.quantidade && `Quantidade sugerida: ${v.quantidade}`,
+    v.quantidade && !multiBlock && `Quantidade sugerida: ${v.quantidade}`,
     v.assuntos && `Assuntos / tema: ${v.assuntos}`,
     v.data_alvo && `Data-alvo: ${v.data_alvo}`,
     v.lista_conteudos && `Lista de conteúdos: ${v.lista_conteudos}`,
@@ -274,6 +292,7 @@ ${JSON.stringify(
     subjectName: opts.destination.subjectName,
     unitName: opts.destination.unitName,
     contentTitle: opts.destination.contentTitle,
+    contents: selected.length ? selected.map((c) => ({ ref: c.ref, title: c.title })) : undefined,
   },
   null,
   2,
@@ -285,7 +304,7 @@ ${JSON.stringify(
 
 Modalidade: ${mode.title}
 Instrução específica: ${mode.instruction}
-${destBlock}${packBlock}${relationsBlock}
+${destBlock}${multiBlock}${packBlock}${relationsBlock}
 Contexto adicional do usuário:
 ${context || "(não informado)"}
 ${destJsonHint}

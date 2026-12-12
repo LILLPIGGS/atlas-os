@@ -14,11 +14,8 @@ pub const OPENAI_ACCOUNT: &str = "openai.api_key";
 pub const ANTHROPIC_ACCOUNT: &str = "anthropic.api_key";
 
 fn secure_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("secure");
+    // 0.6.0: o fallback cifrado fica na pasta do perfil ativo (no modo local, a de sempre).
+    let dir = crate::account::profiles::active_dir(app)?.join("secure");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -106,37 +103,71 @@ fn file_get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
 /// Serviço do cofre do SO para esta instalação (0.5.3). Derivado do identificador do app,
 /// para que o Atlas Test (`com.atlas.pls.test`) nunca leia nem sobrescreva as chaves do
 /// Atlas Stable. Para o Stable o valor é exatamente o histórico `com.atlas.pls.ai`.
+///
+/// 0.6.0: cada conta tem o próprio serviço (`<serviço>.<uuid>`), para que a chave de API de uma
+/// pessoa nunca seja usada por outra no mesmo PC. O perfil local mantém o nome histórico.
 fn service(app: &AppHandle) -> String {
-    crate::channel::secrets_service(&app.config().identifier)
+    let base = crate::channel::secrets_service(&app.config().identifier);
+    match app.try_state::<crate::account::profiles::ProfileState>() {
+        Some(p) => crate::account::profiles::secrets_service_for(&base, &p.active),
+        None => base,
+    }
+}
+
+/// Lê um valor do cofre do sistema com uma entrada **nova** (nunca a mesma usada para gravar).
+pub(crate) fn keyring_load(service: &str, account: &str) -> Option<String> {
+    let entry = Entry::new(service, account).ok()?;
+    match entry.get_password() {
+        Ok(v) if !v.is_empty() => Some(v),
+        _ => None,
+    }
+}
+
+/// Grava no cofre do sistema e só considera gravado depois de reler o valor por outra entrada.
+///
+/// ATL-071 (CDX-004): até a 0.5.4.1 o `keyring` era compilado sem o backend do Windows e usava o
+/// armazenamento de teste da biblioteca, que guarda o valor só dentro do objeto `Entry`. O
+/// `set_password` "dava certo", o fallback cifrado era apagado e a chave sumia. A releitura por uma
+/// entrada nova detecta qualquer cofre que não persista de verdade.
+pub(crate) fn keyring_store(service: &str, account: &str, value: &str) -> Result<(), String> {
+    let entry = Entry::new(service, account).map_err(|e| e.to_string())?;
+    entry.set_password(value).map_err(|e| e.to_string())?;
+    match keyring_load(service, account) {
+        Some(read) if read == value => Ok(()),
+        _ => Err("O cofre do sistema não confirmou a gravação.".into()),
+    }
+}
+
+pub(crate) fn keyring_delete(service: &str, account: &str) {
+    if let Ok(entry) = Entry::new(service, account) {
+        let _ = entry.delete_credential();
+    }
 }
 
 pub fn set_secret(app: &AppHandle, account: &str, value: &str) -> Result<(), String> {
-    // Sempre limpar fallback ao gravar no keyring com sucesso
-    let entry = Entry::new(&service(app), account).map_err(|e| e.to_string())?;
+    let svc = service(app);
     if value.is_empty() {
-        let _ = entry.delete_credential();
+        keyring_delete(&svc, account);
         let _ = file_set(app, account, "");
         return Ok(());
     }
-    match entry.set_password(value) {
+    match keyring_store(&svc, account, value) {
+        // Só apaga o fallback cifrado depois de o cofre confirmar a gravação.
         Ok(()) => {
-            let _ = file_set(app, account, ""); // remove plaintext/fallback antigo
+            let _ = file_set(app, account, "");
             Ok(())
         }
         Err(_) => {
-            // Fallback cifrado por instalação
+            // Fallback cifrado por instalação; não deixa valor antigo no cofre.
+            keyring_delete(&svc, account);
             file_set(app, account, value)
         }
     }
 }
 
 pub fn get_secret(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
-    if let Ok(entry) = Entry::new(&service(app), account) {
-        match entry.get_password() {
-            Ok(v) if !v.is_empty() => return Ok(Some(v)),
-            Ok(_) => {}
-            Err(_) => {}
-        }
+    if let Some(v) = keyring_load(&service(app), account) {
+        return Ok(Some(v));
     }
     file_get(app, account)
 }
@@ -176,3 +207,29 @@ pub fn migrate_plaintext_from_db(app: &AppHandle, conn: &rusqlite::Connection) -
     Ok(())
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ATL-071 (CDX-004): o valor gravado precisa ser lido por outra entrada, como acontece entre
+    /// a gravação e a próxima abertura do Atlas. Usa um serviço descartável e o apaga no fim.
+    #[cfg(windows)]
+    #[test]
+    fn atl071_keyring_value_survives_a_new_entry() {
+        let service = format!("com.atlas.pls.selftest.{}", uuid::Uuid::new_v4());
+        let account = "selftest";
+        let stored = keyring_store(&service, account, "valor-de-teste");
+        let loaded = keyring_load(&service, account);
+        keyring_delete(&service, account);
+        assert!(stored.is_ok(), "o cofre do Windows não persistiu o valor: {stored:?}");
+        assert_eq!(loaded.as_deref(), Some("valor-de-teste"));
+        assert_eq!(keyring_load(&service, account), None, "o valor de teste deveria ter sido apagado");
+    }
+
+    #[test]
+    fn missing_value_reads_as_none() {
+        let service = format!("com.atlas.pls.selftest.{}", uuid::Uuid::new_v4());
+        assert_eq!(keyring_load(&service, "nada"), None);
+    }
+}
